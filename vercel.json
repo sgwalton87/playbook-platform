@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/workspace-sharing-recovery": false,
+      "fix/workspace-load-recovery": false,
       "main": false
     }
   }
