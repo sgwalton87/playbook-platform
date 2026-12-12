@@ -304,3 +304,5 @@ Playbook OS Engineering · December 12, 2026
 [The original migration](../supabase/migrations/20261028233000_community_partner_private_evidence.sql) scopes document names to the signed-in user's storage folder. Revoking PUBLIC alone leaves direct role grants in place. [The follow-up migration](../supabase/migrations/20261212194000_restrict_community_evidence_listing.sql) removes anonymous execution from this specific function and preserves its signed-in grant. It leaves storage policies and uploaded files unchanged.
 
 Run [the privilege check](../supabase/tests/community_evidence_listing_privileges.sql) after replay. Before rollout, verify in an isolated environment that two signed-in users see only their respective evidence and an anonymous request cannot invoke the listing.
+
+The isolated profile recovery workflow runs `node scripts/qa/community-evidence.mjs` against the disposable stack after migrations. It checks anonymous RPC denial, two independent uploads, owner listings and downloads, peer isolation in both directions and cleanup. It requires the same loopback-only environment as role provisioning.
