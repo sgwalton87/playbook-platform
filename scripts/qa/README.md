@@ -11,3 +11,11 @@ The disposable job pins Supabase CLI 3.2.0, the version observed in successful i
 The local profile can complete onboarding without PBOS connector authority. The ledger reports activation separately and keeps the role uncertified. A complete journey with activation requires a distinct approved isolated PBOS runtime.
 
 Related references are [Platform QA](../../.github/workflows/platform-qa.yml), the [Scholar acceptance spec](../../tests/acceptance/trusted-local-scholar.spec.ts), and the [inventory exporter](../pbos/export-capability-certification.ts).
+
+### Scholar activation evidence · December 12, 2026
+
+The current isolated workflow still expects HTTP 202 and pending activation. It supplies no PBOS connector or approval identifiers. Its success cannot certify activation.
+
+The [browser spec](../../tests/acceptance/trusted-local-scholar.spec.ts) also supports an assertion for a separately authorized disposable integration. Only that future harness should pass `PBOS_QA_EXPECT_SCHOLAR_ACTIVATION=activated` and the two expected Scholar approval IDs to the test. This changes the assertion only. It grants no authority and does not provision or configure a connector. Keep signing material out of the browser runner.
+
+The positive assertion requires HTTP 200 and checks the returned dashboard against the durable owner, role, goal, sections, approval references and provenance immediately and after return login. Independent provider receipts are still required. See [the fixture tests](../../tests/unit/platform/scholar-activation-evidence.test.ts).

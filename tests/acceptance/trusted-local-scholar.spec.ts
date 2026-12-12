@@ -6,6 +6,7 @@ import { getOnboardingSteps } from "@/lib/onboarding/engine";
 import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { USER_PATHWAYS } from "@/lib/auth/userPathways";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
+import { assertScholarActivation } from "./helpers/scholarActivationEvidence";
 import { solveLocalCaptcha } from "./helpers/solveLocalCaptcha";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
@@ -64,6 +65,12 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     }
   };
 
+  const expected = process.env.PBOS_QA_EXPECT_SCHOLAR_ACTIVATION ?? "pending";
+  if (expected !== "pending" && expected !== "activated") throw new Error("Unknown activation expectation");
+  if (expected === "activated") {
+    required("PBOS_SCHOLAR_IDENTITY_APPROVAL_ID");
+    required("PBOS_SCHOLAR_EXCHANGE_APPROVAL_ID");
+  }
   assertLocalSyntheticAuthTarget();
   const admin = createClient(db.origin, required("SUPABASE_SERVICE_ROLE_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -120,7 +127,17 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await login();
     await expect(page).toHaveURL(/\/start/);
   });
-  let activationState = "";
+  let completionStatus = 0;
+  let completion: { activationState?: string } = {};
+  const checkActivation = async () => {
+    const scholar = await admin.from("scholar_profiles").select("id,role,onboarding_status").eq("id", userId).single();
+    const projection = await admin.from("scholar_dashboard_projections")
+      .select("scholar_id,scholar_record_id,goal_id,section_ids,exchange_approval_id,provenance,idempotency_key")
+      .eq("scholar_id", userId).single();
+    if (scholar.error || projection.error) throw new Error("Missing persisted Scholar evidence");
+    assertScholarActivation(userId, required("PBOS_SCHOLAR_IDENTITY_APPROVAL_ID"),
+      required("PBOS_SCHOLAR_EXCHANGE_APPROVAL_ID"), completionStatus, completion, scholar.data, projection.data);
+  };
   await step("onboarding", "The real completion endpoint wrote the Scholar profile and its completion timestamp.", async () => {
     await page.getByLabel("First name", { exact: true }).fill("Journey");
     await page.getByLabel("Last name", { exact: true }).fill("Example");
@@ -134,7 +151,8 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await page.getByRole("button", { name: "Finish + Create Profile", exact: true }).click();
     const response = await pending;
     expect([200, 202]).toContain(response.status());
-    activationState = (await response.json()).activationState;
+    completionStatus = response.status();
+    completion = await response.json();
     const profile = await admin.from("profiles").select("role,onboarding_completed,onboarding_completed_at,onboarding_data")
       .eq("id", userId).single();
     expect(profile.error).toBeNull();
@@ -142,7 +160,9 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       onboarding_data: { first_name: "Journey", last_name: "Example", community_safety_agreed: true } });
     expect(profile.data?.onboarding_completed_at).toBeTruthy();
   });
-  if (activationState === "pending-pbos-activation") {
+  if (expected === "activated") {
+    await step("activation", "The completed Scholar response matched the owner, approvals and stored dashboard.", checkActivation);
+  } else if (completionStatus === 202 && completion.activationState === "pending-pbos-activation") {
     await record("activation", "BLOCKED", "The app reported pending PBOS activation. No connector authority was supplied.");
   } else {
     await record("activation", "FAIL", "The disposable app returned an unexpected activation state without connector authority.");
@@ -186,6 +206,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await expect(page).toHaveURL(new URL("/dashboard", app).href);
   });
   await step("persistence", "The edited first name persisted in the UI and the same database profile after return login.", async () => {
+    if (expected === "activated") await checkActivation();
     await page.goto("/profile");
     await expect(firstName).toHaveValue("Returned");
     const saved = await admin.from("profiles").select("role,onboarding_completed,onboarding_data").eq("id", userId).single();
@@ -193,5 +214,5 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     expect(saved.data).toMatchObject({ role: "scholar", onboarding_completed: true,
       onboarding_data: { first_name: "Returned" } });
   });
-  expect(evidence.activation?.status).toBe("BLOCKED");
+  expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });
