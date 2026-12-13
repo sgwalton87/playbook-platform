@@ -1,21 +1,33 @@
 "use client";
 
-import { buildRecommendations } from "@/lib/intelligence-platform";
+import { useState } from 'react';
+import { buildRecommendations } from '@/lib/intelligence-platform';
 
 export default function RecommendationCenter() {
   const recommendations = buildRecommendations({
     academicProgress: 76,
     trustScore: 72,
     opportunities: 4,
-    role: "scholar",
+    role: 'scholar',
   });
+
+  const [acceptedRecommendations, setAcceptedRecommendations] = useState<string[]>([]);
+
+  const toggleAccept = (id: string) => {
+    if (acceptedRecommendations.includes(id)) {
+      setAcceptedRecommendations(acceptedRecommendations.filter((recId) => recId !== id));
+    } else {
+      setAcceptedRecommendations([...acceptedRecommendations, id]);
+    }
+  };
 
   return (
     <section style={card}>
       <p style={eyebrow}>Recommendation Center</p>
       <h2 style={title}>Ranked next actions</h2>
+      <p>Choices reset on reload.</p>
 
-      <div style={{ display: "grid", gap: 12, marginTop: 16 }}>
+      <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>
         {recommendations.map((rec) => (
           <article key={rec.id} style={item}>
             <div style={top}>
@@ -23,7 +35,13 @@ export default function RecommendationCenter() {
               <span style={badge(rec.priority)}>{rec.priority}</span>
             </div>
             <p style={body}>{rec.reason}</p>
-            <div style={action}>{rec.action}</div>
+            <div style={action}>
+              <p>{rec.action}</p><button
+                onClick={() => toggleAccept(rec.id)}
+              >
+                {acceptedRecommendations.includes(rec.id) ? 'Undo Accept' : 'Accept'}
+              </button>
+            </div>
           </article>
         ))}
       </div>
