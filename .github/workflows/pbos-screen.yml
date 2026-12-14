@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: sgwalton87/PBOS-CORE
-          ref: c6ce488bce6fe0566f4d4d8af5606a5c1335b6e5
+          ref: 085a7d50f587ee50bb5055313e16812d77ae6091
           path: runtime
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -77,7 +77,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: sgwalton87/PBOS-CORE
-          ref: c6ce488bce6fe0566f4d4d8af5606a5c1335b6e5
+          ref: 085a7d50f587ee50bb5055313e16812d77ae6091
           path: runtime
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
