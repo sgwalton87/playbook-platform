@@ -1,3 +1,4 @@
+import { buildPortfolioAIContext } from "./services/ai";
 import { Portfolio } from "./types";
 
 type AnyRecord = Record<string, unknown>;
@@ -136,7 +137,7 @@ export function buildCanonicalAcademicSummary(portfolio: Portfolio, assembled: A
 }
 
 export function buildCanonicalAIProfile(assembled: AnyRecord): CanonicalAIProfile {
-  const portfolio = assembled.portfolio as Portfolio;
+  const portfolio = buildPortfolioAIContext(assembled.portfolio as Portfolio);
   const academics = buildCanonicalAcademicSummary(portfolio, assembled);
   const activities = labels(assembled.activities, ["title", "activity_name", "name", "activity_type"]);
   const leadership = labels(assembled.activities, ["role_title", "leadership_role", "position"]);

@@ -63,6 +63,11 @@ export default function RecordPage() {
     <main style={{minHeight:"100vh",background:"#F8F7F4",padding:"36px",fontFamily:"system-ui, sans-serif"}}>
       <div style={{maxWidth:760,margin:"0 auto"}}>
         <SummaryReview key={profileId} owner={profileId} />
+        <section aria-labelledby="portable-title" style={{background:"white",padding:20,borderRadius:16,marginBlock:20}}>
+          <h2 id="portable-title">Take a copy of your Record</h2>
+          <p>Includes your saved summary, all active achievements, activity names and hours, A–G progress, credentials and badges. Excludes evidence files, private reflections and unsaved edits.</p>
+          <a href="/api/record/export" download style={{fontWeight:700,color:"#15345a",display:"inline-block",paddingBlock:12}}>Download my Record (JSON)</a>
+        </section>
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
       </div>

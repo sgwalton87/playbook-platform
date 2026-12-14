@@ -1,5 +1,6 @@
 "use client";
 
+import SummarySuggestion from "./SummarySuggestion";
 import styles from "./SummaryReview.module.css";
 import { useEffect, useState } from "react";
 
@@ -90,6 +91,7 @@ export default function SummaryReview({ owner }: { owner: string }) {
           </div>
         ) : (
           <div className={styles.editor}>
+            <SummarySuggestion key={owner} owner={owner} onAccept={setDraft} />
             <label htmlFor="record-summary">Draft a correction</label>
             <textarea id="record-summary" rows={3}
               maxLength={600} value={draft} onChange={e => setDraft(e.target.value)} />

@@ -1,4 +1,5 @@
 "use client";
+import RecommendationChoice from "@/components/recommendations/RecommendationChoice";
 
 import { useState } from "react";
 import type { PlaybookRoleOS } from "@/lib/role-os";
@@ -66,7 +67,7 @@ export default function RoleIntelligenceCenter() {
                 <span style={check}>✓</span>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <span>{item}</span>
-                  <RecommendationChoice key={role} title={item} />
+                  <RecommendationChoice key={role + item} title={item} text={item} />
                 </div>
               </div>
             ))}
@@ -93,7 +94,8 @@ export default function RoleIntelligenceCenter() {
 const page: React.CSSProperties = {
   minHeight: "100vh",
   background: "#F8F7F4",
-  padding: 32,
+  padding: "clamp(12px,4vw,32px)",
+  overflowWrap: "anywhere",
   fontFamily: "system-ui, sans-serif",
 };
 
@@ -103,7 +105,7 @@ const hero: React.CSSProperties = {
   background: "linear-gradient(135deg,#0F172A,#1E293B)",
   color: "#fff",
   borderRadius: 30,
-  padding: 34,
+  padding: "clamp(18px,5vw,34px)",
 };
 
 const eyebrow: React.CSSProperties = {
@@ -116,7 +118,7 @@ const eyebrow: React.CSSProperties = {
 };
 
 const title: React.CSSProperties = {
-  fontSize: 54,
+  fontSize: "clamp(30px,7vw,54px)",
   lineHeight: 1,
   margin: "12px 0",
 };
@@ -149,7 +151,7 @@ const grid: React.CSSProperties = {
   maxWidth: 1120,
   margin: "0 auto 18px",
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))",
+  gridTemplateColumns: "repeat(auto-fit,minmax(min(340px,100%),1fr))",
   gap: 16,
 };
 
@@ -208,31 +210,3 @@ const body: React.CSSProperties = {
   fontSize: 15,
   lineHeight: 1.65,
 };
-
-function RecommendationChoice({ title }: { title: string }) {
-  const [choice, setChoice] = useState<string | null>(null);
-  return (
-    <div role="group" aria-label={`Choice for ${title}`} style={{ marginTop: 12 }}>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {["Accept","Defer","Dismiss"].map((selected) => (
-          <button
-            key={selected}
-            type="button"
-            aria-pressed={choice === selected}
-            onClick={() => setChoice((current) => current === selected ? null : selected)}
-            style={{
-              minHeight: 44, borderRadius: 12, padding: "8px 12px", cursor: "pointer",
-              background: choice === selected ? "var(--pb-navy)" : "var(--pb-white)",
-              color: choice === selected ? "var(--pb-white)" : "var(--pb-navy)",
-              border: "1px solid var(--pb-navy)",
-            }}
-          >
-            {selected}
-          </button>
-        ))}
-      </div>
-      <small role="status">{choice ? "Selected: " + choice + ". Press again to undo." : "No choice selected."}</small>
-      <small style={{ display: "block" }}>Local only. Leaving this view resets choices.</small>
-    </div>
-  );
-}

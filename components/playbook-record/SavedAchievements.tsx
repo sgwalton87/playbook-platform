@@ -1,10 +1,12 @@
 "use client";
 
+import CurrentEvidence from "./CurrentEvidence";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   achievementExport, matchingAchievements, type AchievementPage, type SavedAchievement,
 } from "@/lib/playbook-record/achievement-list";
 import styles from "./SavedAchievements.module.css";
+import ReviseAchievement from "./ReviseAchievement";
 
 function Download({ items }: { items: SavedAchievement[] }) {
   const attach = useCallback((link: HTMLAnchorElement | null) => {
@@ -74,12 +76,14 @@ export default function SavedAchievements({ owner }: { owner: string }) {
           {!matches.length ? <p>Try another search or clear the filter.</p> : <>
             <ul>{matches.slice(0, limit).map(item => (
               <li key={item.sourceId}>
+                <ReviseAchievement item={item} owner={owner} reload={()=>{setState("loading");setAttempt(n=>n+1);}} />
                 <div className={styles.bar}>
                   <span>{item.category.replaceAll("_", " ")}</span>
                   {item.savedAt && <time dateTime={item.savedAt}>{new Date(item.savedAt).toLocaleDateString()}</time>}
                 </div>
                 <h3>{item.title}</h3>
                 {item.description && <p>{item.description}</p>}
+                <CurrentEvidence owner={owner} achievement={item.sourceId} title={item.title}/>
               </li>
             ))}</ul>
             {matches.length > limit && <button onClick={() => setLimit(n => n + 5)}>Show more</button>}
