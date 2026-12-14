@@ -18,7 +18,7 @@ it("rechecks permission and end date for both lists and both submissions before 
       or:(clause:string)=>{filters.push(clause);return query;},
       eq:(k:string,v:string)=>{filters.push(k+"="+v);return query;},
       is:(k:string,v:null)=>{filters.push(k+"="+v);return query;},
-      contains:(k:string,v:string[])=>{filters.push(k+"="+v.join(","));return query;},
+      contains:(k:string,v:string)=>{filters.push(k+"="+v);return query;},
       maybeSingle:async()=>({data:table==="application_workspaces"?{id:"work",scholar_id:"me"}:null}),
       then:(resolve:(r:unknown)=>void)=>resolve({data:[]})
     };
@@ -34,6 +34,6 @@ it("rechecks permission and end date for both lists and both submissions before 
   expect(lookups).toHaveLength(6);
   for(const lookup of lookups)expect(lookup).toEqual(expect.arrayContaining(["status=active","ended_at=null"]));
   for(const row of lookups.slice(0,3)) expect(row).toContain('permissions.cs.["support_tasks"],permissions.cs.["messaging"]');
-  for(const row of lookups.slice(3)) expect(row).toContain("permissions=support_tasks");
+  for(const row of lookups.slice(3)) expect(row).toContain('permissions=["support_tasks"]');
   expect(lookups.find(row=>row.includes("supporter_email=me@example.org"))).toContain("supporter_id=null");
 });

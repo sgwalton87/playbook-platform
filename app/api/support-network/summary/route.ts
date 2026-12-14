@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       active(),
       supabase.from("support_invitations").select("id", count)
         .eq("scholar_id", user.id).eq("status", "pending"),
-      active().contains("permissions", ["support_tasks"]),
+      active().contains("permissions", JSON.stringify(["support_tasks"])),
     ]);
     if (!await allowed()) return reply(403);
     if ([relationships, invitations, helpers].some(r => r.error || r.count === null) ||
