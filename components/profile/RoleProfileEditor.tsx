@@ -201,6 +201,16 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
         <strong>{dirty ? "You have unsaved changes" : "Profile loaded from your saved answers"}</strong>
         <button type="button" onClick={() => void save()} disabled={saving || !dirty} style={{ background:"#ea580c", color:"#fff", border:0, padding:"12px 18px", fontWeight:800, borderRadius:10 }}>{saving?"Saving…":"Save & verify now"}</button>
       </div>
+      {mode === "standard" && role === "other" && (
+        <aside style={{background:"#fff7ed",padding:18,borderRadius:16,marginBottom:18,color:"#071a35"}}>
+          <strong>Organization verification documents</strong>
+          <p>Saving your profile does not upload documents. Open Community Partner OS to add evidence or check your review.</p>
+          <button type="button" disabled={dirty || saving} onClick={() => router.push("/community-partner-os#organization-documents")}
+            style={{background:"#0f2c4b",color:"white",border:0,borderRadius:10,padding:"12px 16px",fontWeight:750}}>
+            {dirty ? "Save your profile before continuing" : "Open verification documents"}
+          </button>
+        </aside>
+      )}
       {visibleSteps.map(step => {
         const stepFields = fields.filter(field => field.stepId === step.id);
         if (!stepFields.length) return null;
