@@ -2,12 +2,18 @@
 
 import SummarySuggestion from "./SummarySuggestion";
 import styles from "./SummaryReview.module.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Snapshot = { id: string; revision: string; summary: string | null };
 type Proposal = { requestId: string; summary: string | null };
 const endpoint = "/api/record/summary";
 export default function SummaryReview({ owner }: { owner: string }) {
+  return <OwnerSummary key={owner} owner={owner} />;
+}
+
+function OwnerSummary({ owner }: { owner: string }) {
+  const pendingEdit = useRef<{id: string; text: string} | null>(null);
+  const [comparing, setComparing] = useState(false);
   const [record, setRecord] = useState<Snapshot | null>();
   const [draft, setDraft] = useState("");
   const [proposal, setProposal] = useState<Proposal>();
@@ -26,7 +32,14 @@ export default function SummaryReview({ owner }: { owner: string }) {
         const { record: next } = await result.json();
         if (!controller.signal.aborted) {
           setRecord(next);
-          setDraft(next?.summary ?? "");
+          const pending = pendingEdit.current;
+          pendingEdit.current = null;
+          const restore = pending && next && pending.id === next.id && pending.text !== next.summary ? pending : null;
+          setDraft(restore ? restore.text : next?.summary ?? "");
+          setComparing(Boolean(restore));
+          if (pending) setMessage(restore
+            ? "Your saved summary changed. Compare it with your draft and review again before saving."
+            : "The record changed. Check the latest version before editing.");
         }
       } catch {
         if (!controller.signal.aborted) setMessage("Could not confirm your record. Check your sign-in and reload.");
@@ -53,8 +66,8 @@ export default function SummaryReview({ owner }: { owner: string }) {
         body: JSON.stringify({ ...proposal, consent: true, id: record.id, revision: record.revision }),
       });
       if (response.status === 409) {
-        setProposal(undefined);
-        setMessage("This record changed. Copy your draft before reloading the latest summary.");
+        pendingEdit.current = proposal.summary === null ? null : {id:record.id, text:proposal.summary};
+        refresh("The record changed. Review the latest version before making another change.");
       } else if (!response.ok) {
         throw new Error();
       } else {
@@ -86,11 +99,16 @@ export default function SummaryReview({ owner }: { owner: string }) {
             <button className={styles.primary} disabled={busy} onClick={save}>{proposal.summary === null ? "Confirm removal" : "Confirm and save"}</button>{" "}
             <button disabled={busy} onClick={() => { setProposal(undefined); setMessage(""); }}>Edit</button>{" "}
             <button disabled={busy} onClick={() => {
-              setProposal(undefined); setDraft(record.summary ?? ""); setMessage("Change dismissed.");
+              setProposal(undefined); setDraft(record.summary ?? ""); setComparing(false); setMessage("Change dismissed.");
             }}>Dismiss change</button>
           </div>
         ) : (
           <div className={styles.editor}>
+            {comparing && <button type="button" disabled={busy} onClick={() => {
+              setDraft(record.summary ?? "");
+              setComparing(false);
+              setMessage("Using the latest saved summary.");
+            }}>Use latest summary</button>}
             <SummarySuggestion key={owner} owner={owner} onAccept={setDraft} />
             <label htmlFor="record-summary">Draft a correction</label>
             <textarea id="record-summary" rows={3}

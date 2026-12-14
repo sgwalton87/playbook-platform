@@ -1,7 +1,7 @@
 "use client";
 
 import { validateDraft, type Draft } from "@/lib/playbook-record/reviewed-achievement";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createAchievementWithEvidence } from "@/lib/playbook-record/services/achievements";
 
 type Props = {
@@ -10,6 +10,12 @@ type Props = {
 };
 
 export default function CreateAchievementForm({ profileId, onSaved }: Props) {
+  return <OwnerForm key={profileId} profileId={profileId} onSaved={onSaved} />;
+}
+
+function OwnerForm({ profileId, onSaved }: Props) {
+  // Only unconfirmed requests in this draft session. Never persist private fields.
+  const uncertain = useRef(new Map<string,string>());
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("academic");
   const [description, setDescription] = useState("");
@@ -27,7 +33,11 @@ export default function CreateAchievementForm({ profileId, onSaved }: Props) {
     const problem = validateDraft(proposed);
     setDone(false);
     setNotice(problem ?? "");
-    if (!problem) setReview({requestId:crypto.randomUUID(),proposed});
+    if (problem) return;
+    const prior = uncertain.current.get(JSON.stringify(proposed));
+    if (prior) setNotice("This retry uses the same request. Confirm again to check the original save.");
+    else if (uncertain.current.size) setNotice("A previous save may have succeeded. This version creates a separate entry. Check your saved achievements before confirming.");
+    setReview({requestId:prior ?? crypto.randomUUID(),proposed});
   }
 
   async function submit() {
@@ -35,6 +45,7 @@ export default function CreateAchievementForm({ profileId, onSaved }: Props) {
     setSaving(true);
     try {
       const result = await createAchievementWithEvidence(profileId,{...review, consent:true});
+      uncertain.current.clear();
       setNotice(result === "delayed" ? "Some recommendations could not refresh." : "");
       setReview(null);
       setTitle("");
@@ -45,6 +56,7 @@ export default function CreateAchievementForm({ profileId, onSaved }: Props) {
       setDone(true);
       onSaved?.();
     } catch (err: LegacyValue) {
+      uncertain.current.set(JSON.stringify(review.proposed),review.requestId);
       setNotice(err instanceof TypeError ? "Connection lost. Retry this review to avoid a duplicate." : "Save could not be confirmed. Retry this review to avoid a duplicate.");
     } finally {
       setSaving(false);
@@ -77,6 +89,7 @@ export default function CreateAchievementForm({ profileId, onSaved }: Props) {
           <button style={actionStyle} disabled={saving} onClick={submit}>{saving ? "Saving…" : "Confirm and save achievement"}</button>
           <button style={actionStyle} disabled={saving} onClick={()=>{setReview(null);setNotice("");}}>Edit draft</button>
           <button style={actionStyle} disabled={saving} onClick={()=>{
+            uncertain.current.clear();
             setReview(null);setNotice("");setTitle("");setCategory("academic");setDescription("");
             setEvidenceTitle("");setEvidenceUrl("");setReflection("");
           }}>Discard draft</button>

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { AG_SUBJECT_NAMES, AG_REQUIREMENTS } from "@/lib/agCourses";
@@ -20,43 +20,68 @@ export default function TranscriptPage() {
   const [certificates, setCertificates] = useState<LegacyValue[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [failed, setFailed] = useState(false);
+  const generation = useRef(0);
   const loadTranscript = useCallback(async () => {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) { router.replace("/login"); return; }
-    const [{ data: p }, { data: ag }, { data: credentials }, { data: acts }] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", u.user.id).single(),
-      supabase.from("ag_progress").select("*").eq("user_id", u.user.id).order("updated_at", { ascending: false }),
-      supabase.from("learning_credentials").select("id,course_slug,credential_name,issued_at,evidence").eq("user_id", u.user.id),
-      supabase.from("student_activities").select("*").eq("student_id", u.user.id),
-    ]);
-    const certs = (credentials || []).map((credential: LegacyValue) => ({
-      id: credential.id,
-      course_slug: credential.course_slug,
-      certificate_name: credential.credential_name,
-      issued_at: credential.issued_at,
-      evidence: credential.evidence,
-    }));
-    setProfile(p);
-    const record = buildScholarRecord({ profile: p, agProgress: ag || [], certificates: certs, activities: acts || [] });
-    setScholarRecord(record);
-    setAgProgress(record.academics.agProgress.map((a)=>({
-      subject: a.subject,
-      years_completed: a.yearsCompleted,
-      years_required: a.yearsRequired,
-      in_progress: a.inProgress,
-      courses_taken: a.coursesTaken,
-      current_course: a.currentCourse,
-    })));
-    setCertificates(certs);
-    setLoading(false);
+    const attempt = ++generation.current;
+    setLoading(true);
+    try {
+      const { data: u, error } = await supabase.auth.getUser();
+      if (attempt !== generation.current) return;
+      if (error) throw new Error();
+      if (!u.user) { router.replace("/login"); return; }
+      const results = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", u.user.id).single(),
+        supabase.from("ag_progress").select("*").eq("user_id", u.user.id).order("updated_at", { ascending: false }),
+        supabase.from("learning_credentials").select("id,course_slug,credential_name,issued_at,evidence").eq("user_id", u.user.id),
+        supabase.from("student_activities").select("*").eq("student_id", u.user.id),
+      ]);
+      if (attempt !== generation.current) return;
+      if (results.some(result => result.error || result.data == null)) throw new Error();
+      const [{ data: p }, { data: ag }, { data: credentials }, { data: acts }] = results;
+      if (!Array.isArray(ag) || !Array.isArray(credentials) || !Array.isArray(acts)) throw new Error();
+      const certs = (credentials || []).map((credential: LegacyValue) => ({
+        id: credential.id,
+        course_slug: credential.course_slug,
+        certificate_name: credential.credential_name,
+        issued_at: credential.issued_at,
+        evidence: credential.evidence,
+      }));
+      setProfile(p);
+      const record = buildScholarRecord({ profile: p, agProgress: ag || [], certificates: certs, activities: acts || [] });
+      setScholarRecord(record);
+      setAgProgress(record.academics.agProgress.map((a)=>({
+        subject: a.subject,
+        years_completed: a.yearsCompleted,
+        years_required: a.yearsRequired,
+        in_progress: a.inProgress,
+        courses_taken: a.coursesTaken,
+        current_course: a.currentCourse,
+      })));
+      setCertificates(certs);
+      setFailed(false);
+    } catch {
+      if (attempt === generation.current) setFailed(true);
+    } finally {
+      if (attempt === generation.current) setLoading(false);
+    }
   }, [router]);
 
   useEffect(() => {
+    const requests = generation;
     const hydration = window.setTimeout(() => { void loadTranscript(); }, 0);
-    return () => window.clearTimeout(hydration);
+    return () => {
+      requests.current += 1;
+      window.clearTimeout(hydration);
+    };
   }, [loadTranscript]);
 
-  if (loading) return <PlaybookPage><p role="status">Connecting your private academic record…</p></PlaybookPage>;
+  const retry = <div role="alert">
+    <p>We couldn’t load your complete academic record. Retry to see your latest information.</p>
+    <button type="button" disabled={loading} onClick={() => void loadTranscript()}>Retry loading transcript</button>
+  </div>;
+  if (failed && !scholarRecord) return <PlaybookPage>{retry}</PlaybookPage>;
+  if (loading && !scholarRecord) return <PlaybookPage><p role="status">Connecting your private academic record…</p></PlaybookPage>;
 
   const academic = scholarRecord?.academics;
   const agDone = academic?.agSummary.subjectsMet ?? 0;
@@ -75,15 +100,16 @@ export default function TranscriptPage() {
     <PlaybookPage>
       <div className={styles.page} data-testid="transcript-journey" data-visual-canon="PGTR-001">
         <PlaybookHero eyebrow="My academic record" title="Transcript" subtitle={details.filter(Boolean).join(" · ")}>
-          <div className={styles.actions}>
+          {!failed && !loading && <div className={styles.actions}>
             <button type="button" onClick={() => window.print()}>Print / Save PDF</button>
             <a href="/api/record/learning" download>Download A–G progress, credentials and badges (JSON)</a>
-          </div>
+          </div>}
         </PlaybookHero>
         <div className={styles.content}>
           <div className={styles.upload}>
             <TranscriptUploadCard onParsed={() => void loadTranscript()} />
           </div>
+          {loading ? <p role="status">Refreshing academic record…</p> : failed ? retry : <>
           <section aria-label="Academic summary" className={styles.metrics}>
             <PlaybookMetric label="A–G subjects met" value={reported === 7 ? `${agDone} of 7 · ${Math.round(agDone / 7 * 100)}%` : `${agDone} met · ${reported}/7 reported`} />
             {scores.map(([label, value]) => <PlaybookMetric key={label} label={label} value={String(value ?? "—")} />)}
@@ -139,6 +165,7 @@ export default function TranscriptPage() {
             </div>
           </PlaybookCard>}
           <footer>Generated by Playbook Series Inc. · {new Date().toLocaleDateString()}</footer>
+          </>}
         </div>
       </div>
     </PlaybookPage>
