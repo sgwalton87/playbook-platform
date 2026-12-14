@@ -1,0 +1,86 @@
+name: PBOS single screen
+on:
+  workflow_call:
+    inputs:
+      screen:
+        type: string
+        required: true
+permissions: {}
+env:
+  SCREEN: ${{ inputs.screen }}
+  NEXT_TELEMETRY_DISABLED: '1'
+jobs:
+  build:
+    if: github.repository == 'sgwalton87/playbook-platform' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      patch: ${{ steps.pack.outputs.patch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: sgwalton87/PBOS-CORE
+          ref: 8ecacf97a12ed0e66f3f8470e48581e5b9317cf5
+          path: runtime
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Run the pinned CPU worker
+        run: |
+          set -euo pipefail
+          worker=runtime/scripts/genesis-local
+          node --test "$worker/collections.test.mjs"
+          node "$worker/queue.mjs" init app "$RUNNER_TEMP/plan" "$SCREEN"
+          npm ci --prefix "$worker" --ignore-scripts --no-audit --no-fund
+          curl --fail --location --retry 3 --silent --show-error 'https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/13fb94bfda8c8cf22497dc57b78f391a9acb426a/qwen2.5-coder-7b-instruct-q4_k_m.gguf' -o "$RUNNER_TEMP/model.gguf"
+          node "$worker/propose.mjs" "$RUNNER_TEMP/plan" "$RUNNER_TEMP/model.gguf" collection
+          node "$worker/queue.mjs" apply app "$RUNNER_TEMP/plan" "$SCREEN"
+      - name: Check interactions and build the application
+        run: |
+          set -euo pipefail
+          npm ci --prefix app --ignore-scripts --no-audit --no-fund
+          (cd app && node scripts/pbos/patch-next-eslint-glob.mjs)
+          export CHROME_BIN="$(command -v google-chrome)"
+          node runtime/scripts/genesis-local/collection-browser.mjs app "$SCREEN" "$RUNNER_TEMP/plan"
+          (cd app && npm run lint && npm test && npm run build)
+      - id: pack
+        run: node runtime/scripts/genesis-local/queue.mjs pack app "$RUNNER_TEMP/plan" "$SCREEN"
+  draft:
+    needs: build
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.build.outputs.patch != '' && github.repository == 'sgwalton87/playbook-platform' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: sgwalton87/PBOS-CORE
+          ref: 8ecacf97a12ed0e66f3f8470e48581e5b9317cf5
+          path: runtime
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Reconstruct one validated change and queue a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATCH: ${{ needs.build.outputs.patch }}
+        run: |
+          gh auth setup-git
+          node runtime/scripts/genesis-local/queue.mjs publish app "$RUNNER_TEMP" "$SCREEN"

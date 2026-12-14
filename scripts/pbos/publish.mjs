@@ -99,7 +99,13 @@ async function vercel(path,body){
     body:body?JSON.stringify(body):undefined
   });
   assert(res.ok,'Vercel HTTP '+res.status);
-  return res.status===204?{}:res.json();
+  return parseVercelResponse(res);
+}
+
+export async function parseVercelResponse(res){
+  const body=await res.text();
+  if(!body.trim() && [201,204].includes(res.status)) return {};
+  return JSON.parse(body);
 }
 
 export function routeFor(path){
