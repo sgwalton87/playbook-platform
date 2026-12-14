@@ -180,3 +180,7 @@ Before adding UI, search existing `components/`, `app/`, and `lib/design-system/
 ### Transcript · PGTR-001
 
 Use the shared role dashboard page, hero, metrics and cards. Show the private upload before academic details. Stack labeled table rows in narrow cards, keep tables keyboard-scrollable and omit upload controls from print.
+
+### Transcript loading
+
+The Transcript page requires successful profile, A–G, credential and activity reads before displaying totals or print controls. Failed refreshes preserve the upload review and offer a read-only retry.
