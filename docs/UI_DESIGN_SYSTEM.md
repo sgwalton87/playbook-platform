@@ -7,6 +7,8 @@ This document defines the Playbook OS visual, interaction, accessibility, and co
 
 Name the next action and open the existing [workflow](ARCHITECTURE.md). A suggestion never implies acceptance or delivery. Show the recipient before any send, allow editing, and require confirmation before withdrawal.
 
+After a successful support request, **Start another request** clears all fields and refreshes authorized choices in place. Each new request requires its own review and confirmation.
+
 Mobile examples from isolated components with synthetic data and simulated API responses at 390 px include [network actions](qa/network-actions/actions390.png), [reminder draft](qa/network-actions/reminder390.png) and [request review](qa/network-actions/request390.png).
 
 ## Ownership
