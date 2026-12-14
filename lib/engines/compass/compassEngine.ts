@@ -1,6 +1,6 @@
 import { createOpportunityMatch } from "@/lib/repositories/opportunityRepository";
 
-export async function handleAchievementCreatedForCompass(payload: LegacyValue) {
+export async function handleAchievementCreatedForCompass(payload: {recordId:string;profileId:string;title:string}) {
   if (!payload?.recordId) return;
 
   return createOpportunityMatch({

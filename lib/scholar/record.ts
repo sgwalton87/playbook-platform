@@ -1,3 +1,4 @@
+import { sourceRecord } from "./source-record";
 import { AG_REQUIREMENTS, AG_SUBJECT_NAMES } from "@/lib/agCourses";
 import type { ScholarRecord, ScholarRecordInput, ProfileAcademicForm } from "./types";
 import { buildCommunityRecord, type RawCommunityActivity } from "./community";
@@ -132,18 +133,11 @@ export function buildScholarRecord(input: ScholarRecordInput = {}): ScholarRecor
     intelligence: { completion: { percent: portfolioCompletion } },
   });
 
+  const sources = sourceRecord(input);
   return {
     schemaVersion: 1,
-    sourceCourses: (input.courses || input.courseHistory || []).map((row) => {
-      const id: unknown = row.id;
-      const name: unknown = value(row.name, row.title, row.course_name, row.current_course);
-      const units: unknown = value(row.credits, row.credit);
-      return {
-        sourceId: typeof id === "number" || typeof id === "string" ? String(id).trim() || null : null,
-        name: typeof name === "string" ? name.trim() || null : null,
-        credits: (typeof units === "number" || (typeof units === "string" && units.trim())) && Number.isFinite(Number(units)) ? Number(units) : null,
-      };
-    }),
+    sources,
+    sourceCourses: sources.courses,
     id: profile.id || "",
     rawProfile: profile,
     identity: { username: profile.username, role: profile.role, fullName, firstName: profile.first_name, lastName: profile.last_name, avatarUrl: profile.avatar_url || null, bio: profile.bio || null, school: profile.school || null, grade: profile.grade || null, graduationYear: value(profile.grad_year, profile.graduation_year) },

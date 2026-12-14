@@ -51,6 +51,7 @@ export interface ScholarRecordInput {
 
 export interface ScholarRecord {
   schemaVersion: 1;
+  sources: ReturnType<typeof import("./source-record").sourceRecord>;
   sourceCourses: { sourceId: string | null; name: string | null; credits: number | null }[];
   id: string;
   rawProfile: LegacyValue;

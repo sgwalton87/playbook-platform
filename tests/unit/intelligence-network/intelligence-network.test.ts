@@ -22,14 +22,14 @@ describe("Playbook Intelligence Network", () => {
     expect(buildLivingTimeline().length).toBeGreaterThan(0);
   });
 
-  it("creates relationships with permissions", () => {
+  it("does not infer issuer authority from a coach label", () => {
     const relationship = createRelationship({
       scholarId: "scholar-1",
       personName: "Coach Taylor",
       relationship: "coach",
     });
 
-    expect(relationship.permissions).toContain("verify_evidence");
+    expect(relationship.permissions).toEqual([]);
   });
 
   it("creates goals with tasks", () => {
