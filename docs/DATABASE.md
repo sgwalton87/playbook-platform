@@ -320,3 +320,7 @@ The Record form submits a draft only on confirmation. Apply 20261214190000 after
 Playbook OS Engineering · ARCH-09 and ARCH-10 · [Issuer and withdrawal tests](../tests/unit/application-workspace/record-evidence-authority.test.ts).
 
 Migration 20261214210000 requires the active learner helper and the 20261214200000 issuer functions. It restricts direct Record access to active owners who completed learner onboarding and denies self-attested timeline writes. The security-invoker function reads the current evidence of one achievement through existing indexes and RLS. It returns only evidence titles and issuance times. No historical flag is accepted as proof. Each check reads fresh decisions. The screen labels results as a snapshot and clears them when hidden. No assignments or existing rows change.
+
+## Assigned evidence decisions · December 14, 2026
+
+Apply `20261214231000_assigned_record_decisions.sql` after the existing issuer scope migration. The issuer page lists the assignment reference, matching achievement and evidence titles, expiry and decision state only for the authenticated independent issuer. The existing decision function locks and validates the scope. Verify against independently provided records. No files, learner identifiers or notes are returned. Provisioning is separate. Roll back the page before revoking execute on both new list functions. Preserve all decision history.
