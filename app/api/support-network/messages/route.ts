@@ -9,11 +9,11 @@ function required(name: string): string { const value = process.env[name]; if (!
 
 async function relationshipsFor(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], user: { id: string; email?: string | null }) {
   const queries = [
-    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").eq("scholar_id", user.id),
-    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").eq("supporter_id", user.id)
+    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).eq("scholar_id", user.id),
+    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).eq("supporter_id", user.id)
   ];
   if (user.email) queries.push(supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions")
-    .eq("status", "active").eq("supporter_email", user.email));
+    .eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).is("supporter_id", null).eq("supporter_email", user.email));
   const results = await Promise.all(queries); const records = new Map<string, Record<string, unknown>>();
   for (const result of results) { if (result.error) throw new Error(result.error.message); for (const item of result.data ?? []) records.set(String(item.id), item); }
   return [...records.values()];
@@ -62,7 +62,8 @@ export async function POST(request: NextRequest) {
     const attachmentIds = Array.isArray(body.attachmentIds) ? [...new Set(body.attachmentIds.map(String).filter(Boolean))].slice(0, 5) : [];
     if (!relationshipId || !requestId) return NextResponse.json({ error: "Relationship and request identifiers are required." }, { status: 400 });
     const relationshipResult = await supabase.from("support_relationships")
-      .select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("id", relationshipId).maybeSingle();
+      .select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("id", relationshipId)
+      .eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).maybeSingle();
     if (relationshipResult.error) throw new Error(relationshipResult.error.message);
     if (!relationshipResult.data) return NextResponse.json({ error: "Support relationship not found." }, { status: 404 });
     const authority = authorizeMessagingRelationship({ actorId: user.id, actorEmail: user.email,

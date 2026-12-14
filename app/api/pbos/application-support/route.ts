@@ -14,7 +14,7 @@ export async function GET() {
     const [workspaces, relationships] = await Promise.all([
       supabase.from("application_workspaces").select("id,opportunity_name,status,deadline").eq("scholar_id", user.id).order("created_at", { ascending: false }),
       supabase.from("support_relationships").select("id,supporter_id,supporter_email,supporter_name,relationship,status,permissions")
-        .eq("scholar_id", user.id).eq("status", "active").contains("permissions", ["support_tasks"])
+        .eq("scholar_id", user.id).eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"])
     ]);
     if (workspaces.error) throw new Error(workspaces.error.message);
     if (relationships.error) throw new Error(relationships.error.message);
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     if (!workspace.data) return NextResponse.json({ error: "Application workspace not found for this Scholar." }, { status: 404 });
     const relationship = await supabase.from("support_relationships")
       .select("id,scholar_id,supporter_id,supporter_email,status,permissions").eq("id", relationshipId)
-      .eq("scholar_id", user.id).eq("status", "active").maybeSingle();
+      .eq("scholar_id", user.id).eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).maybeSingle();
     if (relationship.error) throw new Error(relationship.error.message);
     if (!relationship.data) return NextResponse.json({ error: "Authorized support relationship not found." }, { status: 403 });
     const client = new PlaybookPbosRuntimeClient(new SignedPlaybookPbosTransport(required("PBOS_API_URL"), {
