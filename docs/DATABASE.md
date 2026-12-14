@@ -287,6 +287,14 @@ A Storage trigger prevents deletion or moving existing verification objects, inc
 
 Release coordination: apply the additive retention and communication schema first, preserving legacy owner upload-list access. Deploy the matching app, then apply the separate admin-read cutover migration. The old uploader depends on owner Storage SELECT, so the restrictive read cutover must follow the app release. Rollback must account for retained documents and archive events; do not drop retained data.
 
+## Evidence issuer authority · December 14, 2026
+
+Playbook OS Engineering · ARCH-09 · [Isolated tests](../tests/unit/application-workspace/record-evidence-authority.test.ts).
+
+Migration 20261214200000 adds private, expiring assignments for a single issuer and a single revision of evidence and its achievement. It grants no assignments and exposes no client provisioning path. Independent issuer vetting and assignment remain operational prerequisites. An organization reviewer or relationship label does not qualify automatically. Verify dependencies on the Record history migrations before rollout.
+
+The assigned issuer calls decide_record_evidence to issue or permanently withdraw a decision. Only current_record_evidence establishes current trust for the signed-in owner. Historical reported status alone cannot establish trust. Revision changes, expiry, withdrawal, deletion, and archival remove current eligibility. Existing claim events retain the history under the previous retention rules. Assignment indexes cover issuer and evidence. Never restore self-verification as a rollback. Disable use of the new functions and preserve historical claims if a release must be withdrawn.
+
 ## Verification communication transaction — October 28, 2026
 
 The human review command wraps the existing governed verification RPC and atomically writes applicant-facing context, private admin notes and an immutable communication payload with a derived account recipient. Additional information maps to an under-review request plus an explicit `needs_information` workflow state. Ten allowlisted reasons and six decline reasons are validated independently of the browser. Final approvals require current retained evidence, applicant declarations, human registration/safeguarding resolution and explicit scope acknowledgement. New submissions or changed declarations invalidate prior human review eligibility.
@@ -296,11 +304,3 @@ The human review command wraps the existing governed verification RPC and atomic
 Release uses an additive compatibility phase followed by `20261028192445_brand_document_admin_read_cutover` after the app is live. See [the release sequence](releases/2026-10-28_BRAND_VERIFICATION_RELEASE.md). The original retain migration no longer removes legacy owner SELECT by itself. The final restrictive read policy still provides the requested admin-only content access.
 
 Versioned consent is participant-owned and appended through `accept_verification_community_policy` (no client mutation/delete). `brand_registry_research_events` is an admin-owned, restricted append-only derived research audit: source URLs, time, status, model and conservative internal confidence; it never replaces `brand_partner_registry_reviews` human determinations. No automated expiry; governance retention/archive procedures apply.
-
-## Evidence issuer authority · December 14, 2026
-
-Playbook OS Engineering · ARCH-09 · [Isolated tests](../tests/unit/application-workspace/record-evidence-authority.test.ts).
-
-Migration 20261214200000 adds private, expiring assignments for a single issuer and a single revision of evidence and its achievement. It grants no assignments and exposes no client provisioning path. Independent issuer vetting and assignment remain operational prerequisites. An organization reviewer or relationship label does not qualify automatically. Verify dependencies on the Record history migrations before rollout.
-
-The assigned issuer calls decide_record_evidence to issue or permanently withdraw a decision. Only current_record_evidence establishes current trust for the signed-in owner. Historical reported status alone cannot establish trust. Revision changes, expiry, withdrawal, deletion, and archival remove current eligibility. Existing claim events retain the history under the previous retention rules. Assignment indexes cover issuer and evidence. Never restore self-verification as a rollback. Disable use of the new functions and preserve historical claims if a release must be withdrawn.
