@@ -12,14 +12,14 @@ type Document = { id: string; file_name: string; media_type: string; size_bytes:
 type Workspace = { id: string; opportunity_id: string; opportunity_name: string; opportunity_type: string; deadline: string | null;
   status: "building" | "ready" | "submitted"; delivery_state: "PENDING" | "DELIVERED";
   application_workspace_tasks: Task[]; application_workspace_documents: Document[] };
-type WorkspaceResponse = { workspaces?: Workspace[]; error?: string };
 type ShareState = { workspace_id: string; consent_status: "active" | "revoked"; outcome_status: string | null };
 
-async function fetchWorkspaces(): Promise<WorkspaceResponse> {
+async function fetchWorkspaces(): Promise<Workspace[]> {
   const response = await fetch("/api/application-workspaces", { cache: "no-store" });
-  const body = await response.json() as WorkspaceResponse;
-  if (!response.ok) throw new Error(body.error || "Unable to load application workspaces.");
-  return body;
+  if (!response.ok) throw new Error("Unable to load application workspaces.");
+  const body = await response.json();
+  if (!Array.isArray(body?.workspaces)) throw new Error("Unable to load application workspaces.");
+  return body.workspaces;
 }
 
 type SharingResult = { available: true; shares: Record<string, ShareState> } | { available: false };
@@ -36,8 +36,8 @@ async function fetchMarketplaceShares(): Promise<SharingResult> {
 
 export default function ApplicationWorkspaceDashboard() {
   const [access, setAccess] = useState<"checking" | "allowed" | "restricted">("checking");
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]); const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("Loading your application workspaces…"); const [error, setError] = useState<string | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null); const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(""); const [error, setError] = useState<string | null>(null);
   const [opportunityId, setOpportunityId] = useState(""); const [name, setName] = useState("");
   const [type, setType] = useState("scholarship"); const [deadline, setDeadline] = useState("");
   const [shares, setShares] = useState<Record<string, ShareState>>({});
@@ -65,13 +65,13 @@ export default function ApplicationWorkspaceDashboard() {
       if (selectedType && ["college", "scholarship", "internship", "job", "recruiting", "nil", "mentor", "mentorship", "sponsorship", "career", "summer_program", "competition", "grant", "volunteer", "research"].includes(selectedType)) setType(selectedType);
     }, 0);
     let active = true;
-    void Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]).then(([body, shareRows]) => { if (!active) return; setWorkspaces(body.workspaces ?? []); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
-      setMessage((body.workspaces ?? []).length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below.");
+    void Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]).then(([rows, shareRows]) => { if (!active) return; setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
+      setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below.");
     }).catch(value => { if (active) setError(value instanceof Error ? value.message : "Unable to load application workspaces."); });
     return () => { active = false; window.clearTimeout(initialize); }; }, [access]);
 
-  async function refresh() { const [body, shareRows] = await Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]); setWorkspaces(body.workspaces ?? []); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
-    setMessage((body.workspaces ?? []).length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below."); }
+  async function refresh() { const [rows, shareRows] = await Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]); setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
+    setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below."); }
 
   async function create(event: FormEvent) { event.preventDefault(); setBusy(true); setError(null); try {
     const response = await fetch("/api/application-workspaces", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
@@ -117,6 +117,19 @@ export default function ApplicationWorkspaceDashboard() {
       {access === "restricted" && <a href="/brand-partner-os/applicants">Return to Brand Partner Applicants</a>}
     </section>
   </PlaybookPage>;
+
+  if (workspaces === null) {
+    return <PlaybookPage>
+      <h1>Application workspaces</h1>
+      {error ? <>
+        <p role="alert">Your application workspaces could not be loaded.</p>
+        <button type="button" onClick={() => {
+          setError(null);
+          void refresh().catch(() => setError("Unable to load application workspaces."));
+        }}>Retry loading workspaces</button>
+      </> : <p role="status">Loading your application workspaces…</p>}
+    </PlaybookPage>;
+  }
 
   return <PlaybookPage>
     <PlaybookHero eyebrow="Application Workspace" title="Turn opportunity into action" subtitle="Track deadlines, tasks, private documents, status, and PBOS-governed progress in one durable workspace. Published Marketplace opportunity identity and deadline flow into this workspace without duplicate entry." />
