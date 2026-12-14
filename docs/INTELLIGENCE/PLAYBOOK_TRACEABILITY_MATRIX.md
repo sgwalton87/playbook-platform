@@ -56,6 +56,10 @@ The matrix traces **58 requirements across the cross-cutting architecture and ei
 | CSR-05 | Explicit proposed-write commands with actor/source/consent/idempotency                       | Missing  | CRUD services/routes exist                                                | No shared command contract.                                            |
 | CSR-06 | Correction/deletion/revocation/portability lifecycle                                         | Partial  | soft-delete fields, visibility, portfolio shares                          | End-to-end correction, revocation and export governance not evidenced. |
 
+### CSR-06 · Portfolio link withdrawal · December 14, 2026
+
+The public route is limited to the generated 64-character lowercase hexadecimal link. Its authoritative resolver checks active status, NIL scope, expiry and owner-selected fields. The viewer clears data on hide and checks again on focus or restoration. Expiry clears an open view. Revocation takes effect on the next resolution. Previously downloaded copies cannot be recalled.
+
 ## Compass
 
 | ID     | Requirement                                                              | Status   | Evidence                                                     | Missing boundary / conclusion                              |

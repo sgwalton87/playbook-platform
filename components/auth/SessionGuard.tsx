@@ -10,14 +10,14 @@ import {
   SESSION_ACTIVITY_STORAGE_KEY,
 } from "@/lib/auth/sessionTimeout";
 
-import { isPublicRoute } from "@/lib/app-shell";
+import { isPublicRoute, isPortfolioLink } from "@/lib/app-shell";
 
 export default function SessionGuard({children}:{children:React.ReactNode}) {
   const pathname = usePathname();
   const isPublic = isPublicRoute(pathname) || pathname === "/check-email";
   useEffect(() => {
-    if (isPublic) localStorage.removeItem(SESSION_ACTIVITY_STORAGE_KEY);
-  }, [isPublic]);
+    if (isPublic && !isPortfolioLink(pathname)) localStorage.removeItem(SESSION_ACTIVITY_STORAGE_KEY);
+  }, [isPublic, pathname]);
   return isPublic ? <>{children}</> : <PrivateSession pathname={pathname}>{children}</PrivateSession>;
 }
 
