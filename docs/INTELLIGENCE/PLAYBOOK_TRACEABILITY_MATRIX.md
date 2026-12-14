@@ -150,3 +150,7 @@ This is requirement coverage, not production-readiness coverage. Runtime Supabas
 ### CSR-04 · Academic values · December 14, 2026
 
 Scholar Record, portfolio intelligence and transcript summaries distinguish missing credits from a reported zero. Any missing credit in the included courses leaves the aggregate unknown. The dashboard withholds the overall A–G percentage until all seven subjects report progress. This change does not backfill source rows or certify transcript accuracy.
+
+### CSR-04 · Earned credit and course history
+
+Keep the original course rows and source IDs in history. Explicitly incomplete, failed, planned, withdrawn and in-progress courses cannot add earned credit. Record, portfolio transcript and academic calculations use the same completion check. Legacy transcript rows without completion flags keep their existing credit interpretation. An explicit profile or academic summary total takes priority for the Record. A reported zero remains zero. Without any completed coursework or a supplied total, earned credit remains unknown.

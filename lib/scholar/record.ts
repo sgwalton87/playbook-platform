@@ -1,4 +1,4 @@
-import {academicNumber,courseCredits} from "./academic-values";
+import {academicNumber,countsAsCompleted,earnedCredits} from "./academic-values";
 import { sourceRecord } from "./source-record";
 import { AG_REQUIREMENTS, AG_SUBJECT_NAMES } from "@/lib/agCourses";
 import type { ScholarRecord, ScholarRecordInput, ProfileAcademicForm } from "./types";
@@ -59,13 +59,14 @@ function normalizeCourses(courses: LegacyValue[] = []) {
 export function buildScholarRecord(input: ScholarRecordInput = {}): ScholarRecord {
   const profile = input.profile || input.rawProfile || {};
   const agProgress = normalizeAgProgress(input.agProgress || input.ag_progress || []);
-  const courseHistory = normalizeCourses(input.courses || input.courseHistory || []);
+  const rows = input.courses || input.courseHistory || [];
+  const courseHistory = normalizeCourses(rows);
   const currentCourses = normalizeCourses(input.currentCourses || []).concat(
     agProgress.filter((row) => row.currentCourse).map((row) => ({
       id: `${row.subject}-current`, name: row.currentCourse, subject: row.subject, grade: null, credits: null, term: null, schoolYear: null, level: null, status: "in_progress",
     }))
   );
-  const creditsEarned = academicNumber(profile.credits_earned) ?? academicNumber(input.academicSummary?.creditsEarned) ?? courseCredits(courseHistory);
+  const creditsEarned = academicNumber(profile.credits_earned) ?? academicNumber(input.academicSummary?.creditsEarned) ?? earnedCredits(rows);
   const subjectsReported = agProgress.filter(row => row.yearsCompleted !== null).length;
   const subjectsMet = agProgress.filter((row) => row.met).length;
   const totalRequired = agProgress.reduce((sum, row) => sum + row.yearsRequired, 0);
@@ -131,7 +132,7 @@ export function buildScholarRecord(input: ScholarRecordInput = {}): ScholarRecor
     badges: achievements.badges,
     badgeRows: achievements.badges,
     activities: rawActivities,
-    courses: courseHistory,
+    courses: courseHistory.map((row,index) => ({...row, completed: countsAsCompleted(rows[index])})),
     posts: achievements.posts,
     xp: profile.xp,
     coins: profile.coin_balance,

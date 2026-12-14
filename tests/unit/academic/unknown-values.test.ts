@@ -23,3 +23,24 @@ it("preserves actual zero and full reports",()=>{
   expect(record.ai.canonicalProfile.transcript.credits).toBe(0);
   expect(buildAcademicIntelligence(courses).passedCredits).toBe(0);
 });
+
+it.each([
+  {completed:false},{passed:false},{status:"in_progress"},{in_progress:true},
+  {status:"withdrawn"},{status:"failed",completed:true},{passed:false,completed:true},
+  {status:"planned"},{status:"in progress"},{status:"unknown"},
+])("excludes unearned credit without dropping course history %o", flags=>{
+  const courses=[{id:"earned",name:"Math",credit:3,completed:true},
+    {id:"other",name:"Science",credits:5,...flags}];
+  const record=buildScholarRecord({courses});
+  expect(record.academics.creditsEarned).toBe(3);
+  expect(record.ai.canonicalProfile.transcript.credits).toBe(3);
+  expect(record.sourceCourses.map(row=>row.sourceId)).toEqual(["earned","other"]);
+  expect(buildAcademicIntelligence(courses)).toMatchObject({passedCredits:3,totalCredits:8});
+});
+it("retains zero, preserves supplied totals and leaves absent earned credits unknown",()=>{
+  const course={name:"Math",credits:5,status:"planned"};
+  expect(buildScholarRecord({courses:[course]}).academics.creditsEarned).toBeNull();
+  expect(buildScholarRecord({courses:[course],academicSummary:{creditsEarned:0}}).academics.creditsEarned).toBe(0);
+  expect(buildScholarRecord({courseHistory:[{...course,credits:0,status:"passed"}]}).academics.creditsEarned).toBe(0);
+  expect(buildAcademicIntelligence([{...course,status:"completed",credits:null}]).passedCredits).toBeNull();
+});
