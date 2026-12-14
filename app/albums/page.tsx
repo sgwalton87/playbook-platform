@@ -16,6 +16,7 @@ const SURL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 export default function AlbumsPage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [userId, setUserId] = useState("");
+  const [collectionQuery, setCollectionQuery] = useState("");
   const [albums, setAlbums] = useState<LegacyValue[]>([]);
   const [selectedAlbumId, setSelectedAlbumId] = useState("");
   const [title, setTitle] = useState("My Playbook Story");
@@ -105,6 +106,13 @@ export default function AlbumsPage() {
     setBusy(false);
   }
 
+  const term = collectionQuery.trim().toLowerCase();
+  const visibleEntries = term ? albums.filter((row) =>
+    (row.title ?? '').toLowerCase().includes(term) ||
+    (row.category ?? '').toLowerCase().includes(term) ||
+    (row.description ?? '').toLowerCase().includes(term)
+  ) : albums;
+
   return (
     <PlaybookPage>
       <PlaybookHero
@@ -140,8 +148,19 @@ export default function AlbumsPage() {
         </PlaybookCard>
       </PlaybookGrid>
 
+      {albums.length > 0 && (
+        <section aria-label="Filter photo albums" style={{ maxWidth: 1180, margin: "16px auto", padding: 16, borderRadius: 16, background: "#fff", color: "#0f172a" }}>
+          <label style={{ display: "block", fontWeight: 700 }}>
+            Search Albums
+            <input type="search" value={collectionQuery} onChange={(e) => setCollectionQuery(e.target.value)}
+              placeholder="Search by title, category, or description" style={{ display: "block", boxSizing: "border-box", width: "100%", margin: "8px 0", padding: 12, fontSize: 16, borderRadius: 10, border: "1px solid #64748b", color: "#0f172a", background: "#fff" }} />
+          </label>
+          <span role="status">{visibleEntries.length ? visibleEntries.length + " of " + albums.length + " photo albums" : "No matching photo albums. Try another search."}</span>
+          {collectionQuery && <button type="button" onClick={() => setCollectionQuery("")} style={{ marginLeft: 12, padding: 10, cursor: "pointer", borderRadius: 8, background: "#17365d", color: "#fff" }}>Clear search</button>}
+        </section>
+      )}
       <section style={albumGrid}>
-        {albums.map((album) => (
+        {visibleEntries.map((album) => (
           <article key={album.id} style={albumCard}>
             {album.cover_url && <Image unoptimized width={1200} height={800} src={album.cover_url} alt="" style={cover} />}
             <div style={{ padding: 16 }}>
