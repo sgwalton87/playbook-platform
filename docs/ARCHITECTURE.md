@@ -45,6 +45,10 @@ Every feature must either:
 
 If a feature accomplishes none of these objectives, reconsider whether it belongs in Playbook OS. The Scholar Record is the platform's primary source of truth for achievement, evidence, relationships, readiness, and opportunity activation.
 
+### Summary edit conflicts
+
+After a conflict the editor fetches the latest saved summary and keeps the draft in memory only for the same owner and record. A new review, request ID and explicit confirmation are required. Deletions are never replayed automatically.
+
 ## Folder Structure
 | Path | Responsibility |
 | --- | --- |
