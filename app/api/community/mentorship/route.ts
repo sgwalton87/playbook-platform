@@ -7,7 +7,12 @@ export async function GET() {
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     const result = await supabase.rpc("get_mentor_circles");
     if (result.error) throw new Error(result.error.message);
-    return NextResponse.json({ ok: true, circles: result.data || [] });
+    return NextResponse.json({ ok: true, circles: (result.data || []).map((row: { capacity: number; active_count: number }) => ({
+      ...row,
+      hasAvailability: Number.isSafeInteger(row.capacity) && row.capacity >= 0 &&
+          Number.isSafeInteger(row.active_count) && row.active_count >= 0 &&
+          (row.capacity > row.active_count),
+    })) });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Mentorship circles could not be loaded." }, { status: 400 });
   }
