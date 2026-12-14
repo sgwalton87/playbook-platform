@@ -202,6 +202,7 @@ function ResumeDraft() {
           <div style={{ background: "#fff7ed", padding: 16, borderRadius: 14 }}>
             <h3 style={{ margin: 0 }}>Your draft</h3>
             <p role="status">{visible.length ? visible[0].title + " appears first because it is the highest included section with text. Move the most relevant evidence up." : "Add details to an included section to begin."}</p>
+            <p role="status">{visible.some(section => /[0-9]/.test(section.text)) ? 'Please verify numbers in your draft.' : 'This is a draft.'}</p>
             <button type="button" disabled={!visible.length} onClick={download}
               style={{ ...draftButton, background: visible.length ? "#071a35" : "#475569", color: "white" }}>Download text draft</button>
           </div>
