@@ -336,3 +336,7 @@ Playbook Engineering · [Migration](../supabase/migrations/20261215001000_curren
 Existing support conversations accept the explicit messaging permission or support_tasks for inbox access, reporting and notification checks. Creating a new support conversation and delegated application requests require the matching Scholar, active status, no end date and the support_tasks permission. A bound supporter ID takes precedence over the invitation email. Existing network and group checks remain in place. No row rewrite, new index or data deletion. Restore the previous policies and helper together only after an access review. This change does not recall previously downloaded files.
 
 The support_relationships.permissions column stores JSONB. Use JSON.stringify for array operands of Supabase contains filters. Passing a JavaScript array directly generates PostgreSQL array syntax and breaks helper counts and support lookups.
+
+### Assignment expiry in the issuer view
+
+The open review queue removes expired assignments, cancels their confirmations, and checks the clock again before submitting. The server and database still enforce scope, issuer identity and expiry independently.
