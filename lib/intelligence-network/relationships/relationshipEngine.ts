@@ -1,3 +1,4 @@
+import { getPermissionsForRelationship, type RelationshipKind } from "@/lib/permissions/rolePermissions";
 export type RelationshipType =
   | "mother"
   | "father"
@@ -23,14 +24,13 @@ export function createRelationship(input: {
   };
 }
 
+// A relationship label cannot certify an issuer or activate an institutional scope.
 function inferPermissions(type: RelationshipType) {
-  if (["mother", "father", "guardian", "grandparent"].includes(type)) {
-    return ["view_progress", "support_tasks", "receive_notifications"];
-  }
-
-  if (["teacher", "counselor", "coach", "mentor"].includes(type)) {
-    return ["view_progress", "verify_evidence", "recommend_actions"];
-  }
-
-  return ["view_verified_record", "create_opportunities"];
+  const kinds:Record<RelationshipType,RelationshipKind|null> = {
+    mother:"parent_guardian",father:"parent_guardian",guardian:"parent_guardian",grandparent:null,
+    teacher:"educator",counselor:"counselor",coach:"coach",mentor:"mentor",
+    employer:"employer_partner",university_recruiter:"college_recruiter",district_admin:"district_admin",
+  };
+  const kind = kinds[type];
+  return kind ? getPermissionsForRelationship(kind) : [];
 }
