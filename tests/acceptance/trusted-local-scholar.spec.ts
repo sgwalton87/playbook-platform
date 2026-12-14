@@ -1,3 +1,4 @@
+import { assertCareerExport } from "./helpers/assertCareerExport";
 import { randomBytes, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
@@ -214,5 +215,6 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     expect(saved.data).toMatchObject({ role: "scholar", onboarding_completed: true,
       onboarding_data: { first_name: "Returned" } });
   });
+  await step("career-export", "The signed-in Scholar exported only the selected career goal and undid the choice.", () => assertCareerExport(page));
   expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });
