@@ -24,7 +24,11 @@ function CareerComparison() {
   const embedded = typeof window !== "undefined" && window.self !== window.top;
   const [showExport, setShowExport] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
-  const goalText = current ? "Career exploration draft\n\n" + current
+  const evidencePlan = current && (current[2].trim().length > 0)
+    ? "Evidence gathering is planned."
+    : "The student needs to add an evidence gathering step.";
+  const goalNotice = "Career aspiration · No verified skill claimed. " + evidencePlan;
+  const goalText = current ? "Career exploration draft\n" + goalNotice + "\n\n" + current
     .map((value, i) => value && careerFields[i] + "\n" + value).filter(Boolean).join("\n\n") : "";
   const names = paths.map((path) => path[0].trim().toLowerCase());
   const duplicate = Boolean(names[0]) && names[0] === names[1];
@@ -118,6 +122,7 @@ function CareerComparison() {
             </ol>
           )}
           <p role="status">{current ? "Current choice: " + current[0] : "No goals yet. Use Add to my goals above."}</p>
+          {current && <p data-career-evidence="draft">{goalNotice}</p>}
           {current && current.slice(1).map((value, i) => value && <p key={i}><strong>{careerFields[i + 1]}</strong> — {value}</p>)}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <button type="button" style={careerButton} disabled={cursor < 0} onClick={() => displayGoal(cursor - 1)}>Undo choice</button>
