@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import SavedAchievements from "@/components/playbook-record/SavedAchievements";
 import SummaryReview from "@/components/playbook-record/SummaryReview";
 import CreateAchievementForm from "@/components/playbook-record/CreateAchievementForm";
 
 export default function RecordPage() {
   const [profileId, setProfileId] = useState<string | null>(null);
+  const [saved, setSaved] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -61,7 +63,8 @@ export default function RecordPage() {
     <main style={{minHeight:"100vh",background:"#F8F7F4",padding:"36px",fontFamily:"system-ui, sans-serif"}}>
       <div style={{maxWidth:760,margin:"0 auto"}}>
         <SummaryReview key={profileId} owner={profileId} />
-        <CreateAchievementForm key={"form-" + profileId} profileId={profileId} />
+        <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
+        <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
       </div>
     </main>
   );

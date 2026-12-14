@@ -5,9 +5,10 @@ import { createAchievementWithEvidence } from "@/lib/playbook-record/services/ac
 
 type Props = {
   profileId: string;
+  onSaved?: () => void;
 };
 
-export default function CreateAchievementForm({ profileId }: Props) {
+export default function CreateAchievementForm({ profileId, onSaved }: Props) {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("academic");
   const [description, setDescription] = useState("");
@@ -40,6 +41,7 @@ export default function CreateAchievementForm({ profileId }: Props) {
       setEvidenceUrl("");
       setReflection("");
       setDone(true);
+      onSaved?.();
     } catch (err: LegacyValue) {
       alert(err.message || "Could not save achievement.");
     } finally {
