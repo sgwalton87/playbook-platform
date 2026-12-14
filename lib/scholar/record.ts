@@ -1,3 +1,4 @@
+import {academicNumber,courseCredits} from "./academic-values";
 import { sourceRecord } from "./source-record";
 import { AG_REQUIREMENTS, AG_SUBJECT_NAMES } from "@/lib/agCourses";
 import type { ScholarRecord, ScholarRecordInput, ProfileAcademicForm } from "./types";
@@ -22,8 +23,8 @@ function normalizeAgProgress(rows: LegacyValue[] = []) {
   }
   return SUBJECTS.map((subject) => {
     const row = latestBySubject.get(subject) || {};
-    const required = Number(value(row.years_required, AG_REQUIREMENTS[subject], 0));
-    const completed = Number(value(row.years_completed, 0));
+    const required = academicNumber(row.years_required) || AG_REQUIREMENTS[subject];
+    const completed = academicNumber(row.years_completed);
     return {
       subject,
       name: AG_SUBJECT_NAMES[subject] || subject,
@@ -32,24 +33,27 @@ function normalizeAgProgress(rows: LegacyValue[] = []) {
       inProgress: Boolean(row.in_progress),
       coursesTaken: row.courses_taken || [],
       currentCourse: row.current_course || null,
-      met: completed >= required,
+      met: completed === null ? null : completed >= required,
       updatedAt: row.updated_at || null,
     };
   });
 }
 
 function normalizeCourses(courses: LegacyValue[] = []) {
-  return courses.map((course, index) => ({
-    id: String(value(course.id, `course-${index}`)),
-    name: value(course.name, course.title, course.course_name, course.current_course, "Untitled course"),
-    subject: value(course.subject, course.ag_subject, course.category),
-    grade: value(course.grade, course.letter_grade),
-    credits: Number(value(course.credits, course.credit, 0)),
-    term: value(course.term, course.semester),
-    schoolYear: value(course.school_year, course.schoolYear, course.year),
-    level: value(course.level, course.course_level),
-    status: value(course.status, course.completed ? "completed" : course.in_progress ? "in_progress" : null),
-  }));
+  return courses.map((item, index) => {
+    const course = typeof item === "string" ? {name:item} : item ?? {};
+    return {
+      id: String(value(course.id, `course-${index}`)),
+      name: value(course.name, course.title, course.course_name, course.current_course, course.course_title),
+      subject: value(course.subject, course.ag_subject, course.category),
+      grade: value(course.grade, course.letter_grade),
+      credits: academicNumber(course.credits ?? course.credit),
+      term: value(course.term, course.semester),
+      schoolYear: value(course.school_year, course.schoolYear, course.year),
+      level: value(course.level, course.course_level),
+      status: value(course.status, course.completed ? "completed" : course.in_progress ? "in_progress" : null),
+    };
+  });
 }
 
 export function buildScholarRecord(input: ScholarRecordInput = {}): ScholarRecord {
@@ -58,13 +62,14 @@ export function buildScholarRecord(input: ScholarRecordInput = {}): ScholarRecor
   const courseHistory = normalizeCourses(input.courses || input.courseHistory || []);
   const currentCourses = normalizeCourses(input.currentCourses || []).concat(
     agProgress.filter((row) => row.currentCourse).map((row) => ({
-      id: `${row.subject}-current`, name: row.currentCourse, subject: row.subject, grade: null, credits: 0, term: null, schoolYear: null, level: null, status: "in_progress",
+      id: `${row.subject}-current`, name: row.currentCourse, subject: row.subject, grade: null, credits: null, term: null, schoolYear: null, level: null, status: "in_progress",
     }))
   );
-  const creditsEarned = Number(value(profile.credits_earned, input.academicSummary?.creditsEarned, courseHistory.reduce((sum, course) => sum + Number(course.credits || 0), 0), 0));
+  const creditsEarned = academicNumber(profile.credits_earned) ?? academicNumber(input.academicSummary?.creditsEarned) ?? courseCredits(courseHistory);
+  const subjectsReported = agProgress.filter(row => row.yearsCompleted !== null).length;
   const subjectsMet = agProgress.filter((row) => row.met).length;
   const totalRequired = agProgress.reduce((sum, row) => sum + row.yearsRequired, 0);
-  const totalCompleted = agProgress.reduce((sum, row) => sum + Math.min(row.yearsCompleted, row.yearsRequired), 0);
+  const totalCompleted = subjectsReported !== SUBJECTS.length ? null : agProgress.reduce((sum, row) => sum + Math.min(row.yearsCompleted ?? 0, row.yearsRequired), 0);
   const achievements = { certificates: input.certificates || [], badges: input.badges || [], activities: input.activities || [], posts: input.posts || [] };
   const totalAchievements = achievements.certificates.length + achievements.badges.length + achievements.activities.length + achievements.posts.length;
   const rawActivities = achievements.activities as unknown as RawCommunityActivity[];
@@ -157,7 +162,7 @@ export function buildScholarRecord(input: ScholarRecordInput = {}): ScholarRecor
       act: { composite: value(profile.act_score), evidence: [] },
       ap: input.ap || [], ib: input.ib || [], dualEnrollment: input.dualEnrollment || [], academicHonors: input.academicHonors || [],
       agProgress,
-      agSummary: { subjectsMet, subjectCount: SUBJECTS.length, totalCompleted, totalRequired, percent: totalRequired ? Math.round((totalCompleted / totalRequired) * 100) : 0 },
+      agSummary: { subjectsReported, subjectsMet, subjectCount: SUBJECTS.length, totalCompleted, totalRequired, percent: totalRequired && totalCompleted !== null ? Math.round((totalCompleted / totalRequired) * 100) : null },
       currentCourses,
       courseHistory,
       semesterHistory: input.semesterHistory || [],

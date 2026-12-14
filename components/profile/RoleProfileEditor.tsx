@@ -1,4 +1,6 @@
 "use client";
+import { useRef } from "react";
+import { prepareEdit, type PendingEdit } from "@/lib/onboarding/profileCommand";
 import { stableProfileSnapshot } from "@/lib/onboarding/stableSnapshot";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,6 +17,7 @@ import { getRoleEditableFields } from "@/lib/onboarding/editableFields";
 
 type SavedProfile = {
   id: string;
+  editor_revision: string | null;
   role: string | null;
   profile_mode: string | null;
   first_name: string | null;
@@ -30,6 +33,7 @@ const labelStyle: React.CSSProperties = { display: "block", fontSize: 13, fontWe
 
 export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "athlete" }) {
   const router = useRouter();
+  const pendingEdit = useRef<PendingEdit | null>(null);
   const [profile, setProfile] = useState<SavedProfile | null>(null);
   const [role, setRole] = useState<PlaybookRole | null>(null);
   const [answers, setAnswers] = useState<Record<string, OnboardingValue>>({});
@@ -44,7 +48,7 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) { router.replace("/login"); return; }
       const { data: p, error } = await supabase.from("profiles")
-        .select("id,role,profile_mode,first_name,last_name,full_name,bio,onboarding_data")
+        .select("id,editor_revision,role,profile_mode,first_name,last_name,full_name,bio,onboarding_data")
         .eq("id", auth.user.id).single();
       if (!active) return;
       if (error || !p) { setNotice("Your profile could not be loaded."); setPending(false); return; }
@@ -124,6 +128,14 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
       }
     }
     // Detect stale editor state before replacing the private onboarding snapshot.
+    const edit = prepareEdit(pendingEdit.current,profile.id,profile.editor_revision ?? null,"role",{
+      ...compatibleUpdates,
+      first_name: firstName || null,
+      last_name: lastName || null,
+      full_name: fullName || null,
+      bio: String(answers.bio ?? "") || null,
+      onboarding_data: updatedAnswers,
+    });
     const { data: latest, error: freshnessError } = await supabase.from("profiles")
       .select("onboarding_data").eq("id", profile.id).maybeSingle();
     if (freshnessError || !latest) {
@@ -131,36 +143,31 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
       setNotice("Unable to check for newer changes. Please reload before saving.");
       return;
     }
-    if (stableProfileSnapshot(latest.onboarding_data) !== stableProfileSnapshot(profile.onboarding_data)) {
+    if (!edit.retry && stableProfileSnapshot(latest.onboarding_data) !== stableProfileSnapshot(profile.onboarding_data)) {
       setSaving(false);
       setNotice("Your profile was updated elsewhere. Reload to review those changes before saving.");
       return;
     }
     // Never update role, verification, consent, or authorization from this editor.
-    const { data, error } = await supabase.from("profiles").update({
-      ...compatibleUpdates,
-      first_name: firstName || null,
-      last_name: lastName || null,
-      full_name: fullName || null,
-      bio: String(answers.bio ?? "") || null,
-      onboarding_data: updatedAnswers,
-    }).eq("id", profile.id).select("id").maybeSingle();
-    if (error || !data) { setSaving(false); setNotice("Changes could not be saved. Please try again."); return; }
+    pendingEdit.current = edit.pending;
+    const { data, error } = await edit.submit();
+    if (error || !data) { setSaving(false); setNotice(error?.message ?? "Changes could not be saved. Please try again."); return; }
     // A successful UPDATE request alone does not certify durable persistence.
     // Read the owner-scoped row back before showing the green saved message.
     const { data: persisted, error: verifyError } = await supabase.from("profiles")
-      .select("onboarding_data,first_name,last_name,full_name").eq("id", profile.id).maybeSingle();
+      .select("onboarding_data,editor_revision,first_name,last_name,full_name").eq("id", profile.id).maybeSingle();
     setSaving(false);
-    if (verifyError || !persisted ||
+    if (verifyError || !persisted || persisted.editor_revision !== data.revision ||
         stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(updatedAnswers) ||
         (persisted.first_name ?? "") !== firstName ||
         (persisted.last_name ?? "") !== lastName) {
       setNotice("Save could not be verified. Your changes may not be stored. Please reload and confirm before leaving.");
       return;
     }
+    pendingEdit.current = null;
     setAnswers(updatedAnswers);
     setDirty(false);
-    setProfile(previous => previous ? { ...previous, onboarding_data: updatedAnswers } : previous);
+    setProfile(previous => previous ? { ...previous, editor_revision: data.revision, onboarding_data: updatedAnswers } : previous);
     setNotice("Saved and verified. Your answers were read back from your private Playbook profile.");
   }
 

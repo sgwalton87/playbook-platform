@@ -26,7 +26,8 @@ export default function ScholarDashboardExperience({
 }: ScholarDashboardExperienceProps) {
   const firstName = record?.identity.firstName || record?.identity.fullName.split(" ")[0] || "Scholar";
   const academics = record?.academics;
-  const readiness = academics?.agSummary.percent ?? 0;
+  const readiness = academics?.agSummary.percent;
+  const readinessLabel = readiness == null ? "Incomplete data" : `${readiness}%`;
   const currentCourses = academics?.currentCourses.length ?? 0;
   const achievementCount = record?.achievements.total ?? 0;
   const portfolioCompletion = record?.readiness.portfolioCompletion ?? 0;
@@ -77,15 +78,15 @@ export default function ScholarDashboardExperience({
             <Link className={styles.secondaryAction} href="/profile">View your Playbook</Link>
           </div>
         </div>
-        <div className={styles.heroSignal} aria-label={`${readiness}% academic readiness`}>
-          <strong>{readiness}%</strong>
+        <div className={styles.heroSignal} aria-label={`${readinessLabel} academic readiness`}>
+          <strong>{readiness == null ? "—" : readinessLabel}</strong>
           <span>Academic readiness</span>
-          <div><i style={{ width: `${Math.max(4, readiness)}%` }} /></div>
+          <div><i style={{ width: `${readiness ?? 0}%` }} /></div>
         </div>
       </section>
 
       <section className={styles.metrics} aria-label="Scholar progress overview">
-        <Metric icon="△" label="A–G readiness" value={`${readiness}%`} detail={`${academics?.agSummary.subjectsMet ?? 0}/7 areas complete`} />
+        <Metric icon="△" label="A–G readiness" value={readinessLabel} detail={`${academics?.agSummary.subjectsReported ?? 0}/7 areas reported`} />
         <Metric icon="◇" label="Current courses" value={String(currentCourses)} detail={currentCourses ? "Active this term" : "Add your first course"} />
         <Metric icon="✦" label="Achievements" value={String(achievementCount)} detail="Badges, certificates, and activity" />
         <Metric icon="◎" label="Portfolio" value={`${portfolioCompletion}%`} detail="Opportunity-ready profile" />
