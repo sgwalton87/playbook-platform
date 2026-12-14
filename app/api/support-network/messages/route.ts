@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
     if (!relationshipId || !requestId) return NextResponse.json({ error: "Relationship and request identifiers are required." }, { status: 400 });
     const relationshipResult = await supabase.from("support_relationships")
       .select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("id", relationshipId)
-      .eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).maybeSingle();
+      .eq("status", "active").is("ended_at", null).contains("permissions", JSON.stringify(["support_tasks"])).maybeSingle();
     if (relationshipResult.error) throw new Error(relationshipResult.error.message);
     if (!relationshipResult.data) return NextResponse.json({ error: "Support relationship not found." }, { status: 404 });
     const authority = authorizeMessagingRelationship({ actorId: user.id, actorEmail: user.email,
