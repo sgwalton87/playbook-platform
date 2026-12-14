@@ -3,6 +3,10 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Reviewed achievement revisions
+
+Apply `20261214220000_revise_achievement.sql` after reviewed creation. The signed-in learner supplies the saved timestamp and a unique request ID. The command locks the active parent and achievement, checks consent and stores a private digest receipt. Concurrent stale edits fail. Direct learner updates and deletes are blocked. A revision invalidates existing issuer matches. Removal hides the achievement and timeline entries while preserving underlying history. This is not permanent erasure. On rollback, revert the UI first and revoke execute on both revision functions. Keep receipt history and restrictive policies.
+
 ## Ownership
 Owned by Playbook OS Engineering. Database changes that affect privacy, RLS, or production operations require platform review.
 

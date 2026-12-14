@@ -4,6 +4,7 @@ export interface SavedAchievement {
   category: string;
   description: string | null;
   savedAt: string | null;
+  revision?: string | null;
 }
 
 export interface AchievementPage {
