@@ -7,6 +7,8 @@ const endpoint="/api/record/issuer";
 type Assignment={id:string;title:string;achievement:string;issued:boolean;expiresAt:string};
 type Queue={owner:string;items:Assignment[]};
 
+const active = (item:Assignment, now:number) => Date.parse(item.expiresAt) > now;
+
 export default function IssuerPage(){
   const [queue,setQueue]=useState<Queue|null>(null);
   const [confirm,setConfirm]=useState("");
@@ -27,7 +29,10 @@ export default function IssuerPage(){
         if(!response.ok)throw new Error();
         const data:Queue=await response.json();
         if(!data.owner || !Array.isArray(data.items))throw new Error();
-        if(!signal.aborted)setQueue(data);
+        if(!signal.aborted){
+          const now=Date.now();
+          setQueue({...data,items:data.items.filter(item=>active(item,now))});
+        }
       } catch {
         if(!signal.aborted)setMessage("Could not load assignments. Check your sign-in and refresh.");
       }
@@ -41,8 +46,29 @@ export default function IssuerPage(){
       document.removeEventListener("visibilitychange",refresh);
     };
   },[reload]);
-  async function decide(item:Assignment){
+  useEffect(()=>{
+    if (!queue?.items.length) return;
+    // Browsers cap timeout delays. Recalculate long assignments without polling the server.
+    const expires=Math.min(...queue.items.map(item=>Date.parse(item.expiresAt)));
+    const timer=window.setTimeout(()=>{
+      const now=Date.now();
+      const remaining=queue.items.filter(item=>active(item,now));
+      setQueue(current=>current===queue ? {...queue,items:remaining} : current);
+      if (remaining.length!==queue.items.length) {
+        setConfirm(id=>remaining.some(item=>item.id===id) ? id : "");
+        setMessage("An assignment expired and was removed from this list.");
+      }
+    },Math.min(2_147_483_647,Math.max(0,expires-Date.now())));
+    return ()=>window.clearTimeout(timer);
+  },[queue]);
+
+  async function decide(item:Assignment, now:number){
     if(!queue || busy || confirm!==item.id)return;
+    if(!active(item,now)){
+      setMessage("This assignment expired. No decision was sent.");
+      refresh();
+      return;
+    }
     setBusy(true);
     try{
       const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","x-record-owner":queue.owner},
@@ -67,7 +93,7 @@ export default function IssuerPage(){
         {confirm===item.id ? <>
           <p>{item.issued?"Withdrawal ends this assignment and preserves decision history.":"I independently checked this evidence and confirm it applies to this achievement."}</p>
           <div className={styles.bar}>
-            <button disabled={busy} onClick={()=>decide(item)}>{item.issued?"Confirm withdrawal":"Confirm verification"}</button>
+            <button disabled={busy} onClick={()=>decide(item,Date.now())}>{item.issued?"Confirm withdrawal":"Confirm verification"}</button>
             <button disabled={busy} onClick={()=>setConfirm("")}>Cancel</button>
           </div>
         </> : <button disabled={busy} onClick={()=>setConfirm(item.id)}>{item.issued?"Withdraw verification":"Review evidence"}</button>}
