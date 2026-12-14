@@ -398,8 +398,8 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
               record_id:seed.data.id, title:"Project " + i, category:"service", metadata:{note:"private"},
             })),
             {record_id:seed.data.id,title:"Music lesson",category:"creative"},
-            {record_id:seed.data.id,title:"Deleted project",deleted_at:new Date().toISOString()},
-            {record_id:foreign.data.id,title:"Unrelated project"},
+            {record_id:seed.data.id,title:"Deleted project",category:"service",deleted_at:new Date().toISOString()},
+            {record_id:foreign.data.id,title:"Unrelated project",category:"service"},
           ]);
           if (inserted.error) throw inserted.error;
           await page.setViewportSize({width:390,height:844});
