@@ -1,10 +1,10 @@
 name: PBOS morning queue
 on:
   schedule:
-    - cron: '37 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
-    branches: [agent/pbos-queue-throughput]
+    branches: [agent/pbos-queue-recovery]
     paths: [.github/workflows/pbos-queue.yml, .github/workflows/pbos-screen.yml]
 permissions: {}
 concurrency:
@@ -15,6 +15,7 @@ jobs:
     if: github.repository == 'sgwalton87/playbook-platform' && github.event.repository.visibility == 'public'
     permissions:
       pull-requests: read
+      actions: read
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -29,7 +30,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: sgwalton87/PBOS-CORE
-          ref: 085a7d50f587ee50bb5055313e16812d77ae6091
+          ref: 27531482aafc22158ff7826ec4f67f9c91da7826
           path: runtime
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
