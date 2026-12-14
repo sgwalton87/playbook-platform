@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "designCanonId": "PGDS-001",
   "repository": "sgwalton87/playbook-platform",
-  "governedRevision": "2a5f5e040152b1b438748e68a533217c33679e42",
+  "governedRevision": "e53f81c5de1dd12f9a2b3da857797dc7b702f06a",
   "authoritySources": [
     "docs/design/PLAYBOOK_DESIGN_SYSTEM.md",
     "docs/UI_DESIGN_SYSTEM.md",
@@ -10,7 +10,7 @@
     "app/globals.css",
     "components/shell/UnifiedAppShell.tsx"
   ],
-  "routeCount": 140,
+  "routeCount": 141,
   "state": "TARGET_BOUND_IMPLEMENTATION_PENDING",
   "certificationBoundary": "No visual implementation or approval is inferred.",
   "patterns": {
@@ -99,6 +99,7 @@
     "/recommenders": "workspace",
     "/recommenders/[requestId]": "detail",
     "/record": "workspace",
+    "/record/issuer": "workspace",
     "/recruiting": "search",
     "/recruiting-os": "dashboard",
     "/recruiting/connections": "workspace",
