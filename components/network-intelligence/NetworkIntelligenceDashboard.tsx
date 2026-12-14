@@ -1,6 +1,7 @@
 "use client";
+import RecommendationChoice from "@/components/recommendations/RecommendationChoice";
 
-import { useState } from "react";
+
 
 import {
   PlaybookCard,
@@ -56,7 +57,7 @@ export default function NetworkIntelligenceDashboard() {
               <strong>{rec.title}</strong>
               <p style={body}>{rec.action}</p>
               <PlaybookPill>{rec.priority}</PlaybookPill>
-              <RecommendationChoice title={rec.title} />
+              <RecommendationChoice title={rec.title} text={rec.action} demo />
             </div>
           ))}
         </PlaybookCard>
@@ -77,31 +78,3 @@ const body: React.CSSProperties = {
   color: "#64748B",
   lineHeight: 1.6,
 };
-
-function RecommendationChoice({ title }: { title: string }) {
-  const [choice, setChoice] = useState<string | null>(null);
-  return (
-    <div role="group" aria-label={`Choice for ${title}`} style={{ marginTop: 12 }}>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {["Accept","Defer","Dismiss"].map((selected) => (
-          <button
-            key={selected}
-            type="button"
-            aria-pressed={choice === selected}
-            onClick={() => setChoice((current) => current === selected ? null : selected)}
-            style={{
-              minHeight: 44, borderRadius: 12, padding: "8px 12px", cursor: "pointer",
-              background: choice === selected ? "var(--pb-navy)" : "var(--pb-white)",
-              color: choice === selected ? "var(--pb-white)" : "var(--pb-navy)",
-              border: "1px solid var(--pb-navy)",
-            }}
-          >
-            {selected}
-          </button>
-        ))}
-      </div>
-      <small role="status">{choice ? "Selected: " + choice + ". Press again to undo." : "No choice selected."}</small>
-      <small style={{ display: "block" }}>Demo data. Local only. Leaving this view resets choices.</small>
-    </div>
-  );
-}
