@@ -11,6 +11,8 @@ export async function GET(request:Request) {
   if(!user) return fail(401);
   if(new URL(request.url).search) return fail(400);
   const owner=user.id;
+  const expectedOwner=request.headers.get("x-record-owner");
+  if(expectedOwner!==null && expectedOwner!==owner) return fail(403);
   const allowed=()=>requireLearnerAuthority(supabase,owner,{requireOnboarding:true}).catch(()=>null);
   if(!await allowed()) return fail(403);
 

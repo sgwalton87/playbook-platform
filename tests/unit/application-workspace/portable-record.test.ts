@@ -53,3 +53,10 @@ it("requires sign-in, disallows owner override and supports an empty Record",asy
   expect((await get("?owner=other")).status).toBe(400);
   expect(await (await get()).json()).toMatchObject({summary:null,achievements:[]});
 });
+it("never exports a newly signed-in account into the previous account view",async()=>{
+  const filters=setup();
+  const result=await GET(new Request("https://example.org/api/record/export",{headers:{"x-record-owner":"other"}}));
+  expect(result.status).toBe(403);
+  expect(filters).toHaveLength(0);
+  expect(result.headers.has("content-disposition")).toBe(false);
+});

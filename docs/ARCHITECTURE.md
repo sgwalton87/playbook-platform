@@ -58,6 +58,10 @@ If a feature accomplishes none of these objectives, reconsider whether it belong
 ## App Router
 Routes are implemented under `app/`. Page files compose feature experiences, layout files define shared shells, and route handlers under `app/api/` expose server-side API surfaces. Sensitive logic should remain in server contexts, while client components should focus on interaction and presentation.
 
+### Record download
+
+The Record page sends its current owner ID for a session consistency check. The authenticated server identity always determines the export scope. Only a complete six-section attachment produces a local download. A fallback link reuses the file until the page is hidden, the account changes or a fresh export starts.
+
 ## Authentication
 Authentication is Supabase-backed. Client access should use public session-aware clients only for user-permitted operations. Server routes and server components are responsible for privileged decisions, identity verification, and writes that require trusted environment variables.
 
