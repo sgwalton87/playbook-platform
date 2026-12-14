@@ -1,13 +1,15 @@
 "use client";
 
+import { validateDraft, type Draft } from "@/lib/playbook-record/reviewed-achievement";
 import { useState } from "react";
 import { createAchievementWithEvidence } from "@/lib/playbook-record/services/achievements";
 
 type Props = {
   profileId: string;
+  onSaved?: () => void;
 };
 
-export default function CreateAchievementForm({ profileId }: Props) {
+export default function CreateAchievementForm({ profileId, onSaved }: Props) {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("academic");
   const [description, setDescription] = useState("");
@@ -17,31 +19,33 @@ export default function CreateAchievementForm({ profileId }: Props) {
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
 
-  async function submit() {
-    if (!title.trim()) return alert("Add an achievement title.");
+  const [review, setReview] = useState<{requestId:string; proposed:Draft} | null>(null);
+  const [notice, setNotice] = useState("");
 
-    setSaving(true);
+  function preview() {
+    const proposed = {title:title.trim(),category,description,evidenceTitle,evidenceUrl:evidenceUrl.trim(),reflection};
+    const problem = validateDraft(proposed);
     setDone(false);
+    setNotice(problem ?? "");
+    if (!problem) setReview({requestId:crypto.randomUUID(),proposed});
+  }
 
+  async function submit() {
+    if (!review || saving) return;
+    setSaving(true);
     try {
-      await createAchievementWithEvidence({
-        profileId,
-        title,
-        category,
-        description,
-        evidenceTitle,
-        evidenceUrl,
-        reflection,
-      });
-
+      const result = await createAchievementWithEvidence(profileId,{...review, consent:true});
+      setNotice(result === "delayed" ? "Some recommendations could not refresh." : "");
+      setReview(null);
       setTitle("");
       setDescription("");
       setEvidenceTitle("");
       setEvidenceUrl("");
       setReflection("");
       setDone(true);
+      onSaved?.();
     } catch (err: LegacyValue) {
-      alert(err.message || "Could not save achievement.");
+      setNotice(err instanceof TypeError ? "Connection lost. Retry this review to avoid a duplicate." : "Save could not be confirmed. Retry this review to avoid a duplicate.");
     } finally {
       setSaving(false);
     }
@@ -62,9 +66,24 @@ export default function CreateAchievementForm({ profileId }: Props) {
       </p>
 
       <div style={{display:"grid",gap:12}}>
-        <input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Achievement title" style={inputStyle}/>
+        {review ? <div style={{overflowWrap:"anywhere"}}>
+          <h2>Review your achievement</h2>
+          <p>This entry will be saved to your private Record. Saving does not verify it.</p>
+          <dl>{Object.entries({Title:review.proposed.title,Category:review.proposed.category.replaceAll("_"," "),
+            Description:review.proposed.description,"Evidence title":review.proposed.evidenceTitle,
+            "Evidence link":review.proposed.evidenceUrl,Reflection:review.proposed.reflection})
+            .filter(([,value])=>value).map(([label,value])=>
+              <div key={label}><dt><strong>{label}</strong></dt><dd style={{margin:0,whiteSpace:"pre-wrap"}}>{value}</dd></div>)}</dl>
+          <button style={actionStyle} disabled={saving} onClick={submit}>{saving ? "Saving…" : "Confirm and save achievement"}</button>
+          <button style={actionStyle} disabled={saving} onClick={()=>{setReview(null);setNotice("");}}>Edit draft</button>
+          <button style={actionStyle} disabled={saving} onClick={()=>{
+            setReview(null);setNotice("");setTitle("");setCategory("academic");setDescription("");
+            setEvidenceTitle("");setEvidenceUrl("");setReflection("");
+          }}>Discard draft</button>
+        </div> : <>
+        <input aria-label="Achievement title" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Achievement title" style={inputStyle}/>
 
-        <select value={category} onChange={e=>setCategory(e.target.value)} style={inputStyle}>
+        <select aria-label="Category" value={category} onChange={e=>setCategory(e.target.value)} style={inputStyle}>
           <option value="academic">Academic</option>
           <option value="athletic">Athletic</option>
           <option value="career">Career</option>
@@ -78,27 +97,18 @@ export default function CreateAchievementForm({ profileId }: Props) {
           <option value="other">Other</option>
         </select>
 
-        <textarea value={description} onChange={e=>setDescription(e.target.value)} placeholder="Description" rows={3} style={inputStyle}/>
+        <textarea aria-label="Description" value={description} onChange={e=>setDescription(e.target.value)} placeholder="Description" rows={3} style={inputStyle}/>
 
-        <input value={evidenceTitle} onChange={e=>setEvidenceTitle(e.target.value)} placeholder="Evidence title" style={inputStyle}/>
+        <input aria-label="Evidence title" value={evidenceTitle} onChange={e=>setEvidenceTitle(e.target.value)} placeholder="Evidence title" style={inputStyle}/>
 
-        <input value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="Evidence link or URL" style={inputStyle}/>
+        <input aria-label="Evidence link" value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="Evidence link or URL" style={inputStyle}/>
 
-        <textarea value={reflection} onChange={e=>setReflection(e.target.value)} placeholder="Reflection: What did you learn? Why does this matter?" rows={4} style={inputStyle}/>
+        <textarea aria-label="Reflection" value={reflection} onChange={e=>setReflection(e.target.value)} placeholder="Reflection: What did you learn? Why does this matter?" rows={4} style={inputStyle}/>
 
-        <button onClick={submit} disabled={saving} style={{
-          background:saving?"#CBD5E1":"#F97316",
-          color:"#fff",
-          border:"none",
-          borderRadius:999,
-          padding:"12px 18px",
-          fontWeight:800,
-          cursor:saving?"default":"pointer"
-        }}>
-          {saving ? "Saving..." : "Save Achievement →"}
-        </button>
-
-        {done && <p style={{fontSize:13,color:"#10B981"}}>Achievement saved to the Playbook Record.</p>}
+        <button onClick={preview} style={actionStyle}>Review achievement</button>
+        </>}
+        {notice && <p role="alert">{notice}</p>}
+        {done && <p role="status" style={{fontSize:14,color:"#146145"}}>Achievement saved to the Playbook Record.</p>}
       </div>
     </section>
   );
@@ -111,4 +121,9 @@ const inputStyle: React.CSSProperties = {
   padding:"12px 14px",
   fontSize:14,
   fontFamily:"inherit",
+};
+
+const actionStyle: React.CSSProperties = {
+  padding:"12px 16px",margin:"5px 4px 5px 0",background:"#102642",color:"white",
+  borderRadius:12,fontWeight:700,border:0,cursor:"pointer",minHeight:44,
 };

@@ -108,6 +108,7 @@ export default function TranscriptPage() {
         </div>
 
         <div className="transcript-main" style={{flex:1,minWidth:0}}>
+          <p className="no-print"><a style={{color:T.navy,fontWeight:700}} href="/api/record/learning" download>Download A–G progress, credentials and badges (JSON)</a></p>
           <TranscriptUploadCard onParsed={() => void loadTranscript()} />
           <div className="no-print transcript-title-row" style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:24}}><h1 style={{fontFamily:T.anton,fontWeight:400,fontSize:28,textTransform:"uppercase",color:T.ink}}>Academic Transcript</h1><button onClick={()=>window.print()} style={{fontFamily:T.mono,fontSize:11,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",background:T.navy,color:"#fff",border:"none",borderRadius:12,padding:"10px 20px",cursor:"pointer"}}>🖨 Print / Save PDF</button></div>
           <div style={{background:T.navy,borderRadius:16,padding:"24px 28px",marginBottom:20,color:"#F8F7F4"}}>
