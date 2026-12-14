@@ -64,7 +64,10 @@ export default function RoleIntelligenceCenter() {
             {rec.recommendations.map((item) => (
               <div key={item} style={action}>
                 <span style={check}>✓</span>
-                <span>{item}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <span>{item}</span>
+                  <RecommendationChoice key={role} title={item} />
+                </div>
               </div>
             ))}
           </div>
@@ -205,3 +208,31 @@ const body: React.CSSProperties = {
   fontSize: 15,
   lineHeight: 1.65,
 };
+
+function RecommendationChoice({ title }: { title: string }) {
+  const [choice, setChoice] = useState<string | null>(null);
+  return (
+    <div role="group" aria-label={`Choice for ${title}`} style={{ marginTop: 12 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {["Accept","Defer","Dismiss"].map((selected) => (
+          <button
+            key={selected}
+            type="button"
+            aria-pressed={choice === selected}
+            onClick={() => setChoice((current) => current === selected ? null : selected)}
+            style={{
+              minHeight: 44, borderRadius: 12, padding: "8px 12px", cursor: "pointer",
+              background: choice === selected ? "var(--pb-navy)" : "var(--pb-white)",
+              color: choice === selected ? "var(--pb-white)" : "var(--pb-navy)",
+              border: "1px solid var(--pb-navy)",
+            }}
+          >
+            {selected}
+          </button>
+        ))}
+      </div>
+      <small role="status">{choice ? "Selected: " + choice + ". Press again to undo." : "No choice selected."}</small>
+      <small style={{ display: "block" }}>Local only. Leaving this view resets choices.</small>
+    </div>
+  );
+}
