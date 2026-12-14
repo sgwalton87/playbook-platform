@@ -302,3 +302,83 @@ test("Family and Brand Partner cannot read or modify each other's private profil
     }
   }
 });
+
+test.describe("Scholar Record summary on disposable local Supabase", () => {
+  test("signed-in Scholar confirms, reloads, exports and removes a summary", async ({browser, request}) => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) throw new Error("Missing isolated Supabase configuration");
+    assertLocalSyntheticAuthTarget();
+    const admin = createClient(url, key, {auth:{autoRefreshToken:false, persistSession:false}});
+    const email = `pbos-record-${randomUUID()}@example.com`;
+    const password = randomBytes(24).toString("base64url") + "Aa1!";
+    const created = await admin.auth.admin.createUser({
+      email, password, email_confirm:true,
+      user_metadata:{role:"scholar", profile_mode:"scholar", synthetic:true},
+    });
+    if (created.error || !created.data.user) throw new Error("Could not provision a test Scholar");
+    const id = created.data.user.id;
+    const context = await browser.newContext({baseURL:process.env.PLAYWRIGHT_BASE_URL});
+    try {
+      const page = await context.newPage();
+      const profile = await admin.from("profiles").upsert({
+        id, role:"scholar", profile_mode:"scholar", onboarding_completed:true,
+        verification_status:"email_confirmed", first_name:"Record", last_name:"Example",
+      }, {onConflict:"id"});
+      if (profile.error) throw profile.error;
+      const seed = await admin.from("playbook_records").insert({profile_id:id, created_by:id})
+        .select("id").single();
+      if (seed.error) throw seed.error;
+      const stored = async () => {
+        const row = await admin.from("playbook_records").select("summary")
+          .eq("id",seed.data.id).single();
+        if (row.error) throw row.error;
+        return row.data.summary;
+      };
+      const endpoint = "/api/record/summary";
+      expect((await request.get(endpoint, {headers:{"x-record-owner":id}})).status()).toBe(401);
+      await page.goto("/login");
+      await page.getByLabel("Email", {exact:true}).fill(email);
+      await page.getByLabel("Password", {exact:true}).fill(password);
+      await solveLocalCaptcha(page);
+      await page.getByRole("button", {name:"Log In",exact:true}).click();
+      await page.waitForURL(u => u.pathname !== "/login");
+      await page.goto("/record");
+      const draft = page.getByLabel("Draft a correction");
+      await expect(draft).toBeVisible();
+      expect((await page.request.get(endpoint, {headers:{"x-record-owner":randomUUID()}})).status()).toBe(403);
+      const text = "My practice summary";
+      await draft.fill(text);
+      const click = (name: string) => page.getByRole("button", {name,exact:true}).click();
+      await click("Review change");
+      expect(await stored()).toBeNull();
+      const confirm = async (name: string) => {
+        const response = page.waitForResponse(r =>
+          new URL(r.url()).pathname === endpoint && r.request().method() === "POST");
+        await click(name);
+        expect((await response).status()).toBe(200);
+      };
+      await confirm("Confirm and save");
+      expect(await stored()).toBe(text);
+      await page.reload();
+      await expect(draft).toHaveValue(text);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"), page.getByRole("link", {name:"Export saved summary (JSON)"}).click(),
+      ]);
+      const {readFile} = await import("node:fs/promises");
+      expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual({
+        version:1, summary:text, updatedAt:expect.any(String),
+      });
+      await click("Remove summary");
+      await confirm("Confirm removal");
+      expect(await stored()).toBeNull();
+      await page.reload();
+      await expect(draft).toHaveValue("");
+      await expect(page.getByText("No summary saved.")).toBeVisible();
+    } finally {
+      await context.close();
+      const cleanup = await admin.auth.admin.deleteUser(id);
+      if (cleanup.error) throw cleanup.error;
+    }
+  });
+});
