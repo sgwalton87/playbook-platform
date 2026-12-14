@@ -24,6 +24,8 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     for(const file of ["20261214080000_record_summary_command","20261214160000_record_claim_profile_retention",
       "20261214200000_record_evidence_authority"]) await db.exec(sql(file));
     await db.exec(sql("20261214210000_current_achievement_evidence"));
+    await db.exec(sql("20261214231000_assigned_record_decisions"));
+    const assignments=async()=> (await db.query<Record<string,unknown>>("select * from public.assigned_record_decisions()")).rows;
     const check=async()=> (await db.query("select title from public.current_achievement_evidence($1)",[achievement])).rows;
     await db.exec(`insert into playbook_records(id,profile_id) values ('${record}','${owner}');
       insert into achievements(id,record_id,title) values ('${achievement}','${record}','Art');
@@ -35,8 +37,10 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
         unnest(array['${scope}'::uuid,'${second}'::uuid]) k;
       grant select,insert,update,delete on verifications,evidence,achievements,playbook_records to authenticated;
       set role anon;`);
+    await expect(assignments()).rejects.toThrow();
     await expect(decide(true)).rejects.toThrow();
     await as(owner);
+    expect(await assignments()).toEqual([]);
     expect(await active()).toEqual([]);
     expect(await check()).toEqual([]);
     await expect(db.exec("update evidence set verified=true")).rejects.toThrow();
@@ -44,10 +48,15 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     await expect(db.exec("select * from private.record_issuer_scopes")).rejects.toThrow();
     await expect(decide(true)).rejects.toThrow();
     await as(other);
+    expect(await assignments()).toEqual([]);
     expect(await check()).toEqual([]);
     await expect(decide(true)).rejects.toThrow();
     await as(issuer);
+    const pending=await assignments();
+    expect(pending).toHaveLength(2);
+    expect(Object.keys(pending[0]).sort()).toEqual(["achievement_title","evidence_title","expires_at","issued","scope_id"]);
     const issued=await decide(true);
+    expect(await assignments()).toContainEqual(expect.objectContaining({scope_id:scope,issued:true}));
     expect((await decide(true)).rows).toEqual(issued.rows);
     expect(await active()).toEqual([]);
     expect(await check()).toEqual([]);
@@ -69,6 +78,7 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     await db.query("update profiles set role='scholar' where id=$1",[owner]);
     await as(issuer);
     await decide(false);
+    expect(await assignments()).toHaveLength(1);
     await expect(decide(true)).rejects.toThrow();
     await as(owner);
     expect(await active()).toEqual([]);
@@ -81,6 +91,9 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     await db.exec("update evidence set title='Revised'");
     expect(await active()).toEqual([]);
     expect(await check()).toEqual([]);
+    await db.exec("reset role");
+    await as(issuer);
+    expect(await assignments()).toHaveLength(0);
     await db.exec("reset role");
     expect((await db.query("select * from private.record_claim_events where event_kind='withdrawn'")).rows).toHaveLength(1);
   } finally {await db.close();}

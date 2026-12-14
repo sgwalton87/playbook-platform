@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
@@ -70,6 +71,7 @@ export default function RecordPage() {
         </section>
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
+        <p><Link href="/record/issuer">Review my issuer assignments</Link></p>
       </div>
     </main>
   );
