@@ -3,6 +3,10 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Profile editor revisions · December 14, 2026
+
+Apply `20261214230000_confirm_profile_changes.sql` before the role and advanced editors. The invoker command uses existing row and column grants. A profile trigger rotates the revision on material changes, including direct edits. Last seen, timestamp and avatar changes are excluded because the form does not save them. Existing rows start with a null revision. An explicit save sends owner, source, revision and a per-edit retry key. A private receipt retains a digest, time, actor, revision and source and cascades on account removal. The private schema must stay outside the REST exposure list. Receipts support replay and are not evidence of identity or legal consent. Revert the app before revoking execute on the new command. Keep revisions and receipts for review. Existing onboarding and avatar workflows remain separate.
+
 ## Reviewed achievement revisions
 
 Apply `20261214220000_revise_achievement.sql` after reviewed creation. The signed-in learner supplies the saved timestamp and a unique request ID. The command locks the active parent and achievement, checks consent and stores a private digest receipt. Concurrent stale edits fail. Direct learner updates and deletes are blocked. A revision invalidates existing issuer matches. Removal hides the achievement and timeline entries while preserving underlying history. This is not permanent erasure. On rollback, revert the UI first and revoke execute on both revision functions. Keep receipt history and restrictive policies.

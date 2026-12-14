@@ -92,7 +92,10 @@ describe("modern profile release parity", () => {
   it("keeps typed inputs and confirmed owner-scoped save", () => {
     expect(editor).toContain('field.type === "sport-position"');
     expect(editor).toContain('type="date"');
-    expect(editor).toContain('.eq("id", profile.id).select("id").maybeSingle()');
+    expect(editor).toContain('prepareEdit(pendingEdit.current,profile.id,profile.editor_revision');
+    expect(editor).toContain('persisted.editor_revision !== data.revision');
+    expect(editor).toContain('.eq("id", profile.id).maybeSingle()');
+    expect(editor).not.toContain('from("profiles").update(');
     expect(editor).toContain("if (error || !data)");
     expect(editor).not.toContain("verification_status:");
   });
