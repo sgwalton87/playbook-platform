@@ -42,8 +42,8 @@ export default function CreateAchievementForm({ profileId }: Props) {
       setEvidenceUrl("");
       setReflection("");
       setDone(true);
-    } catch {
-      setNotice("Save could not be confirmed. Retry this review to avoid a duplicate.");
+    } catch (err: LegacyValue) {
+      setNotice(err instanceof TypeError ? "Connection lost. Retry this review to avoid a duplicate." : "Save could not be confirmed. Retry this review to avoid a duplicate.");
     } finally {
       setSaving(false);
     }
