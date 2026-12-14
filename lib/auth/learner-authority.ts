@@ -6,7 +6,7 @@ export const LEARNER_ROLES = ["scholar", "scholar-athlete", "transition-youth"] 
 export type LearnerRole = (typeof LEARNER_ROLES)[number];
 
 export async function requireLearnerAuthority(
-  supabase: SupabaseClient,
+  supabase: Pick<SupabaseClient, "from">,
   userId: string,
   options: { requireOnboarding?: boolean } = {}
 ): Promise<LearnerRole> {
