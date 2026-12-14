@@ -418,8 +418,6 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
 
 test("Scholar recovery consumes the link once and signs out before return login", async ({ page }) => {
   assertLocalSyntheticAuthTarget();
-  const url = new URL(process.env.PLAYWRIGHT_BASE_URL!);
-  expect(["localhost","127.0.0.1"]).toContain(url.hostname);
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {auth:{persistSession:false,autoRefreshToken:false}});
   const email = "recovery-" + randomUUID() + "@example.com";
