@@ -1,4 +1,4 @@
-import {courseCredits} from "../scholar/academic-values";
+import {earnedCredits} from "../scholar/academic-values";
 import { buildPortfolioAIContext } from "./services/ai";
 import { Portfolio } from "./types";
 
@@ -117,7 +117,7 @@ function unique(values: string[]): string[] {
 export function buildCanonicalAcademicSummary(portfolio: Portfolio, assembled: AnyRecord): CanonicalAcademicSummary {
   const transcriptRows = assembled.transcript || assembled.courses || assembled.transcriptRows || [];
   const courses = labels(transcriptRows, ["course_title", "course_name", "title", "name"]);
-  const credits = courseCredits(transcriptRows);
+  const credits = earnedCredits(transcriptRows);
 
   return {
     gpa: { weighted: text(portfolio.academics.weightedGpa), unweighted: text(portfolio.academics.unweightedGpa) },
