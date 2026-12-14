@@ -1,0 +1,8 @@
+.page { max-width: 840px; margin: auto; padding: clamp(14px,4vw,36px); color: var(--pb-navy); line-height: 1.55; overflow-wrap: anywhere; background: var(--pb-bg); }
+.page header, .page article, .page dl div { padding: clamp(16px,3vw,26px); border-radius: 18px; background: var(--pb-white); margin-bottom: 12px; }
+.page header { color: white; background: var(--pb-navy); }
+.page h1, .page h3, .page dd { margin: 0; line-height: 1.2; }
+.page dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 10px; }
+.page dd { font-weight: 800; font-size: 2rem; }
+.page a { color: var(--pb-navy); text-decoration: underline; font-weight: 700; }
+.page button { border: 1px solid var(--pb-navy); border-radius: 12px; padding: 8px 14px; min-height: 44px; background: var(--pb-white); color: var(--pb-navy); cursor: pointer; }
