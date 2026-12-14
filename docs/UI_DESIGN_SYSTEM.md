@@ -7,7 +7,7 @@ This document defines the Playbook OS visual, interaction, accessibility, and co
 Owned by Design and Engineering. Design owns visual direction and usability; Engineering owns implementation quality and component reuse.
 
 ## Last Updated
-July 23, 2026
+December 14, 2026
 
 ## Related Documents
 - Architecture: [ARCHITECTURE.md](./ARCHITECTURE.md)
@@ -176,3 +176,7 @@ Before adding UI, search existing `components/`, `app/`, and `lib/design-system/
 - Forms must explain why sensitive data is requested.
 - Empty states should educate and offer a next step.
 - Error states should be recoverable when possible.
+
+### Transcript · PGTR-001
+
+Use the shared role dashboard page, hero, metrics and cards. Show the private upload before academic details. Stack labeled table rows in narrow cards, keep tables keyboard-scrollable and omit upload controls from print.
