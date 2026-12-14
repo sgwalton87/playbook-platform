@@ -1,5 +1,6 @@
 "use client";
 
+import CurrentEvidence from "./CurrentEvidence";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   achievementExport, matchingAchievements, type AchievementPage, type SavedAchievement,
@@ -80,6 +81,7 @@ export default function SavedAchievements({ owner }: { owner: string }) {
                 </div>
                 <h3>{item.title}</h3>
                 {item.description && <p>{item.description}</p>}
+                <CurrentEvidence owner={owner} achievement={item.sourceId} title={item.title}/>
               </li>
             ))}</ul>
             {matches.length > limit && <button onClick={() => setLimit(n => n + 5)}>Show more</button>}

@@ -310,3 +310,9 @@ Versioned consent is participant-owned and appended through `accept_verification
 Playbook OS Engineering · ARCH-10, ARCH-05, CSR-05 · [Authorization tests](../tests/unit/application-workspace/reviewed-achievement.test.ts).
 
 The Record form submits a draft only on confirmation. Apply 20261214190000 after confirming the atomic command from 20261021023624 and the onboarded learner helper exist. The new invoker RPC uses the session actor and a private transaction with the existing actor/request primary key. Consent time and source are nullable on historical receipts. Replays do not backfill consent. Active learner ownership gates reads and the previous direct insert path and unreviewed RPC are closed. Deploy the UI and SQL together. Old clients must refresh. On rollback, restore the previous access rules only with explicit approval and retain the receipts. Downstream recommendation events remain best effort.
+
+## Current evidence on My Record · December 14, 2026
+
+Playbook OS Engineering · ARCH-09 and ARCH-10 · [Issuer and withdrawal tests](../tests/unit/application-workspace/record-evidence-authority.test.ts).
+
+Migration 20261214210000 requires the active learner helper and the 20261214200000 issuer functions. It restricts direct Record access to active owners who completed learner onboarding and denies self-attested timeline writes. The security-invoker function reads the current evidence of one achievement through existing indexes and RLS. It returns only evidence titles and issuance times. No historical flag is accepted as proof. Each check reads fresh decisions. The screen labels results as a snapshot and clears them when hidden. No assignments or existing rows change.

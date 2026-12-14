@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { expect,it } from "vitest";
@@ -22,6 +23,8 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     await db.exec("create or replace function private.current_user_is_onboarded_learner()"+helper+"$$;");
     for(const file of ["20261214080000_record_summary_command","20261214160000_record_claim_profile_retention",
       "20261214200000_record_evidence_authority"]) await db.exec(sql(file));
+    await db.exec(sql("20261214210000_current_achievement_evidence"));
+    const check=async()=> (await db.query("select title from public.current_achievement_evidence($1)",[achievement])).rows;
     await db.exec(`insert into playbook_records(id,profile_id) values ('${record}','${owner}');
       insert into achievements(id,record_id,title) values ('${achievement}','${record}','Art');
       insert into evidence(id,achievement_id,title) values ('${evidence}','${achievement}','Exhibit');
@@ -35,29 +38,49 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     await expect(decide(true)).rejects.toThrow();
     await as(owner);
     expect(await active()).toEqual([]);
+    expect(await check()).toEqual([]);
     await expect(db.exec("update evidence set verified=true")).rejects.toThrow();
     await expect(db.query("insert into verifications(achievement_id,status) values($1,'verified')",[achievement])).rejects.toThrow();
     await expect(db.exec("select * from private.record_issuer_scopes")).rejects.toThrow();
     await expect(decide(true)).rejects.toThrow();
     await as(other);
+    expect(await check()).toEqual([]);
     await expect(decide(true)).rejects.toThrow();
     await as(issuer);
     const issued=await decide(true);
     expect((await decide(true)).rows).toEqual(issued.rows);
     expect(await active()).toEqual([]);
+    expect(await check()).toEqual([]);
     await as(owner);
     expect(await active()).toHaveLength(1);
+    expect(await check()).toEqual([{title:"Exhibit"}]);
+    await as(other);
+    expect(await check()).toEqual([]);
+    for(const role of Object.keys(PLAYBOOK_ROLES)){
+      await db.exec("reset role");
+      await db.query("update profiles set role=$1 where id=$2",[role,owner]);
+      await as(owner);
+      const count=["scholar","scholar-athlete","transition-youth"].includes(role)?1:0;
+      expect(await check(),role).toHaveLength(count);
+      expect((await db.query("select id from playbook_records")).rows,role).toHaveLength(count);
+      expect((await db.query("select id from evidence")).rows,role).toHaveLength(count);
+    }
+    await db.exec("reset role");
+    await db.query("update profiles set role='scholar' where id=$1",[owner]);
     await as(issuer);
     await decide(false);
     await expect(decide(true)).rejects.toThrow();
     await as(owner);
     expect(await active()).toEqual([]);
+    expect(await check()).toEqual([]);
     await as(issuer);
     await decide(true,second);
     await as(owner);
     expect(await active()).toHaveLength(1);
+    expect(await check()).toEqual([{title:"Exhibit"}]);
     await db.exec("update evidence set title='Revised'");
     expect(await active()).toEqual([]);
+    expect(await check()).toEqual([]);
     await db.exec("reset role");
     expect((await db.query("select * from private.record_claim_events where event_kind='withdrawn'")).rows).toHaveLength(1);
   } finally {await db.close();}
