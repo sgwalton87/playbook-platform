@@ -26,3 +26,17 @@ The [publisher](../../.github/workflows/pbos-publish.yml) runs separately after 
 4. The worker checks the production source against the PR base, excluding docs, tests and GitHub metadata. Unrelated workspace or lockfile changes block deployment. The December 14 baseline differs in both. Reconcile those separately before publishing. Unknown screen mappings also block publication. The worker verifies the new alias, Git SHA and HTML deployment ID. Failed page checks request rollback if this candidate still owns the alias. Network failures and timeouts require checking the live alias and restoring the logged previous deployment if needed. Signed-in behavior needs separate verification.
 
 Disable PBOS reviewed release to stop processing. The existing draft schedule is independent. To verify locally use npm test -- scripts/pbos/publish.test.mjs. The deployment tests use synthetic responses. They do not exercise Vercel. The production branch remains excluded from automatic Git deployments.
+
+## Hourly morning review queue
+
+Playbook OS Engineering · Updated December 14, 2026
+
+[Queue workflow](../../.github/workflows/pbos-queue.yml) · [One screen per runner](../../.github/workflows/pbos-screen.yml) · [Pinned runtime](https://github.com/sgwalton87/PBOS-CORE/tree/8ecacf97a12ed0e66f3f8470e48581e5b9317cf5/scripts/genesis-local) · [Review drafts](https://github.com/sgwalton87/playbook-platform/pulls?q=is%3Apr+is%3Aopen+draft%3Atrue+%22PBOS+queue%22+in%3Atitle)
+
+At minute 37 UTC each hour the planner can select up to four unclaimed collection screens. The five initial profiles are Badges, Certificates, Community Events, Albums and Recruiting. This is a capacity target. The queue will stop selecting once profiles are exhausted or eight drafts are pending. Add new reviewed profiles and interaction fixtures to support more screens. Rejected or merged branches are not proposed again. Existing open PR paths are excluded. GitHub may delay scheduled runs or disable them after inactivity.
+
+Each public standard Linux runner downloads the pinned CPU model, validates the proposed predicate and tests the changed page with fixture data. A successful run passes a bounded proposal to a separate writer. No paid inference, artifact upload, Vercel token or production action is used. The branch pattern disables preview deployments. The setup push and manual dispatch exercise the read-only path. Only a scheduled run on main can create drafts. GitHub must permit Actions to create pull requests. A denied creation can leave a branch which the worker refuses to overwrite.
+
+PlaybookNoReply can review the drafts together each morning. Check the diff and CI for each before marking ready and approving. These branches are outside the separate reviewed release workflow. They never auto-merge or deploy. Disable PBOS morning queue to stop future runs. Revert the workflow change to remove it. The weekly Genesis worker is unchanged.
+
+The reviewed publisher also accepts an empty HTTP 201 response from Vercel rollback so it can continue to verify the previous alias. No live rollback is exercised by this change.

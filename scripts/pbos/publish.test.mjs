@@ -1,6 +1,6 @@
 import {test,vi,afterEach} from 'vitest';
 import assert from 'node:assert/strict';
-import {scope,decide,routeFor,deploy} from './publish.mjs';
+import {scope,decide,routeFor,deploy,parseVercelResponse} from './publish.mjs';
 
 const ref='agent/genesis-048-requirement-rec-02-99e8b58305';
 const ui='components/recommenders/RecommenderWorkflowDashboard.tsx';
@@ -87,4 +87,8 @@ test('simulated bad live response restores the previous deployment',async()=>{
   await assert.rejects(deploy(plan,{...services,pageFetch:async()=>({ok:false})}));
   assert.equal(writes.length,2);
   assert(writes[1].endsWith('/rollback/dpl_previous'));
+});
+test('empty rollback response does not interrupt alias verification',async()=>{
+  for(const status of [201,204]) assert.deepEqual(await parseVercelResponse(new Response(null,{status})),{});
+  await assert.rejects(parseVercelResponse(new Response(null,{status:200})));
 });
