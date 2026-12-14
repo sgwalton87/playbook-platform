@@ -15,6 +15,11 @@ async function fetchSupportContext(): Promise<SupportContext> {
 }
 
 export default function ApplicationSupportRequestPanel() {
+  const [session, setSession] = useState(0);
+  return <SupportRequestForm key={session} onRestart={() => setSession(value => value + 1)} />;
+}
+
+function SupportRequestForm({ onRestart }: { onRestart: () => void }) {
   const [context, setContext] = useState<SupportContext>({ workspaces: [], relationships: [], categories: [] });
   const [workspaceId, setWorkspaceId] = useState(""); const [relationshipId, setRelationshipId] = useState("");
   const [category, setCategory] = useState(""); const [summary, setSummary] = useState("");
@@ -89,7 +94,10 @@ export default function ApplicationSupportRequestPanel() {
     {error && <p role="alert">{error}</p>}
     {receipt ? <>
       <p role="status">Request recorded for {supporter?.supporter_name || supporter?.supporter_email}. Reference {receipt}</p>
-      <Link href="/application-workspaces">View application workspaces</Link>
+      <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:12}}>
+        <button type="button" style={primary} onClick={onRestart}>Start another request</button>
+        <Link href="/application-workspaces">View application workspaces</Link>
+      </div>
     </> : !loading && (review && workspace && supporter ? <>
       <p><strong>To</strong> {supporter.supporter_name} ({supporter.supporter_email})</p>
       <p><strong>Application</strong> {workspace.opportunity_name}</p>

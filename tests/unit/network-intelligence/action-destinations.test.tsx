@@ -55,6 +55,9 @@ const context={workspaces:[{id:"one",opportunity_name:"Summer internship"}],
   relationships:[{id:"two",supporter_name:"Kim",supporter_email:"kim@example.org",relationship:"mentor"}],categories:["OTHER"]};
 async function fill(){
   render(<Support/>);
+  await enterRequest();
+}
+async function enterRequest(){
   await screen.findByText("Choose an application");
   for(const [field,value] of [["Application workspace","one"],["Authorized supporter","two"],["Support category","OTHER"],["What support do you need?","Review my essay"]]){
     const input=screen.getByLabelText(field,{exact:false}) as HTMLInputElement;
@@ -75,6 +78,23 @@ it("requires review and keeps the request identity after an interrupted send",as
   await screen.findByText(/receipt-1/);
   expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[2][1].body);
   expect(screen.queryByText("Send request")).toBeNull();
+});
+it("starts a fresh request in place and refreshes permissions without resending",async()=>{
+  const fetch=vi.fn().mockResolvedValueOnce(Response.json(context))
+    .mockResolvedValueOnce(Response.json({ok:true,request:{requestId:"first-receipt"}}))
+    .mockResolvedValueOnce(Response.json(context))
+    .mockResolvedValueOnce(Response.json({ok:true,request:{requestId:"second-receipt"}}));
+  vi.stubGlobal("fetch",fetch);
+  await fill();click("Send request");
+  await screen.findByText(/first-receipt/);
+  click("Start another request");
+  expect(screen.queryByText(/first-receipt/)).toBeNull();
+  await enterRequest();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch.mock.calls[2][1].body).toBeUndefined();
+  click("Send request");
+  await screen.findByText(/second-receipt/);
+  expect(JSON.parse(fetch.mock.calls[3][1].body).requestId).not.toBe(JSON.parse(fetch.mock.calls[1][1].body).requestId);
 });
 it("clears private review on permission loss",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(Response.json(context)).mockResolvedValueOnce(new Response(null,{status:403})));
