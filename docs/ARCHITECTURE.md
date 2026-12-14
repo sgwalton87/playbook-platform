@@ -20,6 +20,10 @@ July 23, 2026
 ## Platform Overview
 Playbook OS is a Next.js App Router SaaS platform backed by Supabase and organized around the Scholar Record. The application presents role-aware dashboards and workflows for Scholars, families, educators, mentors, districts, universities, employers, admins, and partners.
 
+### Interrupted achievement creation
+
+A reviewed draft whose response was lost retains its request ID in memory through edits. Resubmitting identical reviewed fields reuses that ID. Changed fields require fresh confirmation with a different ID. Owner change, success, discard or leaving the form clears the retry context. No automatic writes occur.
+
 ## Architecture Philosophy
 Playbook OS is not simply a web application; it is an Operating System for Scholars. The architecture must help Scholars build identity, prove achievement, receive support, discover opportunities, and continue growing over a lifetime.
 
