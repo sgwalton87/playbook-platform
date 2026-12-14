@@ -463,3 +463,46 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
     }
   });
 });
+
+test("Scholar recovery consumes the link once and signs out before return login", async ({ page }) => {
+  assertLocalSyntheticAuthTarget();
+  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {auth:{persistSession:false,autoRefreshToken:false}});
+  const email = "recovery-" + randomUUID() + "@example.com";
+  const created = await admin.auth.admin.createUser({email, email_confirm:true,
+    user_metadata:{role:"scholar",profile_mode:"scholar",synthetic:true}});
+  if (created.error) throw created.error;
+  const id = created.data.user.id;
+  try {
+    const seed = await admin.from("profiles").upsert({id,role:"scholar",profile_mode:"scholar",onboarding_completed:true});
+    if (seed.error) throw seed.error;
+    const generated = await admin.auth.admin.generateLink({type:"recovery",email});
+    if (generated.error) throw generated.error;
+    const path = "/reset-password?type=recovery&token_hash=" + generated.data.properties.hashed_token;
+    const password = randomBytes(24).toString("base64url") + "Aa1!";
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(path);
+    await page.getByLabel("New password",{exact:true}).fill(password);
+    await page.getByLabel("Confirm new password",{exact:true}).fill(password);
+    await page.getByRole("button",{name:"Update password"}).click();
+    await expect(page.getByText("Your account is secure")).toBeVisible();
+    await page.goto("/record");
+    await expect(page).toHaveURL(url=>url.pathname==="/login");
+    const denied = await page.request.get("/api/record/summary",{headers:{"x-record-owner":id}});
+    expect(denied.status()).toBe(401);
+    await page.setViewportSize({width:1280,height:900});
+    for (const link of [path, "/reset-password?error_code=otp_expired", "/reset-password?type=recovery"]) {
+      await page.goto(link);
+      await expect(page.getByText(/invalid or has expired/)).toBeVisible();
+      await expect(page.getByLabel("New password",{exact:true})).toHaveCount(0);
+    }
+    const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {auth:{persistSession:false,autoRefreshToken:false}});
+    const login = await client.auth.signInWithPassword({email,password});
+    expect(login.data.user?.id).toBe(id);
+    await client.auth.signOut();
+  } finally {
+    const cleanup = await admin.auth.admin.deleteUser(id);
+    if (cleanup.error) throw cleanup.error;
+  }
+});
