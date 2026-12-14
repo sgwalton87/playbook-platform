@@ -20,7 +20,7 @@ as $$
           c.conversation_kind='support'
           and r.scholar_id=c.scholar_id
           and r.status='active' and r.ended_at is null
-          and r.permissions @> '["support_tasks"]'::jsonb
+          and (r.permissions @> '["support_tasks"]'::jsonb or r.permissions @> '["messaging"]'::jsonb)
           and (
             c.scholar_id=p_user_id
             or r.supporter_id=p_user_id

@@ -51,6 +51,9 @@ it("withdraws delegated access on the next request and preserves independent gro
     await actor(other); await check([],0);
     await actor(owner); await check(["network","support"],0);
     await actor(helper); await check(["group","network","support"],1);
+    await db.exec(`reset role; update support_relationships set permissions='["messaging"]'; set role authenticated`);
+    await check(["group","network","support"],0);
+    await expect(db.exec(`insert into pbos_conversations values(gen_random_uuid(),'support','${owner}','${rel}','ACTIVE','${helper}')`)).rejects.toThrow(/row-level security/);
     for(const change of ["ended_at=now()","permissions='[]'","status='ended'"]){
       await db.exec(`reset role; update support_relationships set status='active',ended_at=null,permissions='["support_tasks"]';
         update support_relationships set ${change}; set role authenticated;`);

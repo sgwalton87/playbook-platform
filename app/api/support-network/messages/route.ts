@@ -9,11 +9,11 @@ function required(name: string): string { const value = process.env[name]; if (!
 
 async function relationshipsFor(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], user: { id: string; email?: string | null }) {
   const queries = [
-    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).eq("scholar_id", user.id),
-    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).eq("supporter_id", user.id)
+    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").is("ended_at", null).or('permissions.cs.["support_tasks"],permissions.cs.["messaging"]').eq("scholar_id", user.id),
+    supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions").eq("status", "active").is("ended_at", null).or('permissions.cs.["support_tasks"],permissions.cs.["messaging"]').eq("supporter_id", user.id)
   ];
   if (user.email) queries.push(supabase.from("support_relationships").select("id,scholar_id,supporter_id,supporter_email,relationship,status,permissions")
-    .eq("status", "active").is("ended_at", null).contains("permissions", ["support_tasks"]).is("supporter_id", null).eq("supporter_email", user.email));
+    .eq("status", "active").is("ended_at", null).or('permissions.cs.["support_tasks"],permissions.cs.["messaging"]').is("supporter_id", null).eq("supporter_email", user.email));
   const results = await Promise.all(queries); const records = new Map<string, Record<string, unknown>>();
   for (const result of results) { if (result.error) throw new Error(result.error.message); for (const item of result.data ?? []) records.set(String(item.id), item); }
   return [...records.values()];
