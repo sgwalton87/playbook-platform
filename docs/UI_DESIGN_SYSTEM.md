@@ -3,6 +3,12 @@
 ## Purpose
 This document defines the Playbook OS visual, interaction, accessibility, and component standards for a production SaaS platform.
 
+## Network actions · December 14, 2026
+
+Name the next action and open the existing [workflow](ARCHITECTURE.md). A suggestion never implies acceptance or delivery. Show the recipient before any send, allow editing, and require confirmation before withdrawal.
+
+Mobile examples from isolated components with synthetic data and simulated API responses at 390 px include [network actions](qa/network-actions/actions390.png), [reminder draft](qa/network-actions/reminder390.png) and [request review](qa/network-actions/request390.png).
+
 ## Ownership
 Owned by Design and Engineering. Design owns visual direction and usability; Engineering owns implementation quality and component reuse.
 

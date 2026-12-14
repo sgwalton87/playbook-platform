@@ -11,13 +11,17 @@ export function isNetworkCounts(data: unknown): data is NetworkCounts {
 export function learnerGuidance({active,pending,helpers}: NetworkCounts) {
   const items = [];
   if (pending) items.push({title:"Follow up on invitations",reason:`${pending} pending`,
-    action:"Check whether the people you invited received their invitations."});
+    action:"Review who is still waiting, draft a reminder or withdraw an invitation.",
+    label:"View pending invitations",href:"/invitations?view=pending"});
   if (!active && !pending) items.push({title:"Start your support network",reason:"No active connections",
-    action:"Choose someone you trust and decide what you want help with."});
+    action:"Choose someone you trust and the role they will have.",
+    label:"Invite a supporter",href:"/invitations"});
   if (active) items.push(helpers
-    ? {title:"Plan a support request",reason:`${helpers} connections with task permission`,
-       action:"Choose one application task to discuss with a supporter who can help."}
+    ? {title:"Plan a support request",reason:`${helpers} connection${helpers===1?"":"s"} with task permission`,
+       action:"Choose an application and a supporter. Review your message before sending.",
+       label:"Start a support request",href:"/application-workspaces?view=request"}
     : {title:"Review support permissions",reason:"No connections with task permission",
-       action:"Check your current connections before deciding whether anyone needs task access."});
+       action:"See who has access and what they can help with.",
+       label:"Review connections",href:"/support-network"});
   return items;
 }

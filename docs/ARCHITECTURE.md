@@ -3,6 +3,12 @@
 ## Purpose
 This document explains the Playbook OS platform architecture for engineers, reviewers, and AI coding agents working on production SaaS functionality.
 
+## Network actions · December 14, 2026
+
+The learner network dashboard links directly to existing workflows. The invitation manager at `/invitations?view=pending` lets senders review pending recipients, copy a reminder or open an email draft, and confirm withdrawal. Reminders point to the existing signed-in received invitations page. No automatic resend occurs.
+
+The application workspace at `/application-workspaces?view=request` reuses ApplicationSupportRequestPanel and the existing PBOS application support endpoint. Only the final send submits a reviewed request. Unchanged retries in the same form reuse the request ID. The receipt requires a successful response with a saved request ID. See [data boundaries](DATABASE.md) and [mobile examples](UI_DESIGN_SYSTEM.md).
+
 ## Ownership
 Owned by Playbook OS Engineering. Security-sensitive architecture changes require review from the platform owner and must be recorded in [DECISIONS.md](./DECISIONS.md).
 

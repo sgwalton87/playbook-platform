@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
 type Workspace = { id: string; opportunity_name: string; status: string; deadline?: string | null };
 type Relationship = { id: string; supporter_name?: string | null; supporter_email: string; relationship: string };
@@ -16,57 +17,111 @@ async function fetchSupportContext(): Promise<SupportContext> {
 export default function ApplicationSupportRequestPanel() {
   const [context, setContext] = useState<SupportContext>({ workspaces: [], relationships: [], categories: [] });
   const [workspaceId, setWorkspaceId] = useState(""); const [relationshipId, setRelationshipId] = useState("");
-  const [category, setCategory] = useState("RECOMMENDATION"); const [summary, setSummary] = useState("");
+  const [category, setCategory] = useState(""); const [summary, setSummary] = useState("");
   const [loading, setLoading] = useState(true); const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState("Loading your application support options…"); const [error, setError] = useState("");
 
-  useEffect(() => { let active = true; void fetchSupportContext().then(result => { if (!active) return;
-      setContext(result); setWorkspaceId(current => current || result.workspaces[0]?.id || "");
-      setRelationshipId(current => current || result.relationships[0]?.id || "");
-      setCategory(current => current || result.categories[0] || "RECOMMENDATION");
-      setStatus(result.workspaces.length && result.relationships.length ? "Choose an application and authorized supporter."
-        : "Create an application workspace and activate a support relationship before requesting help.");
-    }).catch(cause => { if (active) { setError(cause instanceof Error ? cause.message : "Support options could not be loaded."); setStatus(""); } })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; }; }, []);
+  const [attempt, setAttempt] = useState(0);
+  const [review, setReview] = useState(false);
+  const [receipt, setReceipt] = useState("");
+  const pending = useRef(false);
+  const retry = useRef<{key:string; id:string} | null>(null);
 
-  async function reload() { setLoading(true); setError(""); try { const result = await fetchSupportContext();
-      setContext(result); setWorkspaceId(current => current || result.workspaces[0]?.id || "");
-      setRelationshipId(current => current || result.relationships[0]?.id || ""); setCategory(current => current || result.categories[0] || "RECOMMENDATION");
-      setStatus(result.workspaces.length && result.relationships.length ? "Choose an application and authorized supporter."
-        : "Create an application workspace and activate a support relationship before requesting help.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Support options could not be loaded."); setStatus(""); }
-    finally { setLoading(false); } }
+  useEffect(() => {
+    let active = true;
+    void fetchSupportContext().then(result => {
+      if (!active) return;
+      setContext(result);
+      setStatus("");
+    }).catch(() => {
+      if (!active) return;
+      setError("We couldn’t load support options. Sign in and try again.");
+      setStatus("");
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setError(""); setSubmitting(true); setStatus("Sending your governed support request…");
+  const workspace = context.workspaces.find(item => item.id === workspaceId);
+  const supporter = context.relationships.find(item => item.id === relationshipId);
+  const ready = workspace && supporter && context.categories.includes(category) && summary.trim().length >= 3;
+
+  async function send() {
+    if (!ready || !review || pending.current) return;
+    pending.current = true;
+    setError("");
+    setSubmitting(true);
+    setStatus("Sending request…");
     try {
-      const response = await fetch("/api/pbos/application-support", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId, relationshipId, category, summary, requestId: crypto.randomUUID() }) });
-      const result = await response.json() as { request?: { requestId: string }; error?: string };
-      if (!response.ok || !result.request) throw new Error(result.error ?? "Support request could not be created.");
-      setSummary(""); setStatus("Support request created and delivered with PBOS provenance. Reference " + result.request.requestId + ".");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Support request could not be created."); setStatus(""); }
-    finally { setSubmitting(false); }
+      const payload = { workspaceId, relationshipId, category, summary:summary.trim() };
+      const key = JSON.stringify(payload);
+      if (retry.current?.key !== key) retry.current = { key, id:crypto.randomUUID() };
+      const response = await fetch("/api/pbos/application-support", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...payload, requestId:retry.current.id }),
+      });
+      setStatus("");
+      if ([401,403].includes(response.status)) {
+        setReview(false);
+        setContext({workspaces:[],relationships:[],categories:[]});
+        setSummary(""); setRelationshipId(""); setWorkspaceId(""); setCategory("");
+        retry.current = null;
+        setError("Access changed. Sign in and reload your support options.");
+        return;
+      }
+      const result = await response.json();
+      if (!response.ok || !result.ok || !result.request?.requestId) throw Error();
+      setReceipt(result.request.requestId);
+      setSummary("");
+      setReview(false);
+      retry.current = null;
+    } catch {
+      setStatus("");
+      setError("We couldn’t confirm delivery. Retry this same request to avoid creating a duplicate.");
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
+    }
   }
 
-  const unavailable = loading || !context.workspaces.length || !context.relationships.length;
-  return <section aria-labelledby="application-support-heading" style={{ marginTop: 24, border: "1px solid #E2E8F0", borderRadius: 24, padding: 24, background: "#FFFFFF" }}>
-    <p style={{ color: "#B45309", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase" }}>Authorized support</p>
-    <h2 id="application-support-heading">Ask your support network for application help</h2>
-    <p id="application-support-description">Only active relationships with support-task permission can receive this request.</p>
-    {error && <div role="alert" aria-live="assertive"><p>{error}</p><button type="button" onClick={() => void reload()}>Try again</button></div>}
-    <p role="status" aria-live="polite">{status}</p>
-    <form onSubmit={submit} aria-describedby="application-support-description" style={{ display: "grid", gap: 14, maxWidth: 720 }}>
-      <label>Application workspace<select value={workspaceId} onChange={event => setWorkspaceId(event.target.value)} disabled={unavailable || submitting} required>
-        <option value="">Choose an application</option>{context.workspaces.map(item => <option key={item.id} value={item.id}>{item.opportunity_name}</option>)}</select></label>
-      <label>Authorized supporter<select value={relationshipId} onChange={event => setRelationshipId(event.target.value)} disabled={unavailable || submitting} required>
-        <option value="">Choose a supporter</option>{context.relationships.map(item => <option key={item.id} value={item.id}>{item.supporter_name || item.supporter_email} — {item.relationship}</option>)}</select></label>
-      <label>Support category<select value={category} onChange={event => setCategory(event.target.value)} disabled={unavailable || submitting} required>
-        {context.categories.map(item => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label>
-      <label>What support do you need?<textarea value={summary} onChange={event => setSummary(event.target.value)} minLength={3} maxLength={500}
-        disabled={unavailable || submitting} required rows={5} /></label>
-      <button type="submit" disabled={unavailable || submitting}>{submitting ? "Sending…" : "Request support"}</button>
-    </form>
+  return <section aria-labelledby="application-support-heading" style={{marginTop:20,borderRadius:20,padding:"clamp(16px,4vw,28px)",background:"white",color:"#10233d",overflowWrap:"anywhere"}}>
+    <h2 id="application-support-heading">{receipt ? "Request sent" : review ? "Review your request" : "Ask for application help"}</h2>
+    {status && <p role="status">{status}</p>}
+    {error && <p role="alert">{error}</p>}
+    {receipt ? <>
+      <p role="status">Request recorded for {supporter?.supporter_name || supporter?.supporter_email}. Reference {receipt}</p>
+      <Link href="/application-workspaces">View application workspaces</Link>
+    </> : !loading && (review && workspace && supporter ? <>
+      <p><strong>To</strong> {supporter.supporter_name} ({supporter.supporter_email})</p>
+      <p><strong>Application</strong> {workspace.opportunity_name}</p>
+      <p><strong>Category</strong> {category.replaceAll("_"," ")}</p>
+      <p style={{whiteSpace:"pre-wrap"}}>{summary.trim()}</p>
+      <p>Sending creates a support task for this application. No documents are attached.</p>
+      <div style={{display:"flex",flexWrap:"wrap",gap:12}}>
+        <button type="button" disabled={submitting} onClick={()=>{setReview(false);setError("");}}>Edit request</button>
+        <button type="button" style={primary} disabled={submitting} onClick={()=>void send()}>{submitting?"Sending…":error?"Retry request":"Send request"}</button>
+      </div>
+    </> : error ? <button type="button" onClick={()=>{setLoading(true);setError("");setAttempt(n=>n+1);}}>Reload support options</button>
+      : !context.workspaces.length ? <p>Start an application before asking for help. <Link href="/application-workspaces">Create an application workspace</Link></p>
+      : !context.relationships.length ? <p>No active supporter can receive tasks. <Link href="/support-network">Review your connections</Link></p>
+      : <form onSubmit={event=>{event.preventDefault();if(ready)setReview(true);}} style={{display:"grid",gap:18,minWidth:0,gridTemplateColumns:"minmax(0,1fr)"}}>
+        <p>Only supporters with task permission appear here. You’ll review the request before sending.</p>
+        <label>Application workspace<select style={field} value={workspaceId} onChange={e=>setWorkspaceId(e.target.value)} required>
+          <option value="">Choose an application</option>
+          {context.workspaces.map(item=><option key={item.id} value={item.id}>{item.opportunity_name}</option>)}
+        </select></label>
+        <label>Authorized supporter<select style={field} value={relationshipId} onChange={e=>setRelationshipId(e.target.value)} required>
+          <option value="">Choose a supporter</option>
+          {context.relationships.map(item=><option key={item.id} value={item.id}>{item.supporter_name || item.supporter_email} — {item.relationship.replaceAll("_"," ")}</option>)}
+        </select></label>
+        <label>Support category<select style={field} value={category} onChange={e=>setCategory(e.target.value)} required>
+          <option value="">Choose a category</option>
+          {context.categories.map(item=><option key={item} value={item}>{item.replaceAll("_"," ")}</option>)}
+        </select></label>
+        <label>What support do you need?<textarea style={field} value={summary} onChange={e=>setSummary(e.target.value)} minLength={3} maxLength={500} required rows={4}/></label>
+        {summary && summary.trim().length<3 && <small role="alert">Enter at least three characters.</small>}
+        <button style={primary} type="submit" disabled={!ready}>Review request</button>
+      </form>)}
   </section>;
 }
+const field: React.CSSProperties = {display:"block",width:"100%",boxSizing:"border-box",fontSize:16,padding:12,marginTop:6,borderRadius:10,border:"1px solid #66758a",background:"white",color:"#10233d"};
+const primary: React.CSSProperties = {background:"#10233d",color:"white",padding:12,borderRadius:12,minHeight:44,fontWeight:700};

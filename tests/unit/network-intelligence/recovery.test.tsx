@@ -6,18 +6,18 @@ import Network from "@/components/network-intelligence/NetworkIntelligenceDashbo
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks()});
 const counts=()=>Response.json({version:1,active:1,pending:0,helpers:1});
 
-it("clears private choices offline and rechecks access before restoring suggestions",async()=>{
+it("hides private actions offline and rechecks access before restoring suggestions",async()=>{
   const send=vi.fn().mockResolvedValueOnce(counts()).mockResolvedValueOnce(new Response(null,{status:403}));
   vi.stubGlobal("fetch",send);
   render(<Network/>);
-  fireEvent.click(await screen.findByText("Accept"));
+  await screen.findByText("Start a support request");
   fireEvent(window,new Event("offline"));
   expect(screen.getByRole("alert").textContent).toContain("offline");
-  expect(screen.queryByText("Accept")).toBeNull();
+  expect(screen.queryByText("Start a support request")).toBeNull();
   fireEvent(window,new Event("online"));
   expect((await screen.findByRole("alert")).textContent).toContain("learner account");
   expect(send).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText("Accept")).toBeNull();
+  expect(screen.queryByText("Start a support request")).toBeNull();
 });
 
 it("allows a retry after a stalled read and ignores the late response",async()=>{
@@ -33,7 +33,7 @@ it("allows a retry after a stalled read and ignores the late response",async()=>
   await act(async()=>{fireEvent.click(screen.getByText("Refresh network"))});
   await act(async()=>finish(counts()));
   expect(screen.getByRole("alert").textContent).toContain("learner account");
-  expect(screen.queryByText("Accept")).toBeNull();
+  expect(screen.queryByText("Start a support request")).toBeNull();
 });
 
 it("aborts hidden reads and coalesces simultaneous resume events",async()=>{
