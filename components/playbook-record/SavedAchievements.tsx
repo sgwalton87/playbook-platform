@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   achievementExport, matchingAchievements, type AchievementPage, type SavedAchievement,
 } from "@/lib/playbook-record/achievement-list";
 import styles from "./SavedAchievements.module.css";
 
 function Download({ items }: { items: SavedAchievement[] }) {
-  const [link, setLink] = useState<{ url: string; rows: SavedAchievement[] }>();
-  useEffect(() => {
+  const attach = useCallback((link: HTMLAnchorElement | null) => {
+    if (!link) return;
     const url = URL.createObjectURL(new Blob([achievementExport(items)], { type: "application/json" }));
-    setLink({ url, rows: items });
+    link.href = url;
     return () => URL.revokeObjectURL(url);
   }, [items]);
-  if (link?.rows !== items) return <span>Preparing download…</span>;
-  return <a className={styles.download} href={link.url} download="playbook-achievements.json">
+  return <a className={styles.download} ref={attach} download="playbook-achievements.json">
     Download {items.length} {items.length === 1 ? "achievement" : "achievements"} (JSON)
   </a>;
 }
@@ -84,7 +83,7 @@ export default function SavedAchievements({ owner }: { owner: string }) {
               </li>
             ))}</ul>
             {matches.length > limit && <button onClick={() => setLimit(n => n + 5)}>Show more</button>}
-            <p>Download all matches, including any you haven’t expanded. The file excludes evidence links and reflections.</p>
+            <p>The download includes all matches. It excludes evidence links and reflections.</p>
             <Download items={matches} />
           </>}
         </>)}

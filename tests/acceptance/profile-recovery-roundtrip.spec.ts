@@ -375,6 +375,54 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
       await page.reload();
       await expect(draft).toHaveValue("");
       await expect(page.getByText("No summary saved.")).toBeVisible();
+
+      await test.step("Filter and export saved achievements across database pages", async () => {
+        const endpoint = "/api/record/achievements";
+        expect((await request.get(endpoint, {headers:{"x-record-owner":id}})).status()).toBe(401);
+        expect((await page.request.get(endpoint, {headers:{"x-record-owner":randomUUID()}})).status()).toBe(403);
+        const other = await admin.auth.admin.createUser({
+          email:`pbos-other-${randomUUID()}@example.com`, email_confirm:true,
+          user_metadata:{role:"scholar", profile_mode:"scholar", synthetic:true},
+        });
+        if (other.error || !other.data.user) throw new Error("Could not provision comparison Scholar");
+        const unrelated = other.data.user.id;
+        try {
+          const profile = await admin.from("profiles").upsert({
+            id:unrelated, role:"scholar", profile_mode:"scholar", onboarding_completed:true,
+          }, {onConflict:"id"});
+          if (profile.error) throw profile.error;
+          const foreign = await admin.from("playbook_records").insert({profile_id:unrelated}).select("id").single();
+          if (foreign.error) throw foreign.error;
+          const inserted = await admin.from("achievements").insert([
+            ...Array.from({length:101}, (_,i) => ({
+              record_id:seed.data.id, title:"Project " + i, category:"service", metadata:{note:"private"},
+            })),
+            {record_id:seed.data.id,title:"Music lesson",category:"creative"},
+            {record_id:seed.data.id,title:"Deleted project",deleted_at:new Date().toISOString()},
+            {record_id:foreign.data.id,title:"Unrelated project"},
+          ]);
+          if (inserted.error) throw inserted.error;
+          await page.setViewportSize({width:390,height:844});
+          await page.reload();
+          const panel = page.getByRole("region",{name:"My saved achievements"});
+          await expect(panel.getByText("102 of 102 match")).toBeVisible();
+          await panel.getByRole("searchbox").fill("project");
+          await expect(panel.getByText("101 of 102 match")).toBeVisible();
+          const [file] = await Promise.all([
+            page.waitForEvent("download"), panel.getByRole("link",{name:/Download 101 achievements/}).click(),
+          ]);
+          const contents = await readFile(await file.path(),"utf8");
+          const result = JSON.parse(contents) as {version:number;achievements:{title:string}[]};
+          expect(result.version).toBe(1);
+          expect(result.achievements).toHaveLength(101);
+          expect(new Set(result.achievements.map(item=>item.title))).toEqual(
+            new Set(Array.from({length:101},(_,i)=>"Project "+i)));
+          expect(contents).not.toMatch(/metadata|private|profile_id|record_id|playbook_records|ai_context/);
+        } finally {
+          const cleanup = await admin.auth.admin.deleteUser(unrelated);
+          if (cleanup.error) throw cleanup.error;
+        }
+      });
     } finally {
       await context.close();
       const cleanup = await admin.auth.admin.deleteUser(id);
