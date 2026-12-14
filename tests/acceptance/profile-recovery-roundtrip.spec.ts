@@ -439,7 +439,9 @@ test("Scholar recovery consumes the link once and signs out before return login"
     await page.getByRole("button",{name:"Update password"}).click();
     await expect(page.getByText("Your account is secure")).toBeVisible();
     await page.goto("/record");
-    await expect(page.getByText("Sign in required")).toBeVisible();
+    await expect(page).toHaveURL(url=>url.pathname==="/login");
+    const denied = await page.request.get("/api/record/summary",{headers:{"x-record-owner":id}});
+    expect(denied.status()).toBe(401);
     await page.setViewportSize({width:1280,height:900});
     for (const link of [path, "/reset-password?error_code=otp_expired", "/reset-password?type=recovery"]) {
       await page.goto(link);
