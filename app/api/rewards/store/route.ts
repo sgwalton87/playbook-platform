@@ -16,7 +16,12 @@ export async function GET() {
 
     const balance = (ledger.data || []).reduce((total, entry) => total + Number(entry.coins || 0), 0);
     const xp = (ledger.data || []).reduce((total, entry) => total + Number(entry.xp || 0), 0);
-    return NextResponse.json({ ok: true, items: items.data || [], redemptions: redemptions.data || [], balance, xp });
+    return NextResponse.json({ ok: true, items: (items.data || []).map((row: { inventory: number; coin_price: number }) => ({
+      ...row,
+      hasAvailability: Number.isSafeInteger(row.inventory) && row.inventory >= 0 &&
+          Number.isSafeInteger(row.coin_price) && row.coin_price >= 0 &&
+          (row.inventory > 0 && row.coin_price <= balance),
+    })), redemptions: redemptions.data || [], balance, xp });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Reward store could not be loaded." }, { status: 400 });
   }
