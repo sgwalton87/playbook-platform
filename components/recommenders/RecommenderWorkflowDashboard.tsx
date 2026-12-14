@@ -76,6 +76,7 @@ export default function RecommenderWorkflowDashboard() {
         subtitle="Create portfolio packets, request recommendation letters, share brag sheets, and prepare printable application materials."
       />
 
+<details><summary>Checklist for Recommendation Letters</summary><p><label><input type="checkbox" /> Preview the evidence reference</label></p><p><label><input type="checkbox" /> Confirm the evidence is not copied</label></p><p><label><input type="checkbox" /> Verify the evidence is true</label></p><p>Checks reset on reload.</p></details>
       <PlaybookMetrics>
         <PlaybookMetric label="Request Status" value={sentRequest.status.replaceAll("_", " ")} />
         <PlaybookMetric label="Evidence Items" value={String(request.evidence.length)} />
