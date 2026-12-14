@@ -285,3 +285,7 @@ Related: [Database retention](DATABASE.md#retained-brand-partner-document-folder
 Playbook Engineering · [Session guard](../components/auth/SessionGuard.tsx) · [Learner authority](../lib/auth/learner-authority.ts)
 
 My Record and Transcript check the verified user's current profile role and onboarding before mounting any learner forms. A partner sees a link to the correct dashboard and issuer assignments. Assignment visibility and decisions continue to require their own server-side checks. The screen check does not replace API authorization or database row policies.
+
+### Private support responses
+
+The support inbox and application support endpoints send private, no-store JSON on success and failure. Clients receive fixed error messages without database or server configuration details.
