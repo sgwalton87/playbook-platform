@@ -8,7 +8,8 @@
       "release/pbos-four-ui": false,
       "agent/pbos-release-worker": false,
       "agent/pbos-queue-*": false,
-      "main": false
+      "main": false,
+      "fix/trusted-local-scholar-qa": false
     }
   }
 }
