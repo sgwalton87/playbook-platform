@@ -328,3 +328,9 @@ Migration 20261214210000 requires the active learner helper and the 202612142000
 ## Assigned evidence decisions · December 14, 2026
 
 Apply `20261214231000_assigned_record_decisions.sql` after the existing issuer scope migration. The issuer page lists the assignment reference, matching achievement and evidence titles, expiry and decision state only for the authenticated independent issuer. The existing decision function locks and validates the scope. Verify against independently provided records. No files, learner identifiers or notes are returned. Provisioning is separate. Roll back the page before revoking execute on both new list functions. Preserve all decision history.
+
+### Current support access · December 14, 2026
+
+Playbook Engineering · [Migration](../supabase/migrations/20261215001000_current_support_access.sql) · ARCH-02 and ARCH-10
+
+Existing support conversations accept the explicit messaging permission or support_tasks for inbox access, reporting and notification checks. Creating a new support conversation and delegated application requests require the matching Scholar, active status, no end date and the support_tasks permission. A bound supporter ID takes precedence over the invitation email. Existing network and group checks remain in place. No row rewrite, new index or data deletion. Restore the previous policies and helper together only after an access review. This change does not recall previously downloaded files.

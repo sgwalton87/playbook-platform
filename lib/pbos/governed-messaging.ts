@@ -21,7 +21,7 @@ export function authorizeMessagingRelationship(input: { actorId: string; actorEm
   const relationship = input.relationship;
   const scholar = relationship.scholarId === input.actorId;
   const supporter = relationship.supporterId === input.actorId ||
-    Boolean(input.actorEmail && relationship.supporterEmail.toLowerCase() === input.actorEmail.toLowerCase());
+    Boolean(!relationship.supporterId && input.actorEmail && relationship.supporterEmail.toLowerCase() === input.actorEmail.toLowerCase());
   if (relationship.status !== "active" || !relationship.permissions.includes("support_tasks") || (!scholar && !supporter)) {
     throw new Error("Messaging requires an active permission-bearing support relationship.");
   }
