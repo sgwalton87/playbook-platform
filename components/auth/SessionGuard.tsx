@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import LearnerScreen from "./LearnerScreen";
 import { logout } from "@/lib/auth/logout";
 import {
   getNextSessionCheckDelay,
@@ -165,7 +166,9 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
 
   return (
     <Fragment key={identity}>
-      {children}
+      {/^\/(record|transcript)\/?$/.test(pathname)
+        ? <LearnerScreen key={pathname} owner={identity}>{children}</LearnerScreen>
+        : children}
       {showWarning && <div className="playbook-session-warning" role="alertdialog" aria-modal="true" aria-labelledby="session-warning-title" aria-describedby="session-warning-description">
       <div className="playbook-session-warning__card">
         <p className="playbook-session-warning__eyebrow">Security check</p>

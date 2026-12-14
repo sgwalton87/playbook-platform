@@ -279,3 +279,9 @@ Related: [Database retention](DATABASE.md#retained-brand-partner-document-folder
 `lib/verification/templates.ts` is the shared preview/server notification catalog: approval, review started, ten additional-information reasons and six decline reasons. `/api/admin/verification/brand-review` validates decisions, saves through the atomic database command and dispatches the committed communication. `/communications` exposes safe admin log projections and retries only eligible unsent records. Private notes remain separate from applicant messages and email. The existing Brand Partner authority flags activate its allowed workspace; no unrelated roles or student-data access are granted.
 
 `/api/admin/verification/registry` derives public lookup inputs from the authorized request, uses California's documented official API when keyed, and otherwise offers bounded official-domain AI research through Vercel AI Gateway. Returned research is advisory and cannot mutate approvals. Applicant safeguarding answers and private notes never enter the AI prompt. Details are in the [verification release](releases/2026-10-28_BRAND_VERIFICATION_RELEASE.md).
+
+### Learner screen access · December 14, 2026
+
+Playbook Engineering · [Session guard](../components/auth/SessionGuard.tsx) · [Learner authority](../lib/auth/learner-authority.ts)
+
+My Record and Transcript check the verified user's current profile role and onboarding before mounting any learner forms. A partner sees a link to the correct dashboard and issuer assignments. Assignment visibility and decisions continue to require their own server-side checks. The screen check does not replace API authorization or database row policies.

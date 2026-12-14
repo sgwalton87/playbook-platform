@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { LEARNER_ROLES } from "@/lib/auth/learner-authority";
 import { usePathname, useRouter } from "next/navigation";
 import { shouldUseAppShell } from "@/lib/app-shell";
 import { FOUNDER_NAV } from "@/lib/core-journey/navigation";
@@ -90,7 +91,9 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
         <div style={contextHeading}><span>Live context</span><span aria-label={contextReady ? "Live context current" : "Loading live context"}>{contextReady ? "●" : "…"}</span></div>
         <div style={contextGrid}>
           <ContextLink href="/notifications" label="Attention" value={attentionTotal} emphasis={attentionTotal > 0} />
-          <ContextLink href="/transcript" label="Evidence" value={context.evidenceCount} />
+          {journeyRole && (LEARNER_ROLES.some(role=>role===journeyRole)
+            ? <ContextLink href="/transcript" label="Evidence" value={context.evidenceCount} />
+            : <Link href="/record/issuer" style={contextTile}>Issuer assignments</Link>)}
           <ContextLink href={isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true) ? "/admin" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
           <ContextLink href="/support-network" label="Support team" value={context.activeSupportCount} />
         </div>
