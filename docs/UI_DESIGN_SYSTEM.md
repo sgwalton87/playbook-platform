@@ -15,6 +15,10 @@ December 14, 2026
 - Roadmap: [ROADMAP.md](./ROADMAP.md)
 - Release process: [RELEASE_PROCESS.md](./RELEASE_PROCESS.md)
 
+## Password recovery feedback
+
+Retain the email address after connection failures. Reset the security check after every send attempt and offer an explicit retry if the challenge fails to load or expires. Keep response wording independent of whether an account exists.
+
 ## Theme
 Playbook OS should feel trustworthy, empowering, modern, and student-centered. Interfaces should highlight next actions, progress, verified evidence, and opportunity readiness without overwhelming Scholars or support roles.
 
