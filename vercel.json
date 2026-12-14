@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/workspace-sharing-recovery": false,
+      "release/pbos-four-ui": false,
       "main": false
     }
   }
