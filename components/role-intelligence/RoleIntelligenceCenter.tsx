@@ -94,7 +94,8 @@ export default function RoleIntelligenceCenter() {
 const page: React.CSSProperties = {
   minHeight: "100vh",
   background: "#F8F7F4",
-  padding: 32,
+  padding: "clamp(12px,4vw,32px)",
+  overflowWrap: "anywhere",
   fontFamily: "system-ui, sans-serif",
 };
 
@@ -104,7 +105,7 @@ const hero: React.CSSProperties = {
   background: "linear-gradient(135deg,#0F172A,#1E293B)",
   color: "#fff",
   borderRadius: 30,
-  padding: 34,
+  padding: "clamp(18px,5vw,34px)",
 };
 
 const eyebrow: React.CSSProperties = {
@@ -117,7 +118,7 @@ const eyebrow: React.CSSProperties = {
 };
 
 const title: React.CSSProperties = {
-  fontSize: 54,
+  fontSize: "clamp(30px,7vw,54px)",
   lineHeight: 1,
   margin: "12px 0",
 };
@@ -150,7 +151,7 @@ const grid: React.CSSProperties = {
   maxWidth: 1120,
   margin: "0 auto 18px",
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))",
+  gridTemplateColumns: "repeat(auto-fit,minmax(min(340px,100%),1fr))",
   gap: 16,
 };
 

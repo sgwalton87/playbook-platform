@@ -40,7 +40,7 @@ export default function NetworkIntelligenceDashboard() {
         <PlaybookMetric label="Actions" value={String(intelligence.actionsCount)} />
       </PlaybookMetrics>
 
-      <PlaybookGrid min={340}>
+      <PlaybookGrid min={280}>
         <PlaybookCard eyebrow="Blockers" title="What is slowing momentum?">
           {intelligence.blockers.map((blocker, index) => (
             <div key={`${blocker.title}-${index}`} style={item}>
