@@ -76,8 +76,8 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
 
   useEffect(() => {
     if (hasSession !== false || expiringRef.current) return;
-    window.location.replace("/login");
-  }, [hasSession]);
+    window.location.replace(pathname === "/explore" ? "/login?next=/explore" : "/login");
+  }, [hasSession, pathname]);
 
   useEffect(() => {
     if (hasSession !== true) return;
