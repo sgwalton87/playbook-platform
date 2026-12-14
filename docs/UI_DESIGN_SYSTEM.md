@@ -9,6 +9,10 @@ Owned by Design and Engineering. Design owns visual direction and usability; Eng
 ## Last Updated
 December 14, 2026
 
+## Network recommendations
+
+Clear private counts and choices on page hide or connection loss. Recheck access on return. A slow connection offers a manual retry after 15 seconds. Never substitute sample recommendations.
+
 ## Related Documents
 - Architecture: [ARCHITECTURE.md](./ARCHITECTURE.md)
 - Agent rules: [../AGENTS.md](../AGENTS.md)
