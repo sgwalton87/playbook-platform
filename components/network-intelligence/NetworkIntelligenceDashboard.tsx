@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import RecommendationChoice from "@/components/recommendations/RecommendationChoice";
 import { learnerGuidance, isNetworkCounts, type NetworkCounts } from "@/lib/network-intelligence/learner-guidance";
 import styles from "./Network.module.css";
 
@@ -82,12 +81,12 @@ export default function NetworkIntelligenceDashboard({overview=false}:{overview?
         <section><h2>Suggested actions</h2>
           {learnerGuidance(result).map(item=><article key={item.title}>
             <h3>{item.title}</h3><strong>{item.reason}</strong><p>{item.action}</p>
-            <RecommendationChoice title={item.title} text={item.action}/>
+            <Link className={styles.primary} href={item.href} prefetch={false}>{item.label}</Link>
           </article>)}
         </section>}
       <p><Link href="/support-network">Manage connections</Link></p>
     </>}
     <button type="button" onClick={()=>setAttempt(n=>n+1)} disabled={!result}>Refresh network</button>
-    <p>Refreshing or returning to this window clears local choices.</p>
+
   </main>;
 }

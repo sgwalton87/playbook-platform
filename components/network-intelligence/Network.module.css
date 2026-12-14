@@ -6,3 +6,24 @@
 .page dd { font-weight: 800; font-size: 2rem; }
 .page a { color: var(--pb-navy); text-decoration: underline; font-weight: 700; }
 .page button { border: 1px solid var(--pb-navy); border-radius: 12px; padding: 8px 14px; min-height: 44px; background: var(--pb-white); color: var(--pb-navy); cursor: pointer; }
+.page a.primary, .page button.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 10px 16px;
+  color: white;
+  background: var(--pb-navy);
+  text-decoration: none;
+  font-weight: 700;
+}
+.page a.primary:hover, .page button.primary:hover { background: #25496a; }
+.page :is(a,button):focus-visible { outline: 3px solid #2161bc; outline-offset: 3px; }
+.page button:disabled { opacity: .65; cursor: wait; }
+.page > h1 { margin-block: 1rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.page .warning { border-color: #982e20; color: #982e20; }
+.preview { background: #eef4fc; border-radius: 12px; padding: 16px; margin-top: 12px; }
+.preview p { white-space: pre-wrap; }

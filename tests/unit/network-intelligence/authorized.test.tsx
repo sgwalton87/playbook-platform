@@ -46,21 +46,21 @@ it("rejects anonymous, cross-owner and mid-request revocation",async()=>{
  expect((await get("?scholarId=other")).status).toBe(403);
  expect((await get()).status).toBe(403);
 });
-it("clears choices when permissions change and never falls back to sample data",async()=>{
+it("updates destinations when permissions change and never falls back to sample data",async()=>{
  const read=vi.fn().mockResolvedValueOnce(Response.json({version:1,active:1,pending:0,helpers:1}))
  .mockResolvedValueOnce(Response.json({version:1,active:0,pending:0,helpers:0}))
  .mockResolvedValueOnce(new Response(null,{status:403}));
  vi.stubGlobal("fetch",read);
  render(<Network/>);
  await screen.findByText("Plan a support request");
- fireEvent.click(screen.getByText("Accept"));
+ expect(screen.getByText("Start a support request").getAttribute("href")).toBe("/application-workspaces?view=request");
  expect(read).toHaveBeenCalledTimes(1);
  fireEvent.click(screen.getByText("Refresh network"));
  await screen.findByText("Start your support network");
  expect(screen.queryByText("Plan a support request")).toBeNull();
- expect(screen.getByText("Accept").getAttribute("aria-pressed")).toBe("false");
+ expect(screen.getByText("Invite a supporter").getAttribute("href")).toBe("/invitations");
  fireEvent.click(screen.getByText("Refresh network"));
  await screen.findByRole("alert");
- expect(screen.queryByText("Accept")).toBeNull();
+ expect(screen.queryByText("Invite a supporter")).toBeNull();
  expect(screen.queryByText(/Demo data/)).toBeNull();
 });
