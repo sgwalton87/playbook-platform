@@ -1,3 +1,4 @@
+import {courseCredits} from "../scholar/academic-values";
 import { buildPortfolioAIContext } from "./services/ai";
 import { Portfolio } from "./types";
 
@@ -116,9 +117,7 @@ function unique(values: string[]): string[] {
 export function buildCanonicalAcademicSummary(portfolio: Portfolio, assembled: AnyRecord): CanonicalAcademicSummary {
   const transcriptRows = assembled.transcript || assembled.courses || assembled.transcriptRows || [];
   const courses = labels(transcriptRows, ["course_title", "course_name", "title", "name"]);
-  const credits = Array.isArray(transcriptRows)
-    ? transcriptRows.reduce((sum: number, row: AnyRecord) => sum + numberValue(row["credits"] ?? row["credit"]), 0)
-    : 0;
+  const credits = courseCredits(transcriptRows);
 
   return {
     gpa: { weighted: text(portfolio.academics.weightedGpa), unweighted: text(portfolio.academics.unweightedGpa) },
@@ -126,7 +125,7 @@ export function buildCanonicalAcademicSummary(portfolio: Portfolio, assembled: A
     goals: { dreamSchool: text(portfolio.academics.dreamSchool), intendedMajor: text(portfolio.academics.intendedMajor) },
     transcript: {
       courses,
-      credits: credits > 0 ? credits : null,
+      credits,
       readinessSignals: unique([
         portfolio.academics.weightedGpa ? "weighted_gpa_available" : "weighted_gpa_missing",
         portfolio.academics.unweightedGpa ? "unweighted_gpa_available" : "unweighted_gpa_missing",

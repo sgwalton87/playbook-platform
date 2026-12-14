@@ -91,7 +91,7 @@ export default function FirstJourney() {
           <JourneyPanel
             label="Step 2"
             title="Transcript imported"
-            body={`Transcript Intelligence found ${academic.creditsEarned} credits, ${academic.agProgress}% A-G progress, and ${academic.graduationProgress}% graduation progress.`}
+            body={academic.creditsEarned == null ? "Confirm course credits on your transcript to see graduation progress." : `Transcript Intelligence found ${academic.creditsEarned} credits, ${academic.agProgress}% A-G progress, and ${academic.graduationProgress}% graduation progress.`}
             action={<Link href="/transcript" style={primaryBtn}>Open transcript →</Link>}
           />
         )}

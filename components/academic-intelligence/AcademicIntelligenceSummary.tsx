@@ -17,11 +17,11 @@ export default function AcademicIntelligenceSummary({ courses = [] }: Props) {
 
       <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:16}}>
         <div>
-          <strong>{report.passedCredits}</strong>
+          <strong>{report.passedCredits ?? "Not reported"}</strong>
           <p style={{fontSize:12,color:"#64748B"}}>Passed Credits</p>
         </div>
         <div>
-          <strong>{report.graduationProgress}%</strong>
+          <strong>{report.graduationProgress == null ? "Not reported" : report.graduationProgress+"%"}</strong>
           <p style={{fontSize:12,color:"#64748B"}}>Graduation Progress</p>
         </div>
         <div>
