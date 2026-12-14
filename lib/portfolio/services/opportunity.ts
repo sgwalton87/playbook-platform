@@ -1,4 +1,6 @@
-export function getOpportunitySignals(portfolio: LegacyValue) {
+import { buildPortfolioAIContext } from "./ai";
+export function getOpportunitySignals(input: LegacyValue) {
+  const portfolio = buildPortfolioAIContext(input ?? {});
   return {
     careerGoal: portfolio?.career?.idealProfession,
     dreamSchool: portfolio?.academics?.dreamSchool,

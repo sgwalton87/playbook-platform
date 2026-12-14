@@ -1,16 +1,23 @@
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { supabase } from "@/lib/supabaseClient";
 import { mapProfileToPortfolio } from "./profile";
 import { buildPortfolioIntelligence } from "./intelligence";
 import { buildScholarRecord } from "../scholar-record";
 
 export async function getPortfolioByUsername(username: string) {
+  const {data,error:authError} = await supabase.auth.getUser();
+  if (authError || !data.user) return null;
+  const owner = data.user.id;
+  const authorized = () => requireLearnerAuthority(supabase,owner,{requireOnboarding:true}).catch(()=>null);
+  if (!await authorized()) return null;
   const { data: profileData, error } = await supabase
     .from("profiles")
     .select("*")
-    .ilike("username", username)
+    .eq("id",owner)
+    .eq("username", username)
     .maybeSingle();
 
-  if (error || !profileData) {
+  if (error || !profileData || profileData.id !== owner) {
     return null;
   }
 
@@ -22,6 +29,8 @@ export async function getPortfolioByUsername(username: string) {
       supabase.from("student_activities").select("*").eq("student_id", profileData.id).order("created_at", { ascending: false }),
     ]);
 
+  const current = await supabase.auth.getUser();
+  if (current.error || current.data.user?.id !== owner || !await authorized()) return null;
   const portfolio = mapProfileToPortfolio(profileData);
 
   const intelligence = buildPortfolioIntelligence({
