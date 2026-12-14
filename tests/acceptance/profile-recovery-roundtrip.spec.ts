@@ -236,7 +236,40 @@ for (const role of nonScholarRoles) {
       role, profile_mode: role,
       onboarding_data: { last_name: "After", private_test_marker: "preserve", community_safety_agreed: true },
     });
+    if (role === "other") {
+      await page.setViewportSize({width:390,height:844});
+      const rejected = await admin.from("community_partner_verification_requests").insert({
+        partner_user_id:id, organization_name:"Demo organization", organization_type:"Nonprofit",
+        official_email:email, service_area:"Bay Area", status:"rejected", service_scope_status:"rejected",
+        reviewed_at:new Date(Date.now()-60000).toISOString(),
+        review_notes:"No uploaded evidence found. Approval must remain unavailable; request documents from the applicant.",
+      });
+      if (rejected.error) throw rejected.error;
+      await page.goto("/profile");
+      await page.getByRole("button", {name:"Open verification documents"}).click();
+      const upload = page.getByLabel("Upload Community Partner verification evidence");
+      await expect(upload).toBeVisible();
+      await expect(page.getByText(/request documents from the applicant/)).toHaveCount(0);
+      const send = page.getByRole("button", {name:"Submit for another review"});
+      await expect(send).toBeDisabled();
+      await upload.setInputFiles({name:"example.pdf",mimeType:"application/pdf",
+        buffer:Buffer.from("%PDF-1.4\n% Disposable verification fixture\n%%EOF")});
+      await expect(send).toBeEnabled();
+      await send.click();
+      await expect(page.getByRole("heading", {name:"Community Partner verification is pending"})).toBeVisible();
+      await page.reload();
+      await expect(page.getByText(/updated documents are in the review queue/)).toBeVisible();
+      const updated = await admin.from("community_partner_verification_requests")
+        .select("status,service_scope_status,reviewed_at,review_notes").eq("partner_user_id",id).single();
+      expect(updated.data).toEqual({status:"pending",service_scope_status:"pending",reviewed_at:null,review_notes:null});
+    }
   } finally {
+    if (role === "other") {
+      const bucket = admin.storage.from("community-verification-evidence");
+      const files = await bucket.list(id);
+      const paths = files.data?.map(file => id + "/" + file.name) ?? [];
+      if (paths.length) await bucket.remove(paths);
+    }
     const cleanup = await admin.auth.admin.deleteUser(id);
     if (cleanup.error) console.warn("Synthetic role cleanup needs operator follow-up");
   }
