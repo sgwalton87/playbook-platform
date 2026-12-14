@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { logout } from "@/lib/auth/logout";
@@ -10,42 +10,68 @@ import {
   SESSION_ACTIVITY_STORAGE_KEY,
 } from "@/lib/auth/sessionTimeout";
 
-const PUBLIC_ROUTES = [
-  "/",
-  "/login",
-  "/check-email",
-  "/auth/callback",
-  "/reset-password",
-  "/privacy-policy",
-  "/terms-of-service",
-];
+import { isPublicRoute } from "@/lib/app-shell";
 
-export default function SessionGuard() {
+export default function SessionGuard({children}:{children:React.ReactNode}) {
   const pathname = usePathname();
   const [showWarning, setShowWarning] = useState(false);
-  const [hasSession, setHasSession] = useState<boolean | null>(null);
+  const [identity, setIdentity] = useState<string | null | undefined>(undefined);
+  const hasSession = identity === undefined ? null : identity !== null;
   const expiringRef = useRef(false);
-  const isPublic = PUBLIC_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(route + "/")
-  );
+  const isPublic = isPublicRoute(pathname) || pathname === "/check-email";
 
   useEffect(() => {
+    if (isPublic) {
+      setIdentity(undefined);
+      return;
+    }
+    let generation = 0;
+    let verified: string | undefined;
     let active = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) setHasSession(Boolean(data.session));
+    function verify(expected?: string) {
+      const ticket = ++generation;
+      verified = undefined;
+      setIdentity(undefined);
+      // Run outside the auth callback lock. Never mount private content from a cached session alone.
+      queueMicrotask(async () => {
+        if (!active || generation !== ticket) return;
+        try {
+          const {data,error} = await supabase.auth.getUser();
+          if (!active || generation !== ticket) return;
+          const id = data.user?.id;
+          if (!error && id && (!expected || expected === id)) verified = id;
+        } catch {
+          if (active && generation === ticket) verified = undefined;
+        } finally {
+          if (active && generation === ticket) setIdentity(verified ?? null);
+        }
+      });
+    }
+    function restore(event:PageTransitionEvent) {
+      if (event.persisted) verify();
+    }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "SIGNED_OUT" || !session) {
+        generation++;
+        verified = undefined;
+        setIdentity(null);
+      } else if (session.user.id !== verified || event === "USER_UPDATED") {
+        verify(session.user.id);
+      }
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      setHasSession(Boolean(session));
-    });
-
+    verify();
+    window.addEventListener("pageshow",restore);
     return () => {
       active = false;
+      generation++;
+      window.removeEventListener("pageshow",restore);
       data.subscription.unsubscribe();
     };
-  }, []);
+  }, [isPublic]);
 
   useEffect(() => {
-    if (isPublic || hasSession !== false) return;
+    if (isPublic || hasSession !== false || expiringRef.current) return;
     window.location.replace("/login");
   }, [hasSession, isPublic]);
 
@@ -136,10 +162,13 @@ export default function SessionGuard() {
     };
   }, [hasSession, isPublic, pathname]);
 
-  if (isPublic || hasSession !== true || !showWarning) return null;
+  if (isPublic) return <>{children}</>;
+  if (!identity) return <main role="status">Checking your session…</main>;
 
   return (
-    <div className="playbook-session-warning" role="alertdialog" aria-modal="true" aria-labelledby="session-warning-title" aria-describedby="session-warning-description">
+    <Fragment key={identity}>
+      {children}
+      {showWarning && <div className="playbook-session-warning" role="alertdialog" aria-modal="true" aria-labelledby="session-warning-title" aria-describedby="session-warning-description">
       <div className="playbook-session-warning__card">
         <p className="playbook-session-warning__eyebrow">Security check</p>
         <h2 id="session-warning-title">Are you still there?</h2>
@@ -150,6 +179,7 @@ export default function SessionGuard() {
           Stay signed in
         </button>
       </div>
-    </div>
+    </div>}
+    </Fragment>
   );
 }
