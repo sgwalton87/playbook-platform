@@ -50,6 +50,8 @@ export interface ScholarRecordInput {
 }
 
 export interface ScholarRecord {
+  schemaVersion: 1;
+  sourceCourses: { sourceId: string | null; name: string | null; credits: number | null }[];
   id: string;
   rawProfile: LegacyValue;
   identity: {
