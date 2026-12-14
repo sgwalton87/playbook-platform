@@ -14,17 +14,21 @@ import { isPublicRoute } from "@/lib/app-shell";
 
 export default function SessionGuard({children}:{children:React.ReactNode}) {
   const pathname = usePathname();
+  const isPublic = isPublicRoute(pathname) || pathname === "/check-email";
+  useEffect(() => {
+    if (isPublic) localStorage.removeItem(SESSION_ACTIVITY_STORAGE_KEY);
+  }, [isPublic]);
+  return isPublic ? <>{children}</> : <PrivateSession pathname={pathname}>{children}</PrivateSession>;
+}
+
+function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:string}) {
   const [showWarning, setShowWarning] = useState(false);
   const [identity, setIdentity] = useState<string | null | undefined>(undefined);
   const hasSession = identity === undefined ? null : identity !== null;
   const expiringRef = useRef(false);
-  const isPublic = isPublicRoute(pathname) || pathname === "/check-email";
+
 
   useEffect(() => {
-    if (isPublic) {
-      setIdentity(undefined);
-      return;
-    }
     let generation = 0;
     let verified: string | undefined;
     let active = true;
@@ -60,7 +64,7 @@ export default function SessionGuard({children}:{children:React.ReactNode}) {
         verify(session.user.id);
       }
     });
-    verify();
+    queueMicrotask(() => { if (active && !generation) verify(); });
     window.addEventListener("pageshow",restore);
     return () => {
       active = false;
@@ -68,20 +72,15 @@ export default function SessionGuard({children}:{children:React.ReactNode}) {
       window.removeEventListener("pageshow",restore);
       data.subscription.unsubscribe();
     };
-  }, [isPublic]);
+  }, []);
 
   useEffect(() => {
-    if (isPublic || hasSession !== false || expiringRef.current) return;
+    if (hasSession !== false || expiringRef.current) return;
     window.location.replace("/login");
-  }, [hasSession, isPublic]);
+  }, [hasSession]);
 
   useEffect(() => {
-    if (isPublic || hasSession !== true) {
-      if (!isPublic) return;
-      localStorage.removeItem(SESSION_ACTIVITY_STORAGE_KEY);
-      expiringRef.current = false;
-      return;
-    }
+    if (hasSession !== true) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastActivityAt = Date.now();
@@ -160,9 +159,8 @@ export default function SessionGuard({children}:{children:React.ReactNode}) {
       window.removeEventListener("focus", scheduleCheck);
       document.removeEventListener("visibilitychange", checkWhenVisible);
     };
-  }, [hasSession, isPublic, pathname]);
+  }, [hasSession, pathname]);
 
-  if (isPublic) return <>{children}</>;
   if (!identity) return <main role="status">Checking your session…</main>;
 
   return (
