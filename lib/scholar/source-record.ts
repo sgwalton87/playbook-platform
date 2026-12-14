@@ -1,12 +1,9 @@
+import {academicNumber as numeric} from "./academic-values";
 import type { ScholarRecordInput } from "./types";
 
 function text(...values:unknown[]):string|null {
   for(const value of values) if(typeof value==="string" && value.trim()) return value.trim();
   return null;
-}
-function numeric(value:unknown):number|null {
-  if(typeof value!=="number" && !(typeof value==="string" && value.trim())) return null;
-  return Number.isFinite(Number(value)) ? Number(value) : null;
 }
 function object(value:unknown):Record<string,unknown> {
   return value && typeof value==="object" && !Array.isArray(value) ? value as Record<string,unknown> : {};

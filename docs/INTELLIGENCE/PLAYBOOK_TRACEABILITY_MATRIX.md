@@ -142,3 +142,7 @@ The matrix traces **58 requirements across the cross-cutting architecture and ei
 - Traceability coverage: **58 / 58 (100%)** have an evidence path or an explicit “no implementation found” result.
 
 This is requirement coverage, not production-readiness coverage. Runtime Supabase state, RLS behavior, external data sources, accessibility, fairness, and human safety gates remain outside source-only certification.
+
+### CSR-04 · Academic values · December 14, 2026
+
+Scholar Record, portfolio intelligence and transcript summaries distinguish missing credits from a reported zero. Any missing credit in the included courses leaves the aggregate unknown. The dashboard withholds the overall A–G percentage until all seven subjects report progress. This change does not backfill source rows or certify transcript accuracy.

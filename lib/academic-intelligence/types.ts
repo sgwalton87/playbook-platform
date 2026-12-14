@@ -18,7 +18,7 @@ export interface AcademicCourse {
   name: string;
   subject: string;
   gradeLevel?: number;
-  credits: number;
+  credits: number | null;
   grade?: string;
   term?: string;
   agCategory?: AGCategory;
@@ -27,8 +27,8 @@ export interface AcademicCourse {
 
 export interface AcademicReport extends IntelligenceReport {
   gpa: number;
-  creditsEarned: number;
-  graduationProgress: number;
+  creditsEarned: number | null;
+  graduationProgress: number | null;
   agProgress: number;
   collegeReadiness: number;
 }
@@ -45,7 +45,7 @@ export interface AcademicIntelligenceReport {
   totalCredits: number;
   passedCredits: number;
   agProgress: Record<string, number> | number;
-  graduationProgress: number;
+  graduationProgress: number | null;
   collegeReadiness: number;
   missingSignals: string[];
 }

@@ -6,7 +6,7 @@ export function buildAcademicReadinessScore({
   gpa,
   transcriptComplete,
 }: {
-  graduationProgress: number;
+  graduationProgress: number | null;
   agProgress: number;
   gpa: number;
   transcriptComplete: boolean;
@@ -14,7 +14,7 @@ export function buildAcademicReadinessScore({
   const gpaScore = Math.min(100, Math.round((gpa / 4) * 100));
   const transcriptScore = transcriptComplete ? 100 : 0;
 
-  const score = average([graduationProgress, agProgress, gpaScore, transcriptScore]);
+  const score = average([graduationProgress, agProgress, gpaScore, transcriptScore].filter((n): n is number => n !== null));
 
   return {
     score,
