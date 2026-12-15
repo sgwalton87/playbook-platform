@@ -6,7 +6,7 @@ import styles from "./register.module.css";
 
 type Booking={
  id:string;title:string;day:string;quantity:number;state:string;kind:string;unit_cents:number;total_cents:number;
- signed_ref:string;po_ref:string;invoice:string;paid_cents:number|null;completed_at:string;last_sync:string;sync_hold:boolean;
+ signed_ref:string;po_ref:string;invoice:string;paid_cents:number|null;scheduled_cents:number;completed_at:string;last_sync:string;sync_hold:boolean;
  customer:string;issue_day:string;due_day:string;decided_at:string;offered_at:string;
  mail:{event:string;state:string}[];payments:{payment_id:string;cents:number;paid_day:string}[]|null;
 };
@@ -117,6 +117,7 @@ export default function Register(){
       {b.invoice&&b.paid_cents!==null&&<>
        <p>BILL {b.invoice} · Last checked {time(b.last_sync)}</p>
        <p>Applied {usd(b.paid_cents)} · Balance {usd(b.total_cents-b.paid_cents)}</p>
+       {b.scheduled_cents>0&&<p>Pending clearance {usd(b.scheduled_cents)} · BILL amount due {usd(b.total_cents-b.paid_cents-b.scheduled_cents)}. The balance includes pending funds.</p>}
        {b.payments?.map(p=><p key={p.payment_id}>{p.paid_day} · {p.payment_id} · {usd(p.cents)}</p>)}
        <button disabled={!data.read} onClick={()=>act("sync",ref)}>Refresh from BILL</button>
       </>}

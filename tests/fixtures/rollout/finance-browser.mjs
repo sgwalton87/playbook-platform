@@ -97,8 +97,8 @@ try{
   }
   if(url===root+'invoices/00eSample'&&init.method==='GET')return Response.json({
    ...created,customerId:created.customer.id,id:'00eSample',recordStatus:'ACTIVE',archived:false,
-   status:paid?'PARTIAL_PAYMENT':'OPEN',totalAmount:300.50,dueAmount:paid?200.50:300.50,
-   payments:paid?[{id:'0ipExample',status:'PAID',date:'2025-01-04',amount:100}]:[]});
+   status:paid?'PARTIAL_PAYMENT':'OPEN',totalAmount:300.50,dueAmount:paid?150.50:300.50,scheduledAmount:paid?50:0,
+   payments:paid?[{id:'0ipExample',status:'PAID',date:'2025-01-04',amount:100},{id:'0ipPending',status:'SCHEDULED',date:'2025-01-09',amount:50}]:[]});
   throw Error('Unexpected provider operation')
  };
  Object.assign(env,{BILL_ENVIRONMENT:'production',BILL_PRODUCTION_ORGANIZATION_ID:org,
@@ -113,8 +113,9 @@ try{
  await staff.getByText('Applied $100.00 · Balance $200.50').waitFor();
  await click('Refresh from BILL');await staff.getByText('Register updated.').waitFor();
  await staff.reload();await staff.getByText('Applied $100.00 · Balance $200.50').waitFor();
+ await staff.getByText(/Pending clearance \$50.00 · BILL amount due \$150.50/).waitFor();
  assert.equal(await staff.getByText(/0ipExample/).count(),1);assert.equal(attempts,1);assert.equal(mail.length,4);
  await staff.screenshot({path:join(out,'mock-payment.png'),fullPage:true});
- console.log('PASS mocked BILL payment reflected after reload, one creation, one allocation, $200.50 balance');
+ console.log('PASS mocked BILL payment reflected after reload, one creation, one paid allocation, $200.50 balance including $50 pending, $150.50 due');
  console.log('PASS two browser pages, staff and guest SQL roles, persistence after reload, one-time link, $300.50 approved, four captured emails with no price or note, signed terms, completion and blocked BILL writes')
 }finally{globalThis.fetch=originalFetch;await browser.close();await db.close()}

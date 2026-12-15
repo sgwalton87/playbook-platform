@@ -21,6 +21,7 @@ create table workshop_finance.bookings(
  decided_by uuid,decided_at timestamptz, signed_ref text unique, po_ref text, signed_by uuid, signed_at timestamptz,
  customer text,issue_day date,due_day date check(due_day>=issue_day),issued_by uuid, attempted_at timestamptz,
  provider_org text,invoice text unique,paid_cents bigint check(paid_cents between 0 and total_cents),
+ scheduled_cents bigint check(scheduled_cents between 0 and total_cents-paid_cents),
  last_attempt timestamptz,last_sync timestamptz, sync_hold boolean not null default false,completed_at timestamptz, completed_by uuid,
  unique(partner,day,title)
 );
@@ -133,11 +134,12 @@ begin
       and cents=(pay->>'cents')::bigint and paid_day=(pay->>'day')::date) then raise invalid_parameter_value;end if;
     total:=total+(pay->>'cents')::bigint;
    end loop;
-   if total<>(select coalesce(sum(cents),0) from allocations where booking=b.id)
+   if p->>'scheduled' is null or total<>(select coalesce(sum(cents),0) from allocations where booking=b.id)
     or b.total_cents-total is distinct from (p->>'due')::bigint
     or (select count(distinct value->>'id') from jsonb_array_elements(p->'payments'))<>jsonb_array_length(p->'payments')
     then raise invalid_parameter_value;end if;
-   update bookings set state='invoiced',last_attempt=clock_timestamp(),invoice=p->>'invoice',paid_cents=total,last_sync=now(),sync_hold=false where id=b.id;
+   update bookings set state='invoiced',last_attempt=clock_timestamp(),invoice=p->>'invoice',paid_cents=total,
+    scheduled_cents=(p->>'scheduled')::bigint,last_sync=now(),sync_hold=false where id=b.id;
   elsif op='claim' and partner_row.enabled then
    update mail set state='sending',attempted_at=now() where booking=b.id and event=p->>'event' and state='queued'
     and (event<>'invited' or (b.state='invited' and b.expires>now()))

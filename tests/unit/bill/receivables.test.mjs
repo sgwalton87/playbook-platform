@@ -8,7 +8,7 @@ const row={id,provider_org:org,state:'issuing',customer:'0cuTest',issue_day:'202
 const line={quantity:2,price:150.25,description:row.title};
 const payment={id:'0ipA',amount:100,date:'2026-12-02',status:'PAID'};
 const invoice={id:'00eTest',recordStatus:'ACTIVE',archived:false,customerId:row.customer,invoiceNumber:'PB-'+id,invoiceDate:row.issue_day,
- dueDate:row.due_day,totalAmount:300.50,dueAmount:200.50,status:'PARTIAL_PAYMENT',invoiceLineItems:[line],payments:[payment,{...payment,id:'0ipB',status:'SCHEDULED'}]};
+ dueDate:row.due_day,totalAmount:300.50,dueAmount:100.50,scheduledAmount:100,status:'PARTIAL_PAYMENT',invoiceLineItems:[line],payments:[payment,{...payment,id:'0ipB',status:'SCHEDULED'}]};
 const env={BILL_ENVIRONMENT:'production',WORKSHOP_FINANCE_KEY:'a'.repeat(64),WORKSHOP_MAIL:'enabled',SMTP_USER:'test',SMTP_HOST:'example.invalid',SMTP_PASS:'test',
  ...Object.fromEntries(Object.entries({ORGANIZATION_ID:org,VERIFIED_ORG_AND_SCOPE:org,BANK_VERIFIED:org,USD_CONFIRMED:org,
  ACCESS:'Accounting data access',NO_ADDED_COST_CONFIRMED:'yes',CLIENT_ID:'test',CLIENT_SECRET:'test',CREATE_INVOICES:'enabled',READBACK:'enabled'})
@@ -26,7 +26,7 @@ it('creates only the signed amount, suppresses BILL mail and reads back before r
  await reconcile(issue,command,env,send);
  expect(JSON.parse(send.mock.calls[2][1].body)).toMatchObject({invoiceLineItems:[line],processingOptions:{sendEmail:false}});
  expect(command.mock.calls.map(c=>c[0])).toEqual(['authorize','reserve','sync']);
- expect(command.mock.calls[2][1]).toMatchObject({due:20050,payments:[{id:'0ipA',cents:10000}]});
+ expect(command.mock.calls[2][1]).toMatchObject({due:20050,scheduled:10000,payments:[{id:'0ipA',cents:10000}]});
 });
 it.each([{BILL_PRODUCTION_BANK_VERIFIED:''},{BILL_PRODUCTION_CREATE_INVOICES:''},{BILL_PRODUCTION_ACCESS:'Full access'},{BILL_PRODUCTION_NO_ADDED_COST_CONFIRMED:'no'}])('blocks unapproved creation without calling BILL',async patch=>{
  const send=bill();
@@ -39,7 +39,14 @@ it('scheduler can only read the invoice selected by the database',async()=>{
  expect(send.mock.calls.map(x=>x[1].method)).toEqual(['POST','GET','GET']);
  expect(command.mock.calls.map(c=>c[0])).toEqual(['next_read','scheduled_sync'])
 });
-it.each([{dueAmount:5},{customerId:'other'},{archived:true},{totalAmount:301},{invoiceLineItems:[{...line,price:1}]},
+it('keeps a fully scheduled invoice outstanding until funds clear',()=>{
+ const paymentInFlight={...payment,amount:300.50,status:'SCHEDULED'};
+ const pending={...invoice,dueAmount:0,scheduledAmount:300.50,payments:[paymentInFlight],status:'SCHEDULED'};
+ expect(snapshot(row,pending,invoice.id)).toMatchObject({due:30050,scheduled:30050,payments:[]});
+ const cleared={...pending,scheduledAmount:0,payments:[{...paymentInFlight,status:'PAID'}],status:'PAID_IN_FULL'};
+ expect(snapshot(row,cleared,invoice.id)).toMatchObject({due:0,scheduled:0,payments:[{cents:30050}]})
+});
+it.each([{scheduledAmount:0},{dueAmount:5},{customerId:'other'},{archived:true},{totalAmount:301},{invoiceLineItems:[{...line,price:1}]},
  {payments:[payment,payment]},{payments:[{...payment,status:'VOID'}]},{creditAmount:1},{currency:'EUR'}])('holds conflicting settlements',patch=>{
  expect(()=>snapshot(row,{...invoice,...patch},invoice.id)).toThrow()
 });

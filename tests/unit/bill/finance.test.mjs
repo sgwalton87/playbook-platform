@@ -44,8 +44,9 @@ it('persists one contract, separates staff and partner access, holds replays and
  await expect(call('complete',{id})).rejects.toThrow();
  await call('reserve',{id,total,org});
  await expect(call('reserve',{id,total,org})).rejects.toThrow();
- const inv={id,org,invoice:'00etest',payments:[{id:'0ipX',day:'2025-01-05',cents:15000}],due:15050};
+ const inv={id,org,invoice:'00etest',payments:[{id:'0ipX',day:'2025-01-05',cents:15000}],due:15050,scheduled:10000};
  await call('sync',inv);await call('sync',inv);
+ await expect(call('sync',{...inv,scheduled:15051})).rejects.toThrow();
  const scheduled=await call('next_read',{org});
  await call('scheduled_sync',{...inv,attempt:scheduled.last_attempt});
  await expect(call('scheduled_sync',{...inv,attempt:scheduled.last_attempt})).rejects.toThrow();
@@ -54,7 +55,7 @@ it('persists one contract, separates staff and partner access, holds replays and
  await call('hold',{id});
  const [host]=await call('list');
  expect(host.notes[0].body).toBe('Internal only');
- expect(host.bookings[0]).toMatchObject({signed_ref:'SIGNED',paid_cents:15000,sync_hold:true});
+ expect(host.bookings[0]).toMatchObject({signed_ref:'SIGNED',paid_cents:15000,scheduled_cents:10000,sync_hold:true});
  expect(host.bookings[0].payments).toHaveLength(1);
  expect(host.bookings[0].mail.map(m=>m.event)).toEqual(['invited','received','approved','completed']);
  expect(host.bookings[0].mail.find(m=>m.event==='received').state).toBe('superseded');
