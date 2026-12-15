@@ -34,3 +34,15 @@ it("denies guidance writes before contacting PBOS when learner authority is miss
   expect(response.status).toBe(403);
   expect(await response.text()).not.toContain("private database detail");
 });
+
+it.each(["scholar", "transition-youth", "scholar-athlete"])("checks production guidance scope before delivery for %s", async role => {
+  vi.stubEnv("VERCEL_ENV","production");
+  vi.stubEnv("PBOS_API_URL","");
+  const rpc = vi.fn();
+  auth.mockResolvedValue({user:{id:"fixture"},supabase:{rpc}});
+  authority.mockResolvedValue(role);
+  const expected = role === "scholar-athlete" ? 503 : 403;
+  expect((await discover()).status).toBe(expected);
+  expect((await decide(new NextRequest("https://example.org",{method:"PATCH",body:JSON.stringify({decision:"SAVED"})}))).status).toBe(expected);
+  expect(rpc).not.toHaveBeenCalled();
+});
