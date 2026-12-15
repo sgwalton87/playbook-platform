@@ -1,3 +1,5 @@
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { pbosRoleForLearner } from "@/lib/pbos/learner-role";
 import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { NextRequest } from "next/server";
 import { privateResponse } from "@/lib/pbos/private-response";
@@ -46,6 +48,9 @@ export async function POST(request: NextRequest) {
       .eq("scholar_id", user.id).eq("status", "active").is("ended_at", null).contains("permissions", JSON.stringify(["support_tasks"])).maybeSingle();
     if (relationship.error) throw new Error(relationship.error.message);
     if (!relationship.data) return privateResponse({ error: "Authorized support relationship not found." }, { status: 403 });
+    const learner = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true }).catch(() => null);
+    if (!learner) return privateResponse({ error: "A completed learner profile is required." }, { status: 403 });
+    const role = pbosRoleForLearner(learner);
     if (!hasJourneyConfiguration("PBOS_SUPPORT_REQUEST_APPROVAL_ID")) return privateResponse({ error: "Sending support requests is temporarily unavailable. Please try again later." }, { status: 503 });
     const client = new PlaybookPbosRuntimeClient(new SignedPlaybookPbosTransport(required("PBOS_API_URL"), {
       organizationId: required("PBOS_ORGANIZATION_ID"), connectorId: required("PBOS_CONNECTOR_ID"),
@@ -67,7 +72,7 @@ export async function POST(request: NextRequest) {
         if (updated.error) throw new Error(updated.error.message);
       }
     }, {
-      registerIdentity: userId => connector.registerIdentity(userId, "SCHOLAR"),
+      registerIdentity: (userId, role) => connector.registerIdentity(userId, role),
       async publishRequest(identity, input) {
         const response = await client.send("PUBLISH_LIFECYCLE_EVENT", { connectorId: "PLAYBOOK-CONNECTOR-001",
           domainRegistrationId: "PLAYBOOK-SCHOLAR-REGISTRATION-001", identityMappingId: identity.mappingId,
@@ -78,7 +83,7 @@ export async function POST(request: NextRequest) {
         if (!response.success) throw new Error(response.error.message); return response.provenance;
       }
     });
-    const output = await service.request({ actorId: user.id, scholarId: user.id, workspaceId,
+    const output = await service.request({ role, actorId: user.id, scholarId: user.id, workspaceId,
       relationship: { relationshipId: relationship.data.id as string, scholarId: relationship.data.scholar_id as string,
         supporterId: relationship.data.supporter_id as string | null, supporterEmail: relationship.data.supporter_email as string,
         status: relationship.data.status as string, permissions: relationship.data.permissions as string[] },
