@@ -1,4 +1,5 @@
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { requireUser } from "@/lib/supabase/server";
 
 const reply = (status: number, data: object = {}) =>
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
     if (!await allowed()) return reply(403);
     if ([relationships, invitations, helpers].some(r => r.error || r.count === null) ||
         (helpers.count ?? 0) > (relationships.count ?? 0)) return reply(503);
-    return reply(200, { version: 1, active: relationships.count, pending: invitations.count, helpers: helpers.count });
+    return reply(200, { version: 1, active: relationships.count, pending: invitations.count, helpers: helpers.count,
+      requestsAvailable: (helpers.count ?? 0) > 0 && hasJourneyConfiguration("PBOS_SUPPORT_REQUEST_APPROVAL_ID") });
   } catch { return reply(503); }
 }
