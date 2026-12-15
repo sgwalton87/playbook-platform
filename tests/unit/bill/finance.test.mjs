@@ -23,7 +23,12 @@ it('persists one contract, separates staff and partner access, holds replays and
  await call('note',{partner,body:'Internal only'});
  const {id}=await call('invite',{partner,title:'Family night',day:'2025-02-01',quantity:2});
  const mail={id,event:'invited'};
+ // A delayed first delivery still gets seven days. Previously attempted mail never rearms.
+ await db.exec("reset role; update workshop_finance.bookings set created_at=now()-interval '10 days'; set role authenticated");
+ expect((await call('list'))[0].bookings[0].expires).toBeNull();
+ await expect(call('guest',{id})).rejects.toThrow();
  await call('claim',mail);
+ expect(Date.parse((await call('list'))[0].bookings[0].expires)).toBeGreaterThan(Date.now()+6*86400000);
  await expect(call('claim',mail)).rejects.toThrow();
  await call('finish',{...mail,result:'accepted'});
  await db.exec("set test.actor='';set role anon");
@@ -60,6 +65,12 @@ it('persists one contract, separates staff and partner access, holds replays and
  expect(host.bookings[0].mail.map(m=>m.event)).toEqual(['invited','received','approved','completed']);
  expect(host.bookings[0].mail.find(m=>m.event==='received').state).toBe('superseded');
  await expect(call('claim',{id,event:'received'})).rejects.toThrow();
+ const later=await call('invite',{partner,title:'Expired invitation',day:'2025-02-02',quantity:1});
+ await call('claim',later);
+ await call('finish',{...later,result:'accepted'});
+ await db.exec("reset role; update workshop_finance.bookings set expires=now()-interval '1 hour'; set role authenticated");
+ await expect(call('guest',later)).rejects.toThrow();
+ await expect(call('claim',later)).rejects.toThrow();
  await call('suppress',{partner});
  await expect(call('claim',{id,event:'approved'})).rejects.toThrow();
  await db.exec('reset role;update profiles set is_active=false;set role authenticated');

@@ -14,7 +14,7 @@ create unique index workshop_contact on workshop_finance.partners(lower(name),lo
 create table workshop_finance.bookings(
  id uuid primary key default gen_random_uuid(),partner uuid not null references workshop_finance.partners,
  title text not null check(length(title) between 1 and 180),day date not null,quantity integer not null check(quantity>0),
- expires timestamptz not null default now()+interval '7 days',created_by uuid not null,created_at timestamptz not null default now(),
+ expires timestamptz,created_by uuid not null,created_at timestamptz not null default now(),
  state text not null default 'invited' check(state in ('invited','pending','declined','approved','signed','issuing','invoiced')),
  kind text check(kind in ('rate','honorarium')), unit_cents bigint check(unit_cents>0),
  total_cents bigint check(total_cents between 1 and 9007199254740991), offered_at timestamptz,
@@ -142,7 +142,7 @@ begin
     scheduled_cents=(p->>'scheduled')::bigint,last_sync=now(),sync_hold=false where id=b.id;
   elsif op='claim' and partner_row.enabled then
    update mail set state='sending',attempted_at=now() where booking=b.id and event=p->>'event' and state='queued'
-    and (event<>'invited' or (b.state='invited' and b.expires>now()))
+    and (event<>'invited' or (b.state='invited' and b.expires is null))
     and (event<>'received' or b.state='pending')
     and not exists(select 1 from mail prior where prior.booking=b.id and prior.event='received'
       and prior.state in ('sending','unknown') and p->>'event' in ('approved','declined'));
