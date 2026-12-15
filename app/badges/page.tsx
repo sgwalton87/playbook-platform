@@ -38,8 +38,8 @@ export default function BadgesPage() {
   ) : badges;
 
   return <PlaybookPage>
-    <PlaybookHero eyebrow="Achievement Vault" title="Badges backed by evidence" subtitle="Badges are issued from governed lifecycle events. They are no longer an editable array on a profile record." />
-    <PlaybookMetrics><PlaybookMetric label="Badges earned" value={loading ? "…" : String(badges.length)} /><PlaybookMetric label="Course badges" value={loading ? "…" : String(courseBadges.length)} /><PlaybookMetric label="Authority" value="Governed" /></PlaybookMetrics>
+    <PlaybookHero eyebrow="Your achievements" title="My badges" subtitle="Finish a course to earn a badge. Your badges appear here automatically." />
+    <PlaybookMetrics><PlaybookMetric label="Badges earned" value={loading ? "…" : String(badges.length)} /><PlaybookMetric label="Course badges" value={loading ? "…" : String(courseBadges.length)} /></PlaybookMetrics>
     {error && <div role="alert" style={alert}>{error}</div>}
     {badges.length > 0 && (
         <section aria-label="Filter earned badges" style={{ maxWidth: 1180, margin: "16px auto", padding: 16, borderRadius: 16, background: "#fff", color: "#0f172a" }}>
@@ -52,7 +52,7 @@ export default function BadgesPage() {
           {collectionQuery && <button type="button" onClick={() => setCollectionQuery("")} style={{ marginLeft: 12, padding: 10, cursor: "pointer", borderRadius: 8, background: "#17365d", color: "#fff" }}>Clear search</button>}
         </section>
       )}
-    {loading ? <div style={state}>Loading achievement evidence…</div> : badges.length === 0 ? <PlaybookCard eyebrow="Badge Vault" title="No governed badges yet"><p style={copy}>Complete a published course to earn a course-completion badge. Additional milestone badges can be added only when their issuing lifecycle is governed and auditable.</p><Link href="/courses" style={primaryLink}>Go to Courses →</Link></PlaybookCard> : <PlaybookGrid min={290}>{visibleEntries.map((badge) => <PlaybookCard key={badge.id} eyebrow={badge.source_type} title={badge.badge_name}><div style={seal}>★</div><PlaybookPill>Evidence-backed</PlaybookPill><p style={copy}>{badge.description}</p><p style={meta}>Awarded {new Date(badge.awarded_at).toLocaleDateString()} · Source: {badge.source_id}</p>{badge.source_type === "course" && <Link href={`/courses/${badge.source_id}`} style={secondaryLink}>Open source course</Link>}</PlaybookCard>)}</PlaybookGrid>}
+    {loading ? <div style={state}>Loading your badges…</div> : badges.length === 0 ? <PlaybookCard eyebrow="Get started" title="No badges yet"><p style={copy}>Choose a course you like and complete its required lessons. Then come back here to see your first badge.</p><Link href="/courses" style={primaryLink}>Go to Courses →</Link></PlaybookCard> : <PlaybookGrid min={290}>{visibleEntries.map((badge) => <PlaybookCard key={badge.id} eyebrow={badge.source_type} title={badge.badge_name}><div style={seal}>★</div><PlaybookPill>Earned</PlaybookPill><p style={copy}>{badge.description}</p><p style={meta}>Awarded {new Date(badge.awarded_at).toLocaleDateString()}</p>{badge.source_type === "course" && <Link href={`/courses/${badge.source_id}`} style={secondaryLink}>View course</Link>}</PlaybookCard>)}</PlaybookGrid>}
   </PlaybookPage>;
 }
 
