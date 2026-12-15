@@ -1,3 +1,4 @@
+import type { PbosLearnerRole } from "./learner-role";
 import { createHash } from "crypto";
 import type { PlaybookIdentityMapping } from "../../pbos/connector/contracts";
 import { matchOpportunitiesFromSignals } from "../opportunity-graph/matching/OpportunityMatcher";
@@ -41,7 +42,7 @@ export interface OpportunityJourneyRepository {
 }
 
 export interface OpportunityJourneyRuntime {
-  registerIdentity(userId: string): Promise<PlaybookIdentityMapping>;
+  registerIdentity(userId: string, role: PbosLearnerRole): Promise<PlaybookIdentityMapping>;
   publish(identity: PlaybookIdentityMapping, payload: Readonly<Record<string, unknown>>, correlationId: string): Promise<readonly string[]>;
 }
 
@@ -65,12 +66,12 @@ export function buildExplainableOpportunityMatches(signals: OpportunitySignals):
 export class OpportunityJourneyService {
   constructor(private readonly repository: OpportunityJourneyRepository, private readonly runtime: OpportunityJourneyRuntime) {}
 
-  async discover(input: { actorId: string; ownerId: string; approvalId: string; signals: OpportunitySignals }) {
+  async discover(input: { role: PbosLearnerRole; actorId: string; ownerId: string; approvalId: string; signals: OpportunitySignals }) {
     const authority = authorizePlaybookFoundation({ userId: input.actorId, ownerId: input.ownerId,
-      role: "SCHOLAR", approvalId: input.approvalId });
+      role: input.role, approvalId: input.approvalId });
     const signalFingerprint = fingerprintOpportunitySignals(input.signals);
     const idempotencyKey = "opportunity-discovery-" + input.ownerId + "-" + signalFingerprint;
-    const identity = await this.runtime.registerIdentity(input.actorId);
+    const identity = await this.runtime.registerIdentity(input.actorId, input.role);
     const baseProvenance = [...authority.provenance, identity.pbosIdentity.provenance];
     const matches = buildExplainableOpportunityMatches(input.signals);
     const persisted = await this.repository.persistMatches({ ownerId: input.ownerId, matches, signalFingerprint,
@@ -85,13 +86,13 @@ export class OpportunityJourneyService {
       signalFingerprint, provenance };
   }
 
-  async decide(input: { actorId: string; ownerId: string; approvalId: string; matchId: string;
+  async decide(input: { role: PbosLearnerRole; actorId: string; ownerId: string; approvalId: string; matchId: string;
     decision: OpportunityDecision; requestId: string }) {
     if (!input.matchId.trim() || !input.requestId.trim()) throw new Error("Opportunity decision requires match and request identifiers.");
     if (!(input.decision === "SAVED" || input.decision === "DISMISSED")) throw new Error("Opportunity decision is invalid.");
     const authority = authorizePlaybookFoundation({ userId: input.actorId, ownerId: input.ownerId,
-      role: "SCHOLAR", approvalId: input.approvalId });
-    const identity = await this.runtime.registerIdentity(input.actorId);
+      role: input.role, approvalId: input.approvalId });
+    const identity = await this.runtime.registerIdentity(input.actorId, input.role);
     const baseProvenance = [...authority.provenance, identity.pbosIdentity.provenance];
     await this.repository.stageDecision({ ownerId: input.ownerId, matchId: input.matchId,
       decision: input.decision, idempotencyKey: input.requestId, provenance: baseProvenance });

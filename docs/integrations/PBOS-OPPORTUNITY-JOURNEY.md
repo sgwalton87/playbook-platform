@@ -19,3 +19,7 @@ Playbook Engineering maintains the [server transport](../../pbos/connector/signe
 Use a dedicated provider restricted to the exact Vercel issuer, audience, team, project and production subject. Only that subject may impersonate pbos-playbook-invoker in playbook-platform-500403. Grant the invoker Cloud Run invocation only on pbos-core. Keep runtime storage access and build permissions separate. Never put a Google private key in Vercel.
 
 Each request exchanges a Vercel workload token at Google STS, requests an ID token for the service origin, and includes it in X-Serverless-Authorization alongside the original signed PBOS request. Redirects are rejected. Test successful signed health with an approved synthetic identity, then check that a preview identity and an unauthorized caller cannot invoke the service. Tests with simulated exchanges do not establish production reachability. Disable the journey settings to roll back while retaining Cloud Run authentication.
+
+## Signed learner identity · December 15, 2026
+
+Opportunity discovery, decisions, workspace updates and support requests share the learner role derived from the signed-in user's completed profile. A Scholar Athlete keeps the same authority across these actions. Client input cannot choose that authority. Existing role conflicts require independent reconciliation. The connector must refuse to overwrite an earlier mapping.

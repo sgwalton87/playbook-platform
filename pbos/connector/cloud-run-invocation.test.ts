@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SignedPlaybookPbosTransport } from "./signed-server-transport";
+import { SignedPlaybookPbosTransport, PbosRuntimeUnavailableError } from "./signed-server-transport";
 import { hasJourneyConfiguration } from "../../lib/pbos/activation-config";
 
 vi.mock("@vercel/oidc", () => ({ getVercelOidcTokenSync: () => "fixture-subject" }));
@@ -55,4 +55,15 @@ it.each([1,2])("stops at failed exchange step %i without leaking the provider re
   send.mockResolvedValueOnce(new Response("private failure detail",{status:403}));
   await expect(new SignedPlaybookPbosTransport(endpoint,credentials,send).send(request)).rejects.toThrow(/^Private PBOS authentication failed\.$/);
   expect(send).toHaveBeenCalledTimes(step);
+});
+
+it.each([1,2])("keeps exchange outages recoverable at step %i", async step => {
+  for (const failure of [502,503,504,new TypeError("network"),new DOMException("timeout","TimeoutError")]) {
+    const send = vi.fn<typeof fetch>();
+    if (step === 2) send.mockResolvedValueOnce(Response.json({access_token:"fixture-access"}));
+    if (typeof failure === "number") send.mockResolvedValueOnce(new Response(null,{status:failure}));
+    else send.mockRejectedValueOnce(failure);
+    await expect(new SignedPlaybookPbosTransport(endpoint,credentials,send).send(request)).rejects.toBeInstanceOf(PbosRuntimeUnavailableError);
+    expect(send).toHaveBeenCalledTimes(step);
+  }
 });

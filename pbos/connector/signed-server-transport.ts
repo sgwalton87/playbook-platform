@@ -4,13 +4,8 @@ import type { PbosRequest, PbosResponse, PbosTransport } from "./contracts";
 
 export interface PlaybookServerCredentials { organizationId: string; connectorId: string; keyId: string; secretBase64: string }
 
-/** Only transport outages are recoverable; authorization and protocol failures are not. */
-export class PbosRuntimeUnavailableError extends Error {
-  constructor() {
-    super("PBOS activation is temporarily unavailable.");
-    this.name = "PbosRuntimeUnavailableError";
-  }
-}
+import { PbosRuntimeUnavailableError } from "./runtime-unavailable";
+export { PbosRuntimeUnavailableError } from "./runtime-unavailable";
 
 export class SignedPlaybookPbosTransport implements PbosTransport {
   constructor(private readonly endpoint: string, private readonly credentials: PlaybookServerCredentials, private readonly fetcher: typeof fetch = fetch) {
