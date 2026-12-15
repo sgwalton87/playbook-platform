@@ -6,7 +6,7 @@ import {PLAYBOOK_ROLES} from "@/lib/roles/registry";
 import {GET} from "@/app/api/support-network/summary/route";
 const auth=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/supabase/server",()=>({requireUser:auth}));
-afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.unstubAllEnvs();});
 const get=(suffix="")=>GET(new Request("https://example.org/api/support-network/summary"+suffix));
 function setup(role:string,revoke=false){
  let checks=0;
@@ -31,13 +31,14 @@ function setup(role:string,revoke=false){
  return reads;
 }
 it.each(Object.keys(PLAYBOOK_ROLES))("limits %s to authorized counts",async role=>{
+ vi.stubEnv("PBOS_SUPPORT_REQUEST_APPROVAL_ID","");
  const reads=setup(role);
  const ok=["scholar","scholar-athlete","transition-youth"].includes(role);
  const result=await get();
  expect(result.status).toBe(ok?200:403);
  expect(reads).toHaveLength(ok?3:0);
  expect(result.headers.get("cache-control")).toContain("no-store");
- if(ok)expect(await result.json()).toEqual({version:1,active:1,pending:1,helpers:1});
+ if(ok)expect(await result.json()).toEqual({version:1,active:1,pending:1,helpers:1,requestsAvailable:false});
 });
 it("rejects anonymous, cross-owner and mid-request revocation",async()=>{
  auth.mockResolvedValue({user:null});
@@ -47,7 +48,7 @@ it("rejects anonymous, cross-owner and mid-request revocation",async()=>{
  expect((await get()).status).toBe(403);
 });
 it("updates destinations when permissions change and never falls back to sample data",async()=>{
- const read=vi.fn().mockResolvedValueOnce(Response.json({version:1,active:1,pending:0,helpers:1}))
+ const read=vi.fn().mockResolvedValueOnce(Response.json({version:1,active:1,pending:0,helpers:1,requestsAvailable:true}))
  .mockResolvedValueOnce(Response.json({version:1,active:0,pending:0,helpers:0}))
  .mockResolvedValueOnce(new Response(null,{status:403}));
  vi.stubGlobal("fetch",read);
@@ -63,4 +64,18 @@ it("updates destinations when permissions change and never falls back to sample 
  await screen.findByRole("alert");
  expect(screen.queryByText("Invite a supporter")).toBeNull();
  expect(screen.queryByText(/Demo data/)).toBeNull();
+});
+
+it("requires the support approval even when opportunity guidance is configured",async()=>{
+ setup("scholar-athlete");
+ vi.stubEnv("VERCEL_ENV","production");
+ vi.stubEnv("PBOS_API_URL","https://pbos-core-73684447076.us-west1.run.app/pbos/v1");
+ vi.stubEnv("PBOS_GOOGLE_PROVIDER","//iam.googleapis.com/projects/73684447076/locations/global/workloadIdentityPools/test/providers/test");
+ for(const key of ["PBOS_CONNECTOR_SECRET_BASE64","PBOS_ORGANIZATION_ID","PBOS_CONNECTOR_ID","PBOS_CONNECTOR_KEY_ID","PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID"]){
+   vi.stubEnv(key,"fixture");
+ }
+ vi.stubEnv("PBOS_SUPPORT_REQUEST_APPROVAL_ID","");
+ expect((await (await get()).json()).requestsAvailable).toBe(false);
+ vi.stubEnv("PBOS_SUPPORT_REQUEST_APPROVAL_ID","fixture-support");
+ expect(await (await get()).json()).toEqual({version:1,active:1,pending:1,helpers:1,requestsAvailable:true});
 });

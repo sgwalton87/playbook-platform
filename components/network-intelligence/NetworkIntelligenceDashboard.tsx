@@ -65,6 +65,7 @@ export default function NetworkIntelligenceDashboard({overview=false}:{overview?
       document.removeEventListener("visibilitychange",refresh);
     };
   },[attempt]);
+  const suggestions = result && typeof result === "object" ? learnerGuidance(result) : [];
   return <main className={styles.page}>
     <header><h1>{overview?"My support network":"My next network actions"}</h1>
       <p>Based on your active connections and pending invitations.</p>
@@ -79,12 +80,13 @@ export default function NetworkIntelligenceDashboard({overview=false}:{overview?
         .map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {overview ? <Link href="/network-intelligence">See suggested actions</Link> :
         <section><h2>Suggested actions</h2>
-          {learnerGuidance(result).map(item=><article key={item.title}>
+          {suggestions.map(item=><article key={item.title}>
             <h3>{item.title}</h3><strong>{item.reason}</strong><p>{item.action}</p>
             <Link className={styles.primary} href={item.href} prefetch={false}>{item.label}</Link>
           </article>)}
         </section>}
-      <p><Link href="/support-network">Manage connections</Link></p>
+      {(overview || !suggestions.some(item => item.href === "/support-network")) &&
+        <p><Link href="/support-network">Manage connections</Link></p>}
     </>}
     <button type="button" onClick={()=>setAttempt(n=>n+1)} disabled={!result}>Refresh network</button>
 
