@@ -1,15 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { privateResponse } from "@/lib/pbos/private-response";
 import { calculateRewardBalance } from "@/lib/reward-events";
 import { requireUser } from "@/lib/supabase/server";
 
 export async function GET(req: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
 
     const requestedScholarId = req.nextUrl.searchParams.get("scholarId");
     if (requestedScholarId && requestedScholarId !== user.id) {
-      return NextResponse.json({ error: "Reward balance is private to the authenticated account." }, { status: 403 });
+      return privateResponse({ error: "Reward balance is private to the authenticated account." }, { status: 403 });
     }
 
     const { data, error } = await supabase
@@ -18,13 +19,13 @@ export async function GET(req: NextRequest) {
       .eq("scholar_id", user.id)
       .order("created_at", { ascending: false });
 
-    if (error) throw new Error(error.message);
+    if (error || !data) throw new Error("Missing ledger");
 
-    return NextResponse.json({
+    return privateResponse({
       entries: data || [],
       balance: calculateRewardBalance(data || []),
     });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load reward balance." }, { status: 400 });
+  } catch {
+    return privateResponse({ error: "Unable to load your reward balance." }, { status: 400 });
   }
 }

@@ -8,6 +8,8 @@ const fail = (status:number) => Response.json({error:"Unable to download your le
 export async function GET(request:Request) {
   const {user,supabase} = await requireUser();
   if (!user) return fail(401);
+  const owner=request.headers.get("x-record-owner");
+  if(owner!==null&&owner!==user.id)return fail(403);
   if (new URL(request.url).search) return fail(400);
   try {
     await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
@@ -37,6 +39,9 @@ export async function GET(request:Request) {
       rows("learning_credentials","id,credential_name,issued_at"),
       rows("achievement_badges","id,badge_name"),
     ]);
+    try {
+      await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
+    } catch { return fail(403); }
     const {version,requirements,credentials,badges:awards} = sourceRecord({agProgress,certificates,badges});
     return Response.json({version,requirements,credentials,badges:awards},{headers:{
       ...headers,"Content-Disposition":'attachment; filename="playbook-learning.json"',
