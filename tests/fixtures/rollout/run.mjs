@@ -1,0 +1,35 @@
+import {buildSync} from 'esbuild';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {snapshot,fixture,exportRows} from './reports.mjs';
+import {viewer,review} from './cases.mjs';
+const out=process.argv[2],life=process.env.LIFE_REHEARSAL==='enabled';
+mkdirSync(join(out,'evidence'),{recursive:true});
+const js=buildSync({entryPoints:['preview.mjs'],write:false,bundle:true}).outputFiles[0].text;
+const page=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Playbook · Operations rehearsal</title><style>
+*{box-sizing:border-box}body{margin:0;color:#132e46;background:#edf3f4;font:16px/1.5 system-ui}header{background:#102a45;color:white;border-top:5px solid #ff984a;padding:20px;text-align:center}header b{letter-spacing:.12em}nav,main{margin:16px auto;max-width:890px;padding:12px}main{background:white;padding:clamp(16px,4vw,38px);border-radius:20px}h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0}button,select{border:1px solid #b3c4cb;color:#102a45;font:inherit;font-weight:650;border-radius:11px;padding:10px;margin:3px;max-width:98%;background:white;cursor:pointer}button:hover,button[aria-pressed=true],main button:enabled{background:#096955;color:white}button:disabled{opacity:.6;cursor:default}.row{border-bottom:1px solid #dfebef;padding:12px 0;display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}.row b{color:#095d54}meter{width:100%;height:26px}summary{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #e47c21}
+</style><header><b>PLAYBOOK / OPERATIONS</b><br>Fictional rehearsal · All external actions disabled</header><nav aria-label="Workflow"></nav><main aria-live="polite"></main><script>window.practiceLife=${life};${js}</script></html>`;
+writeFileSync(join(out,'Operations.html'),page);
+const r=snapshot(fixture());
+writeFileSync(join(out,'snapshot.json'),JSON.stringify(exportRows(r,viewer,review(r))));
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'});
+try{
+for(const width of [360,1200]){
+ const p=await browser.newPage({viewport:{width,height:840}}),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>errors.push(r.url()));
+ await p.setContent(page);p.setDefaultTimeout(3000);
+ const click=id=>p.locator('#'+id).click(),see=t=>p.getByText(t,{exact:false}).first().waitFor();
+ const shot=async name=>{assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await p.screenshot({fullPage:true,path:join(out,'evidence',name+'-'+width+'.png')})};
+ await shot('queue');await click('stop');await see('Do not contact');
+ await click('tab1');await see('$15,000');await shot('deal');
+ await click('tab2');await see('Verify issued PO');await click('po');
+ await click('tab3');if(width===360)await click('route');await click('draft');
+ for(let i=0;i<4;i++)await click('post');await see('reversed');await see('$2,000');await shot('ledger');
+ await click('tab4');await see('56.25%');await shot('report');await click('chart');await click('revoke');await see('Access denied');assert.equal(await p.getByText('56.25%',{exact:false}).count(),0);
+ await click('tab5');await see('12 completed');
+ if(life){await click('tab6');await see('$400');await click('rewind');await see('$730');await click('rewind');await click('rent');await see('-$100');await click('car');await see('$350');await shot('future')}
+ assert.deepEqual(errors,[]);console.log('PASS',width,'px, no network or console exceptions, Life flag',life)
+}
+}finally{await browser.close()}

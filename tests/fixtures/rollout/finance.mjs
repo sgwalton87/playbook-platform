@@ -39,3 +39,36 @@ export function handoff(inv){
  return inv.route==='BILL'?{...summary,mode:'BILL v3 AR simulation',steps:['Verify customer','Prepare unsent invoice','Review hosted link privately']}:
  {...summary,mode:'Lili manual rehearsal',steps:['Finance prepares invoice in Lili','Record provider ID','Verify receipt and net deposit']};
 }
+
+// Provider-neutral simulation only. No notification can post cash.
+export function receivablesPractice(){
+ const prepared=new Map(),states=new Map();
+ function prepare(inv,account,day){
+  requireCheck(account?.reviewed && account.seller===inv.seller && account.currency===inv.currency &&
+   account.route===inv.route && /^\d{4}-\d{2}-\d{2}$/.test(day) && account.from<=day && day<=account.to,
+   'Confirm current seller account');
+  const bill=inv.route==='BILL';
+  requireCheck(bill ? account.arSandbox && account.customer===inv.payer : inv.route==='Lili' && account.manual,
+   'Provider scope blocked');
+  const summary=handoff(inv),key=JSON.stringify([inv.seller,inv.ref]);
+  const old=prepared.get(key);
+  if(old){requireCheck(old.version===JSON.stringify(summary),'Conflicting invoice');return old}
+  const result=Object.freeze({version:JSON.stringify(summary),customer:inv.payer,unsent:true,
+   testId:bill?'SIM-AR-'+inv.ref:null,link:bill?'https://example.invalid/pay/'+encodeURIComponent(inv.ref):null});
+  prepared.set(key,result);return result
+ }
+ function notify(inv,notice,readback){
+  const key=JSON.stringify([inv.seller,inv.ref]);
+  requireCheck(inv.providerId && inv.state==='issued' && notice.authenticated && readback.verified &&
+   [notice,readback].every(x=>x.providerId===inv.providerId && x.route===inv.route && x.seller===inv.seller &&
+    x.ref===inv.ref && x.currency===inv.currency && x.amount===inv.amount) &&
+   readback.status===notice.status && notice.seq===readback.seq,'Readback mismatch');
+  const old=states.get(key);
+  if(old?.seq===notice.seq && old.status===notice.status)return old;
+  const allowed={issued:['pending','failed','void'],pending:['paid to provider','failed'],failed:['pending','void']};
+  requireCheck(notice.seq===(old?.seq??0)+1 && allowed[old?.status??'issued']?.includes(notice.status),'Review provider order');
+  const state=Object.freeze({status:notice.status,seq:notice.seq});
+  states.set(key,state);return state
+ }
+ return {prepare,notify}
+}

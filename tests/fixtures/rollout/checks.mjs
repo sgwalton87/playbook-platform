@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {rehearsalQueue,sampleRows,sign,quote,approveQuote,blockers,contactAccess,learnerScope} from './partnerships.mjs';
 import {credit,approved,evidence,agreement,profile,gates,viewer,review,event} from './cases.mjs';
-import {books,handoff} from './finance.mjs';
+import {books,handoff,receivablesPractice} from './finance.mjs';
 import {fixture,exportRows,snapshot,scope} from './reports.mjs';
 import {staffAnswer,sources} from './help.mjs';
 import {future,helpDesk} from './learner.mjs';
@@ -61,3 +61,24 @@ u('navigator','accepted');u('supervisor','transfer');u('backup','covered');u('le
 assert.equal(d.summary().active,0);
 assert.deepEqual([{}, {car:false},{rentShock:true},{car:false,rentShock:true},{rewind:true}].map(x=>future(x).remaining),[40000,85000,-10000,35000,73000]);assert.equal(future({income:null}),null);
 console.log('PASS SUPPORT-01 duplicate, absence, transfer and withdrawal. LIFE-01 monthly budgets and rewind');
+{
+ const practice=receivablesPractice(),ledger=books(),inv=ledger.draft(agreement,profile,'BILL');
+ const account={reviewed:true,seller:inv.seller,currency:'USD',route:'BILL',from:'2026-12-01',to:'2026-12-31',arSandbox:true,customer:inv.payer};
+ const prepare=patch=>practice.prepare(inv,{...account,...patch},'2026-12-15');
+ for(const bad of [{seller:'Bulletproof Group'},{to:'2026-11-30'},{customer:'Other'},{arSandbox:false}])assert.throws(()=>prepare(bad));
+ const draft=prepare({});
+ assert.equal(prepare({}),draft);assert.equal(new URL(draft.link).hostname,'example.invalid');
+ ledger.issue(inv,draft.testId,JSON.stringify(inv));
+ const notice={...inv,status:'pending',seq:1,authenticated:true,verified:true};
+ const send=(seq,status)=>practice.notify(inv,{...notice,seq,status},{...notice,seq,status});
+ assert.throws(()=>practice.notify(inv,notice,{...notice,amount:1}));
+ assert.throws(()=>send(2,'paid to provider'));
+ send(1,'pending');send(2,'failed');send(3,'pending');send(4,'paid to provider');send(4,'paid to provider');
+ assert.equal(inv.paid,0);assert.equal(ledger.journal.length,0);
+ ledger.reconcile(inv,event(inv,1,inv.amount,250));assert.equal(inv.net,inv.amount-250);
+ const manual=books().draft(agreement,{...profile,routes:['Lili']},'Lili');
+ const lili={...account,route:'Lili',manual:true};
+ assert.throws(()=>practice.prepare(manual,lili,'2026-12-15'));
+ assert.equal(receivablesPractice().prepare(manual,lili,'2026-12-15').link,null);
+ console.log('PASS provider simulations, account dates, unsent draft, retry, status vs deposit, manual Lili');
+}
