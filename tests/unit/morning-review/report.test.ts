@@ -58,3 +58,32 @@ it("withholds approval for missing, incorrect, incomplete or unsuccessful checks
   await expect(fixture(runs,[],[pull],"/pulls?")).rejects.toThrow();
   await expect(readReport(async()=>new Response(null,{status:403}))).rejects.toThrow();
 });
+
+it("separates queue triggers and open drafts from review and build evidence",async()=>{
+  const created_at = new Date(Date.now()-60000).toISOString();
+  const list = ["schedule","workflow_dispatch","push","schedule"].map((event,i)=>({
+    id:i+1,created_at,event,status:i===0?"in_progress":"completed",conclusion:[null,"failure","success","success"][i]
+  }));
+  list[3].created_at = new Date(Date.now()-26*3600000).toISOString();
+  const report=await readReport(async url=>String(url).includes("/pulls?") ?
+    Response.json([{...pull,draft:true}]) : Response.json({total_count:list.length,workflow_runs:list}));
+  expect(report).toMatchObject({drafts:1,items:[],activity:{scheduled:1,manual:1,other:1,running:1,failed:1}});
+});
+it("keeps incomplete run counts unknown without losing review checks",async()=>{
+  const report=await fixture();
+  expect(report.activity).toBeNull();
+  expect(report.items[0].status).toBe("Ready for review");
+  for (const data of [{total_count:1,workflow_runs:[]},{total_count:1,workflow_runs:[{id:1}]}]){
+    const result=await readReport(async url=>Response.json(String(url).includes("/pulls?")?[]:data));
+    expect(result.activity).toBeNull();
+  }
+});
+it("holds ambiguous duplicate required checks and avoids claiming reviewer test execution",async()=>{
+  for (const conclusion of ["success","skipped"]){
+    const [item]=(await fixture([...runs,{...runs[0],conclusion}])).items;
+    expect(approvalText(item)).toBeNull();
+  }
+  const text=approvalText((await fixture()).items[0]);
+  expect(text).not.toMatch(/I (verified|tested|ran)/);
+  expect(text).toContain("excludes spending");
+});

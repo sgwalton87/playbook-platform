@@ -35,7 +35,7 @@ function ReviewCard({item,stale}:{item:Review;stale:boolean}) {
     <p>Commit <a href={github+"/commit/"+item.sha}>{item.sha.slice(0,7)}</a> · {item.request ?
       <a href={url+"#issuecomment-"+item.request}>Review requested</a> : "Request unconfirmed"}</p>
     <a className={styles.action} href={url+"/files"}>Review #{item.number} on GitHub</a>{" "}
-    <a href={url+"/checks"}>Checks</a>
+    <a aria-label={"Checks for #"+item.number} href={url+"/checks"}>Checks</a>
     {item.checks.length ? <details>
       <summary>{passed} passed · {skipped} skipped · {item.checks.length-passed-skipped} unresolved</summary>
       <ul>{item.checks.map((c,i)=><li key={i}>{c.name} · <strong>{c.state}</strong></li>)}</ul>
@@ -56,6 +56,8 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
     const timer=setTimeout(()=>setExpiredAt(checkedAt),remaining);
     return ()=>clearTimeout(timer);
   },[remaining,checkedAt]);
+  const activity = report?.activity;
+  const ready = report?.items.filter(item=>item.status==="Ready for review").length;
   return <div className={styles.report}>
     <header>
       <PlaybookLogo size={68} priority/>
@@ -63,17 +65,31 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
       <h1>Morning review</h1>
       <p>{report ? (stale ? "This snapshot has expired. Verify current checks on GitHub." :
         report.items.length ? "Review the latest Playbook changes, check the evidence and record your decision on GitHub." :
-        "No open Playbook changes match the review queue.") :
+        "No non-draft changes in the Playbook review queue.") :
         "GitHub couldn’t return a complete report. Open the review queue to check outstanding work."}</p>
       {report && <p>Checked {date(report.checkedAt)} at {time(report.checkedAt)} · Updates about every 20 minutes</p>}
     </header>
     <section>
-      <h2>After sign-in</h2>
+      <small>{stale ? "Snapshot unavailable or expired" : "GitHub queue · Last 24 hours"}</small>
+      <h2>What ran overnight?</h2>
+      {activity && !stale ? <>
+        <dl className={styles.metrics}>
+          <div><dt>Scheduled</dt><dd>{activity.scheduled}</dd></div>
+          <div><dt>Manual</dt><dd>{activity.manual}</dd></div>
+          <div><dt>In progress</dt><dd>{activity.running}</dd></div>
+          <div><dt>Unsuccessful</dt><dd>{activity.failed}</dd></div>
+        </dl>
+        <p>{activity.other>0 && <>{activity.other} other triggers. </>}Starts include runs still in progress. A run can finish without building anything. Check the hourly Codex task separately.</p>
+        {activity.latest && <a href={github+"/actions/runs/"+activity.latest}>Inspect latest run</a>}
+      </> : <p>Run counts unavailable. <a href={github+"/actions/workflows/pbos-queue.yml"}>Check queue history</a></p>}
+      <h2>Review queue</h2>
+      {report && !stale && <p>{ready} ready for inspection{report.limited && " in this view"} · {report.drafts} open drafts · <a href={github+"/pulls"}>All pull requests</a></p>}
+      <details><summary>How to review a change</summary>
       <ol>
         <li>Open the <a href={github+"/pulls"}>review queue</a> and compare the current commit with the one shown here.</li>
         <li>Check the changes and test results. Only the independent reviewer using {reviewer} should submit an approval. Requests from sgwalton87 are automatic.</li>
         <li>In <strong>Review changes</strong>, choose <strong>Approve</strong> only after verification. Choose <strong>Request changes</strong> if a correction is needed.</li>
-      </ol>
+      </ol></details>
       <button onClick={()=>window.location.reload()}>Refresh report</button>{" "}
       <button onClick={()=>window.print()}>Print or save PDF</button>
     </section>
@@ -87,7 +103,7 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
       <details><summary>What still needs finance sign-off?</summary>
         <p>No BILL sign-in is needed to review this code. The finance owner must separately confirm the nonprofit account, bank ownership, receivables access, accounting permissions and cost in <a href="https://app.bill.com/">BILL</a>. A cloud administrator can confirm the approved version numbers in <a href="https://console.cloud.google.com/security/secret-manager">Secret Manager</a> without sharing values.</p>
       </details>
-      <details open><summary>Simulated connection check</summary>
+      <details><summary>Simulated connection check</summary>
         <Image alt="Fictional organization check with invoice creation disabled" src="/rehearsal/simulated-connection.png" unoptimized width={1200} height={850}/>
         <a href={github+"/pull/410/files"}>Review the restricted BILL connection and operator checks</a></details>
       <details><summary>Payment history and pending balance</summary>

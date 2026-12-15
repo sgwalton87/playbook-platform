@@ -49,3 +49,9 @@
   .report article {break-inside:avoid}
   .report details img {max-height:70vh;object-fit:contain}
 }
+.metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}
+.metrics div {background:#edf6f3;border-radius:12px;padding:14px;color:#104f46}
+.metrics dt {font-size:14px;font-weight:600}
+.metrics dd {margin:0;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.report section h2:not(:first-of-type) {margin-top:28px}
+@media(max-width:640px) {.metrics {grid-template-columns:repeat(2,minmax(0,1fr))}.metrics div {padding:10px}.metrics dt{font-size:13px}}
