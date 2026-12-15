@@ -45,10 +45,10 @@ export function learnerScope(district,partner){
  return districtAuthorityReady(district)&&communityPartnerAuthorityReady(partner)
 }
 export const quote=Object.freeze({id:'CY-01',rev:1,campus:'Cypress Bay University',seller:'Playbook Series Inc.',currency:'USD',
- total:2500000,creditAllowed:true,term:'net30',scope:'One campus, two California campaigns',campusSigner:'Officer A',sellerSigner:'Officer B'});
+ total:2500000,eligibleCredit:1000000,creditAllowed:true,term:'net30',scope:'One campus, two California campaigns',campusSigner:'Officer A',sellerSigner:'Officer B'});
 export function approveQuote(q,credit){
  requireCheck(q.creditAllowed&&credit.paid&&credit.finance&&credit.campus===q.campus&&credit.seller===q.seller&&
-  credit.forContract===q.id&&!credit.used&&credit.cents===1000000&&q.total>=credit.cents,'Invalid or reused credit');
+  credit.forContract===q.id&&!credit.used&&Number.isSafeInteger(q.total)&&Number.isSafeInteger(credit.cents)&&credit.cents>=0&&credit.cents===q.eligibleCredit&&q.total>=credit.cents,'Invalid or reused credit');
  credit.used=true;
  return Object.freeze({...q,credit:credit.cents,due:q.total-credit.cents})
 }

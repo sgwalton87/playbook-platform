@@ -13,7 +13,7 @@ const mock=async (url,options)=>{
  assert.equal(new URLSearchParams(options.body).get('client_secret'),fake.clientSecret);
  return {status:200,json:async()=>({token_type:'Bearer',access_token:'synthetic',expires_in:3600})}
 };
-for(const patch of [{environment:'trial'},{environment:'production'},{scope:'Full access to my BILL org(s)'},
+for(const patch of [{scope:'Full access'},{environment:'trial'},{environment:'production'},{scope:'Full access to my BILL org(s)'},
  {organization:'other'},{signInHost:'login.bill.com'},{noAddedCost:false},{approvedForTest:false}]){
  assert.equal((await checkSandbox({...config,...patch},read,mock)).status,'held');
 }

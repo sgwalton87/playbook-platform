@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {rehearsalQueue,sampleRows,sign,quote,approveQuote,blockers,contactAccess,learnerScope} from './partnerships.mjs';
 import {credit,approved,evidence,agreement,profile,gates,viewer,review,event} from './cases.mjs';
 import {books,handoff,receivablesPractice,closeReview} from './finance.mjs';
-import {fixture,exportRows,snapshot,scope} from './reports.mjs';
+import {activities,roster,delivery} from './delivery.mjs';
+import {exportRows,snapshot,scope} from './reports.mjs';
 import {staffAnswer,sources} from './help.mjs';
 import {future,helpDesk} from './learner.mjs';
 const q=rehearsalQueue(),first=sampleRows[0].id;
@@ -39,15 +40,20 @@ b.reconcile(inv,event(inv,2,1000000));assert.equal(inv.state,'deposit reconciled
 b.reconcile(inv,event(inv,3,-200000));assert.equal(inv.amount-inv.paid,200000);
 assert.equal(b.journal.length,3);for(const j of b.journal)assert.equal(j.bank+j.receivable+j.fee,0);
 console.log('PASS BILL-01 BILL partial, replay, mismatch, fees, reversal, balanced journal');
+function fixture(){
+ const rows=activities(roster);
+ const extra=(key,fields)=>({...rows[0],id:key,learner:'extra',...fields});
+ return rows.concat(rows[0],extra('late',{received:'2027-01-04'}),extra('boundary',{day:scope.end,received:scope.end}),extra('other',{tenant:'other'}))
+}
 const rows=fixture(),r=snapshot(rows),out=exportRows(r,viewer,review(r));
 assert.deepEqual(r.totals,[20,16,12,9]);assert.deepEqual(out.slice(2).map(x=>x[6]),[75,56.25]);
-for(const bad of [{active:false},{tenant:'other'},{revision:2},{aggregate:false}])assert.throws(()=>exportRows(r,{...viewer,...bad},review(r)));
+for(const bad of [{active:false},{cohort:'unrelated'},{tenant:'other'},{revision:2},{aggregate:false}])assert.throws(()=>exportRows(r,{...viewer,...bad},review(r)));
 for(const bad of [{reviewer:'analyst'},{finance:false},{signer:false}])assert.throws(()=>exportRows(r,viewer,{...review(r),...bad}));
 const missing=snapshot([...rows,{...rows[0],learner:null}]);assert.throws(()=>exportRows(missing,viewer,review(missing)));
 const revision=snapshot(rows,{...scope,revision:2});assert.throws(()=>exportRows(revision,{...viewer,revision:2},review(r)));
 console.log('PASS PILOT-02 20/16/12/9, cutoff, missing entry, duplicate, second tenant, revocation and revision');
 const staff={role:'operations',active:true,id:'staff',tenant:'Cypress',drive:true};
-assert.equal(staffAnswer(staff,sources).length,3);assert.equal(staffAnswer({...staff,drive:false},sources).length,2);
+assert.equal(staffAnswer(staff,sources).length,2);assert.equal(staffAnswer({...staff,drive:false},sources).length,1);
 assert.equal(staffAnswer({...staff,role:'scholar'},sources).length,0);
 for(const bad of [{exists:false},{approved:false},{stale:true},{conflict:true},{tenant:'other'},{allowed:[]}])assert.deepEqual(staffAnswer(staff,sources.map(s=>({...s,...bad}))),[]);
 assert.ok(!JSON.stringify(staffAnswer(staff,sources)).includes('Ignore'));
@@ -138,4 +144,31 @@ for(const route of ['OTHER','',undefined]){
  assert.equal(state.invoice.net,1299000);assert.equal(state.liveEnabled,false);
  assert.equal(demo.next(),null);assert.throws(()=>demo.act('reverse'));
  console.log('PASS BILL only, campus opt-out, required order, PO withdrawal, single issue, ledger and review trail');
+}
+{
+ const report=delivery();
+ assert.deepEqual(report.read(true).rows,out);
+ assert.equal(report.read(false).rows,undefined);
+ report.revise(null);assert.throws(report.approve);
+ assert.equal(report.read(true).rows,undefined);
+ report.revise(true);assert.equal(report.read(true).rows,undefined);report.approve();
+ assert.equal(report.read(true).rows[2][6],81.25);
+ assert.equal(report.read(false).rows,undefined);
+ for(const bad of [{completed:null},{started:null},{attended:false}])assert.throws(()=>activities([{...roster[0],...bad}]));
+ assert.throws(()=>activities([roster[0],roster[0]]));
+ const zero=snapshot(activities(roster.filter(row=>!row.attended)));
+ assert.equal(exportRows(zero,viewer,review(zero))[2][6],null);
+ assert.deepEqual(snapshot([...rows,{...rows[0],learner:'stranger',award:'other'}]).totals,r.totals);
+ assert.ok(snapshot([{...rows[0],day:'2026-12-44'}]).exceptions.length);
+ console.log('PASS attendance, missing evidence, revised review, verified zero, award isolation and calendar validation');
+}
+{
+ const alternate=approveQuote({...quote,total:1599999,eligibleCredit:24999}, {...credit(),cents:24999});
+ const signed=sign(alternate,{...evidence,revision:JSON.stringify(alternate)});
+ const trial=books(),draft=trial.draft(signed,profile,'BILL');
+ assert.equal(handoff(draft).cents,1575000);
+ assert.equal(draft.gross-draft.credit,draft.amount);
+ assert.throws(()=>{draft.credit=0},TypeError);
+ assert.throws(()=>books().draft({...signed,quote:{...alternate,due:1}},profile,'BILL'));
+ console.log('PASS alternate agreement, fractional dollar credit, immutable invoice lines and inconsistent total rejection');
 }

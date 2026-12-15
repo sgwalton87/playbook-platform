@@ -11,12 +11,14 @@ export function books(){
   requireCheck(contract.executed&&contract.ref&&profile.verified&&profile.issuedPO&&
    [profile.seller,profile.bankOwner,profile.payee].every(x=>x===q.seller)&&profile.currency===q.currency&&
    profile.routes.includes(route)&&route==='BILL'&&profile.financeApproved,'Entity or PO blocked');
+  requireCheck([q.total,q.credit,q.due].every(Number.isSafeInteger)&&q.credit>=0&&q.credit===q.eligibleCredit&&
+   q.due>0&&q.total-q.credit===q.due,'Review invoice arithmetic');
   const ref=q.id+'-annual';
   const prior=invoices.get(ref);
   if(prior){requireCheck(prior.route===route&&prior.revision===JSON.stringify(q),'Already invoiced');return prior}
-  const inv={ref,route,organization,revision:JSON.stringify(q),amount:q.due,seller:q.seller,payer:q.campus,currency:q.currency,
+  const inv={ref,route,organization,contractRef:contract.ref,gross:q.total,credit:q.credit,description:q.scope,revision:JSON.stringify(q),amount:q.due,seller:q.seller,payer:q.campus,currency:q.currency,
    terms:q.term,state:'draft',providerId:null,paid:0,net:0,fees:0,seq:0};
-  for(const key of ['organization','seller','ref','amount','currency','route','payer','revision','terms']){
+  for(const key of ['gross','credit','description','contractRef','organization','seller','ref','amount','currency','route','payer','revision','terms']){
    Object.defineProperty(inv,key,{writable:false,configurable:false});
   }
   invoices.set(ref,inv);return inv
@@ -45,7 +47,7 @@ export function books(){
 }
 export function handoff(inv){
  requireCheck(inv.state==='draft','Draft required');
- const summary={seller:inv.seller,payer:inv.payer,reference:inv.ref,cents:inv.amount,currency:inv.currency,terms:inv.terms};
+ const summary={gross:inv.gross,credit:inv.credit,contract:inv.contractRef,description:inv.description,seller:inv.seller,payer:inv.payer,reference:inv.ref,cents:inv.amount,currency:inv.currency,terms:inv.terms};
  requireCheck(inv.route==='BILL','Unsupported route');
  return {...summary,mode:'BILL v3 AR simulation',steps:['Verify customer','Prepare unsent invoice','Review hosted link privately']};
 }

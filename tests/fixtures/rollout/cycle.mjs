@@ -1,5 +1,5 @@
 import {queue,requireCheck,sign} from './partnerships.mjs';
-import {approved,evidence,profile,event} from './cases.mjs';
+import {approved,evidence,profile,event,demoReceipts} from './cases.mjs';
 import {books,receivablesPractice} from './finance.mjs';
 
 const tasks=[
@@ -8,9 +8,9 @@ const tasks=[
  ['po','Procurement','Confirm issued purchase order','Purchase order confirmed'],
  ['draft','Bookkeeper','Prepare unsent BILL draft','Unsent draft prepared'],
  ['issue','Finance','Approve simulated invoice','Test invoice issued'],
- ['partial','Bookkeeper','Post $5,000 less $10 fee','Partial receipt posted'],
- ['settle','Bookkeeper','Post remaining $10,000','Balance settled'],
- ['reverse','Controller','Reverse $2,000','Reversal requires review']
+ ['partial','Bookkeeper','Post partial receipt and fee','Partial receipt posted'],
+ ['settle','Bookkeeper','Post remaining balance','Balance settled'],
+ ['reverse','Controller','Simulate a partial reversal','Reversal requires review']
 ].map(([id,owner,label,done])=>Object.freeze({id,owner,label,done}));
 
 export function cycle(){
@@ -43,9 +43,9 @@ export function cycle(){
     seller:profile.seller,currency:profile.currency,from:'2026-12-01',to:'2026-12-31',arSandbox:true,customer:approved.campus},day);
   }
   if(id==='issue')ledger.issue(invoice,draft.testId,JSON.stringify(invoice));
-  if(id==='partial')ledger.reconcile(invoice,event(invoice,1,500000,1000));
-  if(id==='settle')ledger.reconcile(invoice,event(invoice,2,1000000));
-  if(id==='reverse')ledger.reconcile(invoice,event(invoice,3,-200000));
+  if(id==='partial')ledger.reconcile(invoice,event(invoice,1,demoReceipts.partial,demoReceipts.fee));
+  if(id==='settle')ledger.reconcile(invoice,event(invoice,2,invoice.amount-invoice.paid));
+  if(id==='reverse')ledger.reconcile(invoice,event(invoice,3,-demoReceipts.returned));
   if(id!=='po'||index===2)index++;
   record(task)
  }

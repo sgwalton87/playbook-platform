@@ -1,9 +1,10 @@
 import {requireCheck} from './partnerships.mjs';
 export function future({car=true,rentShock=false,rewind=false,income=330000}={}){
  if(!Number.isSafeInteger(income))return null;
- const rent=140000+(rentShock?50000:0),travel=car&&!rewind?45000:12000,debt=car?20000:8000;
- const remaining=income-rent-55000-30000-travel-debt;
- return {rent,travel,debt,remaining,available:Math.max(remaining,0)}
+ const shockAmount=50000,essentials=55000+30000;
+ const rent=140000+(rentShock?shockAmount:0),travel=car&&!rewind?45000:12000,debt=car?20000:8000;
+ const remaining=income-rent-essentials-travel-debt;
+ return {income,shockAmount,essentials,routes:[{name:'Route A',cost:2400000,grant:1000000},{name:'Route B',cost:1400000,grant:600000}],rent,travel,debt,remaining,available:Math.max(remaining,0)}
 }
 export function helpDesk(){
  const requests=new Map();
