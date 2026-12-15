@@ -16,6 +16,7 @@ function OwnerSummary({ owner }: { owner: string }) {
   const [comparing, setComparing] = useState(false);
   const [record, setRecord] = useState<Snapshot | null>();
   const [draft, setDraft] = useState("");
+  const [previousDraft, setPreviousDraft] = useState<string>();
   const [proposal, setProposal] = useState<Proposal>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -50,6 +51,7 @@ function OwnerSummary({ owner }: { owner: string }) {
   }, [owner, reload]);
 
   function refresh(note: string) {
+    setPreviousDraft(undefined);
     setRecord(undefined);
     setProposal(undefined);
     setMessage(note);
@@ -99,20 +101,30 @@ function OwnerSummary({ owner }: { owner: string }) {
             <button className={styles.primary} disabled={busy} onClick={save}>{proposal.summary === null ? "Confirm removal" : "Confirm and save"}</button>{" "}
             <button disabled={busy} onClick={() => { setProposal(undefined); setMessage(""); }}>Edit</button>{" "}
             <button disabled={busy} onClick={() => {
-              setProposal(undefined); setDraft(record.summary ?? ""); setComparing(false); setMessage("Change dismissed.");
+              setProposal(undefined); setPreviousDraft(undefined); setDraft(record.summary ?? ""); setComparing(false); setMessage("Change dismissed.");
             }}>Dismiss change</button>
           </div>
         ) : (
           <div className={styles.editor}>
             {comparing && <button type="button" disabled={busy} onClick={() => {
+              setPreviousDraft(undefined);
               setDraft(record.summary ?? "");
               setComparing(false);
               setMessage("Using the latest saved summary.");
             }}>Use latest summary</button>}
-            <SummarySuggestion key={owner} owner={owner} onAccept={setDraft} />
+            <SummarySuggestion key={owner} owner={owner} onAccept={text => {
+              if (text !== draft) setPreviousDraft(draft);
+              setDraft(text);
+              setMessage("Draft updated. Review it below. Nothing has been saved or verified.");
+            }} />
+            {previousDraft !== undefined && <button type="button" onClick={() => {
+              setDraft(previousDraft);
+              setPreviousDraft(undefined);
+              setMessage("Previous draft restored. Your saved Record is unchanged.");
+            }}>Undo suggested wording</button>}
             <label htmlFor="record-summary">Draft a correction</label>
             <textarea id="record-summary" rows={3}
-              maxLength={600} value={draft} onChange={e => setDraft(e.target.value)} />
+              maxLength={600} value={draft} onChange={e => { setPreviousDraft(undefined); setDraft(e.target.value); }} />
             <button className={styles.primary} disabled={!draft.trim() || draft.trim() === record.summary}
               onClick={() => { setMessage(""); setProposal({ requestId: crypto.randomUUID(), summary: draft.trim() }); }}>Review change</button>{" "}
             {record.summary && <button

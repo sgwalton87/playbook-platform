@@ -57,7 +57,7 @@ export default function SummarySuggestion({owner,onAccept}:Props) {
     <button disabled={!suggestion.text.trim() || suggestion.text.length>600} onClick={()=>{
       const accepted=decide(suggestion,"accept");
       if(accepted.state==="accepted"){
-        setSuggestion(accepted);setNote("Draft updated. Review it below.");onAccept(accepted.text);
+        setSuggestion(accepted);setNote("");onAccept(accepted.text);
       }
     }}>Use in draft</button>
     <button onClick={()=>setSuggestion(decide(suggestion,"defer"))}>Decide later</button>

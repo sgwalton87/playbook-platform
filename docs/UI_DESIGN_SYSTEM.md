@@ -1,5 +1,11 @@
 # Playbook OS UI Design System
 
+## Record suggestion review
+
+**Use in draft** stages wording for review. **Undo suggested wording** restores the immediately preceding draft, including text that was never saved. Manual edits retire that undo action. Changing owner or reloading clears local drafts. Only **Confirm and save** submits the reviewed correction. No suggestion decision confers verification.
+
+[Record editor](../components/playbook-record/SummaryReview.tsx) · [Browser checks](../tests/acceptance/phase15-public-platform.spec.ts)
+
 ## Purpose
 This document defines the Playbook OS visual, interaction, accessibility, and component standards for a production SaaS platform.
 
