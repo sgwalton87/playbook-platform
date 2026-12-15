@@ -63,6 +63,7 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
       <PlaybookLogo size={68} priority/>
       <small>Playbook Series Inc. &nbsp; / &nbsp; {date(now)}</small>
       <h1>Morning review</h1>
+      <a href="/admin/mission-atlas" style={{color:"#ffc380"}}>Open mission atlas</a>
       <p>{report ? (stale ? "This snapshot has expired. Verify current checks on GitHub." :
         report.items.length ? "Review the latest Playbook changes, check the evidence and record your decision on GitHub." :
         "No non-draft changes in the Playbook review queue.") :

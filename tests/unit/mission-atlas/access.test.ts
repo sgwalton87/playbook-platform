@@ -1,0 +1,20 @@
+import {afterEach,expect,it,vi} from "vitest";
+const mocks=vi.hoisted(()=>({access:vi.fn(),parse:vi.fn()}));
+vi.mock("@/lib/auth/requirePlatformOperator",()=>({requirePlatformOperator:mocks.access}));
+vi.mock("@/lib/mission-atlas/graph",()=>({parseSnapshot:mocks.parse}));
+vi.mock("@/app/admin/mission-atlas/MissionAtlas",()=>({default:()=>null}));
+vi.mock("next/navigation",()=>({redirect:(path:string)=>{throw Error(path);},notFound:()=>{throw Error("denied");}}));
+import AtlasPage from "@/app/admin/mission-atlas/page";
+afterEach(()=>{vi.resetAllMocks();});
+const allowed={authenticated:true,authorized:true};
+const denied={authenticated:true,authorized:false};
+it("denies anonymous and inactive accounts before loading and checks access again before return",async()=>{
+  mocks.access.mockResolvedValueOnce({authenticated:false,authorized:false}).mockResolvedValueOnce(denied);
+  await expect(AtlasPage()).rejects.toThrow("/login?next=/admin/mission-atlas");
+  await expect(AtlasPage()).rejects.toThrow("denied");
+  expect(mocks.parse).not.toHaveBeenCalled();
+  mocks.access.mockResolvedValueOnce(allowed).mockResolvedValueOnce(denied);
+  await expect(AtlasPage()).rejects.toThrow("denied");
+  expect(mocks.parse).toHaveBeenCalledOnce();
+  for(const [options] of mocks.access.mock.calls) expect(options).toEqual({requireActive:true});
+});
