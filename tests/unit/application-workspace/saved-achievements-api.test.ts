@@ -25,6 +25,11 @@ it("enforces learner authority, active ownership and a strict export allowlist",
   db.maybeSingle.mockResolvedValue({data:{role:"scholar",onboarding_completed:true}});
   expect((await get("?profile_id="+owner)).status).toBe(400);
   expect((await get("?after=invalid")).status).toBe(400);
+  db.maybeSingle.mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:true}})
+    .mockResolvedValueOnce({data:{role:"mentor",onboarding_completed:true}});
+  const revoked = await get();
+  expect(revoked.status).toBe(403);
+  expect(await revoked.json()).toEqual({});
   const result = await get();
   expect(result.headers.get("Cache-Control")).toContain("no-store");
   const data = await result.json();

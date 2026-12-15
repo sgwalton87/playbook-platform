@@ -26,11 +26,12 @@ it("exports only the active learner's fields and rechecks authority after revoca
   current.mockResolvedValue({user:null});
   expect((await run()).status).toBe(401);
   let role="scholar";
+  let revokeDuringRead=false;
   const reads:string[]=[];
   const from=(table:string)=>{
     const q={select:()=>q,eq:(column:string,id:string)=>{
       expect(id).toBe("owner");
-      if (table!=="profiles") {expect(column).toBe("user_id");reads.push(table);}
+      if (table!=="profiles") {expect(column).toBe("user_id");reads.push(table);if(revokeDuringRead) role="mentor";}
       return q;
     },maybeSingle:async()=>({data:{role,onboarding_completed:true}}),order:()=>q,
       limit:async()=>({data:[{id:"a",badge_name:"Art",notes:"private",evidence:"private",user_id:"owner"}]})};
@@ -46,6 +47,13 @@ it("exports only the active learner's fields and rechecks authority after revoca
   role="mentor";
   expect((await run()).status).toBe(403);
   expect(reads).toHaveLength(3);
+  role="scholar";
+  revokeDuringRead=true;
+  const revoked=await run();
+  expect(revoked.status).toBe(403);
+  expect(revoked.headers.get("content-disposition")).toBeNull();
+  expect(revoked.headers.get("cache-control")).toContain("no-store");
+  expect(await revoked.text()).not.toContain("Art");
 });
 
 it("never treats self-reported volume as issuer verification",async()=>{

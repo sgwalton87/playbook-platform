@@ -1,3 +1,4 @@
+import { assertRecordPermissions } from "./helpers/assertRecordPermissions";
 import { assertCareerExport } from "./helpers/assertCareerExport";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -270,6 +271,7 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
         console.log(`[full-field-confirmation] Verified ${role}: ${Object.keys(expectedAnswers).length} configured fields survived profile edit and return login`);
       }
       if (role === "scholar") await test.step("Verify Career Paths download after return login", () => assertCareerExport(page));
+      await test.step("Compare Record routes to row security", () => assertRecordPermissions(page, admin, role, userId));
       console.log(`[role-confirmation] Verified ${role}`);
     }
   } finally {
