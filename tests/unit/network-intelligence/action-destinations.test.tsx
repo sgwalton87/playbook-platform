@@ -105,5 +105,5 @@ it("clears private review on permission loss",async()=>{
 it("offers a useful next step without workspaces",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json({...context,workspaces:[]})));
   render(<Support/>);
-  expect((await screen.findByText("Create an application workspace")).getAttribute("href")).toBe("/application-workspaces");
+  expect((await screen.findByText("Create an application workspace")).getAttribute("href")).toBe("/application-workspaces#new-application");
 });
