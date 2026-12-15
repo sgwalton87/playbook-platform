@@ -138,7 +138,8 @@ for(const route of ['OTHER','',undefined]){
  for(const action of ['reply','sign','po','draft','withdraw'])demo.act(action);
  assert.throws(()=>demo.act('issue'));
  demo.act('po');demo.act('issue');assert.throws(()=>demo.act('issue'));
- demo.act('partial');demo.act('settle');demo.act('reverse');
+ assert.throws(()=>demo.act('partial'));assert.throws(()=>demo.act('partial','1','2'));
+ demo.act('partial','5000','10');demo.act('settle','10000');demo.act('reverse','2000');
  const state=demo.read();
  assert.equal(state.history.length,10);assert.equal(state.history.at(-1).balance,200000);
  assert.equal(state.invoice.net,1299000);assert.equal(state.liveEnabled,false);

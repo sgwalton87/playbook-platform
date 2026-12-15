@@ -1,3 +1,6 @@
+import {statement} from '../../../lib/email/annual.mjs';
+import {contacts,entries} from './annual-fixture.mjs';
+import {download} from './pdf.mjs';
 import {templates} from '../../../lib/email/catalog.mjs';
 import {example,renderTemplate} from '../../../lib/email/render-template.mjs';
 export const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -22,7 +25,14 @@ export function library(main){
   if(!t){find('metadata').textContent='Try another search.';find('message').replaceChildren();return}
   selected=t.event;find('which').value=selected;
   find('metadata').innerHTML='<section class="task"><b>'+escape(t.audience)+'</b> · '+t.event+' · v'+t.version+'<p>'+escape(t.guard)+'</p>Mailbox · '+t.replyToType+' · Automatic delivery off</section>';
-  showMail(find('message'),t.event,example);
+  if(t.event.startsWith('statement.')){
+   const record=statement({contact:contacts[0],entries,year:2026,asOf:t.event==='statement.annual'?'2026-12-30':'2027-01-01'});
+   showMail(find('message'),t.event,record);
+   const button=document.createElement('button');
+   button.id='annualPdf';button.textContent='Download attached statement (PDF)';
+   button.onclick=()=>download(button,'Workshop statement',record.sections,'Fictional accounting example');
+   find('message').append(button)
+  }else showMail(find('message'),t.event,example);
   const link=find('message').querySelector('a');
   if(link)link.onclick=e=>{e.preventDefault();document.querySelector('#tab-2').click()}
  }

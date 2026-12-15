@@ -1,5 +1,6 @@
 import {offerBook,summary,usd,price} from './offers.mjs';
 
+import {notes} from './notes.mjs';
 const book=offerBook();
 import {showMail,escape} from './letters.mjs';
 const auth=location.hostname==='127.0.0.1'&&/^#host=[a-f0-9]{48}$/.test(location.hash)?location.hash.slice(6):null;
@@ -24,7 +25,7 @@ export function workshops(main){
  const host=r?.state==='Invited',sent=host&&mode==='inbox',received=mode==='thanks'&&r?.state==='Pending';
  let h='<small>Year one · '+(host?'Partner preview':'Playbook staff')+'</small>';
  if(received){
-  h+='<h1>Thank you</h1><p>Your offer is with Playbook for review. You’ll receive one decision. No further action is needed.</p><button type="button" id="staffOffer">Return to staff review</button>';
+  h+='<h1>Thank you</h1><p>Your offer is with Playbook for review. You’ll receive one decision. No further action is needed.</p><div id="receivedMail"></div><button type="button" id="staffOffer">Return to staff review</button>';
  }else if(!r){
   h+='<h1>Community workshops</h1><p>Invite a host to suggest a fee per workshop or one honorarium for the series. Review their offer once.</p>'+
    field('org','Host organization')+field('title','Workshop title')+
@@ -47,11 +48,14 @@ export function workshops(main){
    (r.kind==='rate'?usd(r.unit)+' per workshop':'Total honorarium')+
    (r.target?'<p>Private goal '+usd(r.target)+' · Difference '+usd(r.total-r.target)+'</p>':'')+'</section>';
   if(r.state==='Pending')h+=action('Approved','Approve')+action('Declined','Decline');
+  if(r.receipt)h+='<details><summary>Host test inbox · Offer received</summary><div id="receivedMail"></div></details>';
+  if(r.ref&&!r.delivered)h+=action('complete','Confirm workshop completed');
+  if(r.thanks)h+='<h2>Host test inbox · Thank-you sent</h2><div id="thanksMail"></div>';
   if(r.reply)h+='<h2>Host test inbox · Decision sent</h2><div id="decisionMail"></div>';
   if(r.state==='Approved')h+=action('draft','Simulate signed terms and PO · Draft invoice');
   if(r.ref)h+='<p>'+r.ref+' · Paid '+usd(r.paid)+' · Balance '+usd(r.total-r.paid)+'</p>';
   if(r.state==='Draft')h+=action('issue','Simulate issuing invoice');
-  if(r.state==='Issued')h+=field('amount','Payment received in USD','text','required inputmode="decimal"')+action('receive','Record practice payment');
+  if(r.state==='Issued')h+=field('amount','Manual practice payment in USD · BILL disconnected','text','required inputmode="decimal"')+action('receive','Record practice payment');
   h+='<h2>Timeline</h2>'+[['Invited',r.invited],['Offered',r.submitted],[r.decision,r.decided],['Drafted',r.drafted],['Issued',r.issued],
     ...(r.receipts??[]).map(x=>['Received '+usd(x.gross),x.at])].filter(x=>x[1]).map(([label,at])=>'<p>'+label+' · '+new Date(at).toLocaleString()+'</p>').join('');
  }
@@ -61,6 +65,7 @@ export function workshops(main){
  main.innerHTML='<div class="work"><form novalidate>'+h+'<p role="alert"></p></form>'+
  (r&&!received?'<button type="button" data-record="">'+(host?'Exit partner preview':'New invitation')+'</button>':'')+
  history+'<p>Practice only. Use fictional data. Reloading clears the session. Emails and invoices stay here.</p></div>';
+ if(r&&!host&&!received)notes(main,'host:'+r.key,r.org);
  const form=main.querySelector('form');
  const setFields=values=>{for(const [key,v] of Object.entries(values))form.elements.namedItem(key).value=v};
  if(!r){
@@ -100,10 +105,9 @@ export function workshops(main){
   }else node.querySelector('a').onclick=e=>{e.preventDefault();mode='guest';refresh()}
  }
  if(received)form.querySelector('#staffOffer').onclick=()=>{mode='staff';refresh()};
- if(r?.reply){
-  const amount=usd(r.total)+(r.kind==='rate'?' total at '+usd(r.unit)+' per workshop':' total honorarium');
-  showMail(form.querySelector('#decisionMail'),'workshop.'+r.decision.toLowerCase(),{...book.partner(active),amount})
- }
+ if(form.querySelector('#receivedMail'))showMail(form.querySelector('#receivedMail'),'workshop.received',book.partner(active));
+ if(form.querySelector('#thanksMail'))showMail(form.querySelector('#thanksMail'),'workshop.completed',book.partner(active));
+ if(r?.reply)showMail(form.querySelector('#decisionMail'),'workshop.'+r.decision.toLowerCase(),book.partner(active));
  if(host&&!sent)form.oninput=()=>{
   const data=new FormData(form);
   try{form.querySelector('output').textContent='Total '+usd(price(data.get('kind'),data.get('amount'),r.count).total)}
@@ -111,6 +115,7 @@ export function workshops(main){
  };
  const refresh=()=>{workshops(main);main.querySelector('h1').scrollIntoView()};
  main.querySelectorAll('[data-record]').forEach(b=>b.onclick=()=>{active=b.dataset.record;mode='inbox';refresh()});
+ form.querySelector('[value="complete"]')?.setAttribute("formnovalidate","");
  form.onsubmit=async e=>{
   e.preventDefault();
   const data=Object.fromEntries(new FormData(form)),key=e.submitter?.value;
@@ -133,6 +138,7 @@ export function workshops(main){
    }
    else if(key==='propose'){book.propose(active,data.kind,data.amount);mode='thanks'}
    else if(['Approved','Declined'].includes(key)){if(auth)await sync({action:key,id:active});book.decide(active,key)}
+   else if(key==='complete'){if(auth)await sync({action:key,id:active});book.complete(active)}
    else if(['draft','issue','receive'].includes(key))book[key](active,data.amount);
    refresh()
   }catch(error){const alert=form.querySelector('[role=alert]');alert.textContent=error.message;alert.scrollIntoView({block:'nearest'})}finally{delete form.dataset.busy}

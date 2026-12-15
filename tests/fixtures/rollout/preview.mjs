@@ -1,3 +1,4 @@
+import {notes} from './notes.mjs';
 import {library} from './letters.mjs';
 import {workshops,stopPolling} from './workshops-ui.mjs';
 import {cycle} from './cycle.mjs';
@@ -38,6 +39,10 @@ function trail(history){
 }
 function action(){
  const t=demo.next();
+ if(t&&['partial','settle','reverse'].includes(t.id)){
+  const inv=demo.read().invoice,reverse=t.id==='reverse';
+  return '<section class="task"><strong>Manual practice only · BILL disconnected</strong><p>Signed sample '+money(inv.gross)+' less pilot credit '+money(inv.credit)+' less receipts '+money(inv.paid)+' = '+money(inv.amount-inv.paid)+' due. A credit is not a payment.</p><label>'+(reverse?'Reversal':'Payment')+' in USD <input id="gross" inputmode="decimal"></label>'+(reverse?'':'<label> Processing fee in USD (optional) <input id="charge" inputmode="decimal"></label>')+'<br>'+btn('do-'+t.id,reverse?'Record practice reversal':'Record practice payment')+'<p id="payError" role="alert"></p></section>'
+ }
  return t?'<section class="task"><small>Next · '+t.owner+'</small><br>'+btn('do-'+t.id,t.label)+
  (t.id==='reply'?btn('do-stop','Simulate opt-out'):'')+'</section>':
  '<p class="hold">'+(demo.read().stopped?'Campus opted out. Follow-up stopped.':'Controller review required. Reconcile the reversal before closing the month.')+'</p>'
@@ -82,7 +87,7 @@ function render(){
  h='<h1>Invoice rehearsal</h1><p><strong>Playbook Series Inc.</strong> · Nonprofit only</p><p>Full access reported. This rehearsal uses simulated BILL data. The credential is on hold pending a narrower scope.</p>'+btn('checkAccount','Test a mismatched account')+'<p id="accountResult" role="status"></p><p>Fictional matched-entity example. No provider connection or funds movement.</p>'+row('Provider route',route)+row('Reference',inv?.ref||'Awaiting draft')+row('Status',inv?.state||'Not issued')+
  row('Outstanding',inv?.providerId?money(inv.amount-inv.paid):'Not issued')+row('Net deposit',money(inv?.net||0))+row('Fees',money(inv?.fees||0))+
  invoiceCard(inv,po)+(inv?.state==='draft'?'<p>'+handoff(inv).steps.join(' → ')+'</p>':'')+action()+
- journal.map(j=>row(j.receipt,'Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')+(inv?.providerId?'<h2>Month-end review</h2>'+closeReview(inv,journal,null).issues.map(issue=>row('Open',issue)).join('')+'<p>A second reviewer must match each receipt, fee and net deposit to the statement.</p>':'')+trail(history)
+ journal.map(j=>row(j.receipt+' · Manual practice','Applied '+money(-j.receivable)+' · Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')+(inv?.providerId?'<h2>Month-end review</h2>'+closeReview(inv,journal,null).issues.map(issue=>row('Open',issue)).join('')+'<p>A second reviewer must match each receipt, fee and net deposit to the statement.</p>':'')+trail(history)
  }else if(tab===4){
  h='<small>Internal draft · Fictional records</small><h1>Pilot outcomes</h1><p>'+scope.award+' · Revision '+report.revision+' · Cutoff '+scope.cutoff+'</p>'+btn('revoke',revoked?'Restore test access':'Simulate revoked access');
  if(!revoked){
@@ -108,6 +113,11 @@ function render(){
  return life(main)
  }
  main.innerHTML=h;
+ if(!revoked&&tab===0){
+  const district=[...q.rows.values()].filter(x=>x.owner)[selected];
+  notes(main,'district:'+district.id,district.name)
+ }
+ if(!revoked&&[-1,1,2,3].includes(tab))notes(main,'campus:'+agreement.quote.campus,agreement.quote.campus);
  if(tab===5&&!revoked)watchBrief(main);
  const input=doc.getElementById('proof');
  if(input){
@@ -144,7 +154,13 @@ doc.addEventListener('click',e=>{
  const district=[...q.rows.values()].filter(x=>x.owner)[selected];
  if(id==='stop')q.touch(district.id,district.owner,'opt out',new Date().toISOString());
  if(id==='undoStop')q.undo(district.id,district.owner,new Date().toISOString());
- if(id.startsWith('do-'))demo.act(id.slice(3));
+ if(id.startsWith('do-')){
+  try{demo.act(id.slice(3),doc.querySelector('#gross')?.value,doc.querySelector('#charge')?.value)}
+  catch(error){
+   const msg=doc.querySelector('#payError');if(!msg)throw error;
+   msg.textContent='Check the amount, fee and available balance. Nothing posted.';return
+  }
+ }
  if(id==='terms')prepay=!prepay;
  if(id==='revoke'){revoked=!revoked;if(revoked&&proof){proof=null;report.attach()}}
  if(!revoked){

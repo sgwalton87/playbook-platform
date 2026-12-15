@@ -34,9 +34,15 @@ for(const width of [360,1200]){
  const shot=async name=>{assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await p.screenshot({fullPage:true,path:join(out,'evidence',name+'-'+width+'.png')})};
  await shot('overview');await click('tab0');await shot('queue');await click('stop');await see('Do not contact');
  await click('undoStop');await see('Review introduction');
+ await p.fill('#handoff','Check signed scope <b>Monday</b>');await click('saveNote');await see('Note saved.');
  await p.locator('#district').click();await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');
  assert.equal(await p.locator('#district').inputValue(),'1');
- await click('tab-4');await see('30 of 30 templates');
+ assert(!(await p.locator('main').innerText()).includes('Check signed scope'));
+ await p.selectOption('#district','0');await see('Check signed scope <b>Monday</b>');await p.selectOption('#district','1');
+ await click('tab-4');await see('34 of 34 templates');
+ await p.selectOption('#which','statement.annual');await see('$400.00');
+ await Promise.all([p.waitForEvent('download'),click('annualPdf')]);
+ await p.selectOption('#which','statement.corrected');await see('$425.00');
  await p.selectOption('#which','letter.sealed');await see('Your letter is sealed.');await shot('vault');
  await click('tab-2');await actPreview();
  async function actPreview(){
@@ -62,7 +68,7 @@ for(const width of [360,1200]){
   await act(rate?'Approved':'Declined');assert(await p.locator('#decisionMail').isVisible());
   assert(!(await p.locator('#decisionMail').innerText()).includes('9,999'));
   if(rate){
-   await act('draft');await act('issue');await fill('amount','150');await act('receive');
+   await act('draft');await act('complete');await see('Thank you for bringing');await act('issue');await fill('amount','150');await act('receive');
    await see('Balance $150.00');await fill('amount','150');await act('receive');await see('Balance $0.00');
    await p.getByText('New invitation',{exact:true}).click();
   }else{
@@ -76,8 +82,10 @@ for(const width of [360,1200]){
  await see('Unsent draft');await see('Invoice total');await shot('draft');
  await click('tab2');await click('do-withdraw');await click('tab3');
  assert.equal(await p.locator('#do-issue').count(),0);await click('do-po');
- for(const op of ['issue','partial','settle','reverse'])await click('do-'+op);await see('reversed');await see('Resolve reversal');await see('$2,000');await shot('ledger');
- await click('tab-1');await see('Purchase order withdrawn');await see('$12,990');await shot('audit');
+ await click('do-issue');await click('do-partial');await see('Nothing posted.');
+ await p.fill('#gross','150.25');await p.fill('#charge','0.25');await click('do-partial');await see('$14,849.75');
+ await p.fill('#gross','14849.75');await click('do-settle');await p.fill('#gross','2000');await click('do-reverse');await see('reversed');await see('Resolve reversal');await see('$2,000');await shot('ledger');
+ await click('tab-1');await see('Purchase order withdrawn');await see('$12,999.75');await shot('audit');
  await click('tab4');await see('56.25%');await shot('report');await click('chart');await p.locator('table.report').waitFor();await click('revoke');await see('Access denied');assert.equal(await p.getByText('56.25%',{exact:false}).count(),0);
  const hidden=async()=>{await click('tab5');await see('Completion count unavailable');assert.equal(await p.getByText(/^\d+ completed$/).count(),0);await click('tab4')};
  await hidden();await click('revoke');await click('missing');await see('Missing evidence');await shot('hold');await hidden();

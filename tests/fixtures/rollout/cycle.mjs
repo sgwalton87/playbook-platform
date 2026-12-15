@@ -1,7 +1,8 @@
 import {queue,requireCheck,sign} from './partnerships.mjs';
-import {approved,evidence,profile,event,demoReceipts} from './cases.mjs';
+import {approved,evidence,profile,event} from './cases.mjs';
 import {books,receivablesPractice} from './finance.mjs';
 
+import {cents} from './pricing.mjs';
 const tasks=[
  ['reply','Partnerships','Record campus interest','Campus reply recorded'],
  ['sign','Contracts','Check both signatures','Agreement verified'],
@@ -24,7 +25,7 @@ export function cycle(){
   history.push(Object.freeze({sequence:history.length+1,owner:task.owner,action:task.done,ref:approved.id,
    revision:approved.rev,balance:invoice?.providerId?invoice.amount-invoice.paid:null}));
  }
- function act(id){
+ function act(id,amount,fee){
   const task=next();
   if(id==='stop'&&task?.id==='reply'){
    outreach.touch(campus,'Partnerships','opt out',day);
@@ -43,9 +44,15 @@ export function cycle(){
     seller:profile.seller,currency:profile.currency,from:'2026-12-01',to:'2026-12-31',arSandbox:true,customer:approved.campus},day);
   }
   if(id==='issue')ledger.issue(invoice,draft.testId,JSON.stringify(invoice));
-  if(id==='partial')ledger.reconcile(invoice,event(invoice,1,demoReceipts.partial,demoReceipts.fee));
-  if(id==='settle')ledger.reconcile(invoice,event(invoice,2,invoice.amount-invoice.paid));
-  if(id==='reverse')ledger.reconcile(invoice,event(invoice,3,-demoReceipts.returned));
+  if(['partial','settle','reverse'].includes(id)){
+   const gross=cents(amount),cost=id==='reverse'||!fee||/^0+([.]0{1,2})?$/.test(fee)?0:cents(fee);
+   requireCheck(cost<=gross,'Fee exceeds payment');
+   ledger.reconcile(invoice,event(invoice,invoice.seq+1,id==='reverse'?-gross:gross,cost));
+   if(id!=='reverse'){
+    index=invoice.paid===invoice.amount?7:6;
+    record({...task,done:'Manual practice receipt'});return
+   }
+  }
   if(id!=='po'||index===2)index++;
   record(task)
  }

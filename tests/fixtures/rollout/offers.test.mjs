@@ -26,7 +26,12 @@ it('tracks repeat hosts, elapsed time, partial receipts and the first year bound
  for(const title of ['Math','Science']){
   const id=book.invite({...invite,title});
   now=new Date(+now+86400000);
-  book.propose(id,'rate','150');book.decide(id,'Approved');book.draft(id);book.issue(id);
+  book.propose(id,'rate','150');book.decide(id,'Approved');book.draft(id);book.complete(id);
+  expect(()=>book.complete(id)).toThrow();
+  const row=book.list().find(r=>r.id===id);
+  expect(row.thanks).toContain('Thank you');
+  expect(row.receipt+row.reply+row.thanks).not.toMatch(/150|300|9999/);
+  book.issue(id);
   expect(()=>book.receive(id,'301')).toThrow();
   book.receive(id,'100');
   now=new Date(+now+2*86400000);

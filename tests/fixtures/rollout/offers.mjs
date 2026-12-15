@@ -36,14 +36,21 @@ export function offerBook(clock=()=>new Date()){
  }
  function propose(id,kind,amount){
   const r=get(id,'Invited');
-  Object.assign(r,price(kind,amount,r.count),{state:'Pending',submitted:clock().toISOString()})
+  Object.assign(r,price(kind,amount,r.count),{state:'Pending',submitted:clock().toISOString()});
+  messages.set(id+'-received',renderTemplate('workshop.received',partner(id)).text)
  }
  function decide(id,decision){
   const r=get(id,'Pending');
   requireCheck(['Approved','Declined'].includes(decision),'Choose approve or decline.');
-  const amount=usd(r.total)+(r.kind==='rate'?' total at '+usd(r.unit)+' per workshop':' total honorarium');
-  messages.set(id+'-decision',renderTemplate('workshop.'+decision.toLowerCase(),{...r,amount}).text);
+
+  messages.set(id+'-decision',renderTemplate('workshop.'+decision.toLowerCase(),partner(id)).text);
   Object.assign(r,{state:decision,decision,decided:clock().toISOString()})
+ }
+ function complete(id){
+  const r=get(id);
+  requireCheck(r.invoice&&!r.delivered,'Check the signed workshop and prior completion.');
+  r.delivered=clock().toISOString();
+  messages.set(id+'-thanks',renderTemplate('workshop.completed',partner(id)).text)
  }
  function draft(id){
   const r=get(id,'Approved');
@@ -68,9 +75,9 @@ export function offerBook(clock=()=>new Date()){
  }
  function list(){
   return [...records.values()].map(({invoice,...r})=>structuredClone({...r,paid:invoice?.paid??0,ref:invoice?.ref,
-    invitation:messages.get(r.id+'-invite'),reply:messages.get(r.id+'-decision')}))
+    receipt:messages.get(r.id+'-received'),thanks:messages.get(r.id+'-thanks'),invitation:messages.get(r.id+'-invite'),reply:messages.get(r.id+'-decision')}))
  }
- return {invite,partner,propose,decide,draft,issue,receive,list}
+ return {invite,partner,propose,decide,complete,draft,issue,receive,list}
 }
 export function summary(rows){
  const groups=new Map();

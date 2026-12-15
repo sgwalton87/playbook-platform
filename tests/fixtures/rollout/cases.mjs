@@ -8,6 +8,3 @@ export const gates={supplier:true,issuedPO:true,privacy:true,security:true,acces
 export const viewer={active:true,cohort:'pilot',tenant:'Cypress',award:'DEMO-01',revision:1,aggregate:true};
 export const review=r=>({snapshot:r,author:'analyst',reviewer:'independent',finance:'finance',signer:'officer'});
 export const event=(inv,seq,gross,fee=0)=>({organization:inv.organization,seller:inv.seller,route:inv.route,providerId:inv.providerId,ref:inv.ref,currency:'USD',seq,eventId:'E'+seq,verified:true,readback:true,receipt:'SIM-'+seq,gross,fee,deposit:gross-fee});
-
-// Fictional statement inputs, never applied to another agreement.
-export const demoReceipts=Object.freeze({partial:500000,fee:1000,returned:200000});

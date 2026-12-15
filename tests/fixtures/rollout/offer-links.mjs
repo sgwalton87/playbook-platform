@@ -1,7 +1,7 @@
 import {randomBytes,createHash} from 'node:crypto';
 import {createCatalog} from '../../../lib/email/template-database.mjs';
 import {renderTemplate} from '../../../lib/email/render-template.mjs';
-import {price,usd} from './pricing.mjs';
+import {price} from './pricing.mjs';
 
 const digest=v=>createHash('sha256').update(v).digest('hex');
 export function linkStore(now=Date.now){
@@ -30,11 +30,14 @@ export function linkStore(now=Date.now){
   const r=get(id);
   if(!r)throw Error();
   if(action==='read')return {state:r.state,unit:r.unit,kind:r.kind};
+  if(action==='complete'&&r.state==='Approved'){
+   mail(id,'thanks',renderTemplate('workshop.completed',{org:r.org,title:r.title,date:r.day,count:r.quantity}));
+   return {completed:true}
+  }
   if(!['Approved','Declined'].includes(action))throw Error();
   return transaction(()=>{
    if(db.prepare("UPDATE offers SET state=?,decided=? WHERE id=? AND state='Pending'").run(action,now(),id).changes!==1)throw Error();
-   const amount=usd(r.total)+(r.kind==='rate'?' total at '+usd(r.unit)+' per workshop':' total honorarium');
-   const message=renderTemplate('workshop.'+action.toLowerCase(),{org:r.org,title:r.title,date:r.day,count:r.quantity,amount});
+   const message=renderTemplate('workshop.'+action.toLowerCase(),{org:r.org,title:r.title,date:r.day,count:r.quantity});
    mail(id,'decision',message);
    return {state:action,message}
   })
@@ -46,10 +49,13 @@ export function linkStore(now=Date.now){
   if(input.action==='read')return {org:r.org,title:r.title,date:r.day,count:r.quantity};
   if(input.action!=='submit'||typeof input.amount!=='string')throw Error();
   const p=price(input.kind,input.amount,r.quantity);
+  return transaction(()=>{
   if(db.prepare("UPDATE offers SET state='Pending',token_hash=NULL,kind=?,unit=?,total=?,submitted=? WHERE token_hash=? AND state='Invited' AND expires>?").run(p.kind,p.unit,p.total,now(),hash,now()).changes!==1)throw Error();
+  mail(r.id,'receipt',renderTemplate('workshop.received',{org:r.org,title:r.title,date:r.day,count:r.quantity}));
   return {submitted:true}
+  })
  }
- return {staff,guest,mailCount:()=>db.prepare('SELECT count(*) AS n FROM test_mail').get().n,close:()=>db.close()}
+ return {staff,guest,letters:()=>db.prepare("SELECT category,content FROM test_mail").all(),mailCount:()=>db.prepare('SELECT count(*) AS n FROM test_mail').get().n,close:()=>db.close()}
 }
 
 export const offerPage=`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playbook | Workshop offer</title>

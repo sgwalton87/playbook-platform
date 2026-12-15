@@ -1,3 +1,4 @@
+import {notebook} from './notes.mjs';
 import {linkStore,offerPage} from './offer-links.mjs';
 import {createServer} from 'node:http';
 import {randomBytes} from 'node:crypto';
@@ -7,9 +8,9 @@ import {eventBook,seats} from './event-state.mjs';
 // One ephemeral test event on loopback. Capabilities never appear in request URLs.
 const token=()=>randomBytes(24).toString('hex');
 export function serve(file){
- const links=linkStore();
+ const links=linkStore(),notes=notebook();
  const html=readFileSync(file,'utf8').replace("connect-src data:;","connect-src data: 'self';");
- const host=token(),keys=new Map(seats.map(s=>[token(),s])),book=eventBook();
+ const host=token(),backup=token(),keys=new Map(seats.map(s=>[token(),s])),book=eventBook();
  const guest=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playbook • Family money night</title>
  <style>body{font:18px/1.5 system-ui;max-width:440px;margin:8vh auto;padding:24px;color:#102a45;border-top:6px solid coral}button{display:block;font:inherit;background:#096955;color:white;border:0;border-radius:10px;padding:12px;margin:14px 0}</style>
  <b>PLAYBOOK / PRACTICE EVENT</b><h1>Family money night</h1><p>Use your own guest link. Do not enter personal information.</p><p role="status"></p><label><input type="checkbox"> I agree to follow-up about this event</label>
@@ -37,9 +38,10 @@ export function serve(file){
   if(req.method!=='POST'||req.headers.origin!==base||!req.headers.authorization?.startsWith('Bearer '))return fail();
   const key=req.headers.authorization.slice(7);
   try{
-   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>1024)return fail()}
+   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>(req.url==='/notes'?4096:1024))return fail()}
    const data=JSON.parse(raw),{action,seat,consent,revision}=data;
    res.setHeader('Content-Type','application/json');
+   if(req.url==='/notes'&&(key===host||key===backup))return res.end(JSON.stringify(notes(data,key===host?'Practice staff A':'Practice staff B')));
    if(req.url==='/offer')return res.end(JSON.stringify(links.guest(key,data)));
    if(req.url==='/workshops'&&key===host)return res.end(JSON.stringify(links.staff(data,base)));
    if(req.url==='/staff'&&key===host){
@@ -57,7 +59,10 @@ export function serve(file){
  server.on('close',links.close);
  return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>{
   base='http://127.0.0.1:'+server.address().port;
-  resolve({server,url:base+'/#host='+host})
+  resolve({server,url:base+'/#host='+host,backupUrl:base+'/#host='+backup})
  }))
 }
-if(process.argv[1]?.endsWith('/local-event.mjs'))console.log((await serve(process.argv[2])).url)
+if(process.argv[1]?.endsWith('/local-event.mjs')){
+ const {url,backupUrl}=await serve(process.argv[2]);
+ console.log(url);console.log('Practice staff B · notes only',backupUrl)
+}
