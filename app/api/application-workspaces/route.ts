@@ -1,22 +1,18 @@
 import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
-import { requireLearnerAuthority, type LearnerRole } from "@/lib/auth/learner-authority";
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { ApplicationWorkspaceJourneyService, APPLICATION_TYPES, type ApplicationTaskInput, type ApplicationType } from "@/lib/pbos/application-workspace-journey";
 import { PlaybookConnector } from "@/pbos/connector/playbook-connector";
 import { PlaybookPbosRuntimeClient } from "@/pbos/connector/pbos-runtime-client";
 import { SignedPlaybookPbosTransport } from "@/pbos/connector/signed-server-transport";
-import type { PlaybookRole } from "@/pbos/connector/contracts";
+import { pbosRoleForLearner } from "@/lib/pbos/learner-role";
 
 function required(name: string): string { const value = process.env[name]; if (!value) throw new Error("Missing protected server configuration: " + name); return value; }
 function runtime() { return new PlaybookPbosRuntimeClient(new SignedPlaybookPbosTransport(required("PBOS_API_URL"), {
   organizationId: required("PBOS_ORGANIZATION_ID"), connectorId: required("PBOS_CONNECTOR_ID"),
   keyId: required("PBOS_CONNECTOR_KEY_ID"), secretBase64: required("PBOS_CONNECTOR_SECRET_BASE64")
 })); }
-
-function pbosRoleForLearner(role: LearnerRole): PlaybookRole {
-  return role === "scholar-athlete" ? "SCHOLAR_ATHLETE" : role === "transition-youth" ? "TRANSITION_YOUTH" : "SCHOLAR";
-}
 
 function applicationService(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"]) {
   const client = runtime(); const connector = new PlaybookConnector(client);
