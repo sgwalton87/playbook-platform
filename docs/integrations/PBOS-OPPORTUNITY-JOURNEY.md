@@ -7,3 +7,7 @@ The browser never submits an owner ID. The route derives ownership from the auth
 Required server-only configuration: `PBOS_API_URL`, `PBOS_ORGANIZATION_ID`, `PBOS_CONNECTOR_ID`, `PBOS_CONNECTOR_KEY_ID`, `PBOS_CONNECTOR_SECRET_BASE64`, and `PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID`.
 
 Completion requires independent typecheck, tests, lint, production build, owner-isolation tests, keyboard and screen-reader review, responsive viewports, and human certification of the exact pull-request revision.
+
+## Production availability · December 15, 2026
+
+Playbook Engineering maintains the [opportunity route](../../app/api/pbos/opportunities/route.ts) and [workspace route](../../app/api/application-workspaces/route.ts). Authenticated reads report writesAvailable based on the server configuration for each journey. This flag cannot authorize a write or prove runtime health. Missing configuration returns 503 before signed delivery. Published listings load independently. Applications require PBOS_APPLICATION_JOURNEY_APPROVAL_ID and support requests require PBOS_SUPPORT_REQUEST_APPROVAL_ID alongside the shared runtime settings. Use production registrations only. Verify signed delivery before certifying the journey.

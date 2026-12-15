@@ -44,3 +44,19 @@ it("unlocks the support form after the first workspace without a reload or a sen
   expect((screen.getByLabelText(/Authorized supporter/) as HTMLSelectElement).value).toBe("");
   expect(fetch.mock.calls.filter(([,o])=>o?.method==="POST").map(([url])=>url)).toEqual(["/api/application-workspaces"]);
 });
+
+it("keeps the labeled form readable and prevents creation when PBOS is unavailable", async () => {
+  rpc.mockResolvedValue({data:[],error:null});
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({workspaces:[],writesAvailable:false}));
+  vi.stubGlobal("fetch", fetch);
+  render(<Dashboard />);
+  const form = await screen.findByRole("form",{name:"Create application workspace"});
+  for (const name of ["Opportunity name","Opportunity type","Deadline"]) {
+    const field = screen.getByLabelText(name) as HTMLInputElement;
+    expect(field.disabled).toBe(true);
+    expect(field.closest("label")?.style.color).toBe("rgb(16, 36, 63)");
+  }
+  expect(screen.getByRole("link",{name:"browse opportunities"}).getAttribute("href")).toBe("/opportunities");
+  fireEvent.submit(form);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

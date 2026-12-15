@@ -1,3 +1,4 @@
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
@@ -105,7 +106,7 @@ export async function GET() {
     const result = await supabase.from("pbos_opportunity_recommendations").select("*").eq("owner_id", user.id)
       .order("score", { ascending: false });
     if (result.error) throw new Error(result.error.message);
-    return NextResponse.json({ matches: (result.data ?? []).map(row => serialize(row as Record<string, unknown>)) });
+    return NextResponse.json({ writesAvailable: hasJourneyConfiguration("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID"), matches: (result.data ?? []).map(row => serialize(row as Record<string, unknown>)) });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Opportunity loading failed." }, { status: 500 });
   }
@@ -115,6 +116,7 @@ export async function POST() {
   try {
     const { supabase, user } = await requireUser();
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!hasJourneyConfiguration("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Readiness guidance updates are temporarily unavailable. You can still browse published opportunities." }, { status: 503 });
     const service = new OpportunityJourneyService(repository(supabase), runtime());
     const result = await service.discover({ actorId: user.id, ownerId: user.id,
       approvalId: required("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID"), signals: await signalsForOwner(supabase, user.id) });
@@ -133,6 +135,7 @@ export async function PATCH(request: NextRequest) {
     if (!(decision === "SAVED" || decision === "DISMISSED")) {
       return NextResponse.json({ error: "Decision must be SAVED or DISMISSED." }, { status: 400 });
     }
+    if (!hasJourneyConfiguration("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Readiness guidance updates are temporarily unavailable. You can still browse published opportunities." }, { status: 503 });
     const service = new OpportunityJourneyService(repository(supabase), runtime());
     const match = await service.decide({ actorId: user.id, ownerId: user.id,
       approvalId: required("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID"), matchId: String(body.matchId ?? ""),
