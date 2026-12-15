@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import examples from "./examples.json";
 import styles from "./CourseMedia.module.css";
 
@@ -20,6 +20,25 @@ export function CourseCover({ slug }: { slug: string }) {
 
 export function CourseExample({ slug }: { slug: string }) {
   const example = exampleFor(slug);
+  const player = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function toggleNarration() {
+    const video = player.current;
+    if (!video) return;
+    if (!video.paused) {
+      video.pause();
+      return;
+    }
+    setNotice("");
+    try {
+      video.muted = false;
+      if (video.volume === 0) video.volume = 1;
+      await video.play();
+    } catch {
+      setNotice("Use the video controls or read the transcript below.");
+    }
+  }
   const [choice, setChoice] = useState<number>();
   const [failed, setFailed] = useState(false);
   if (!example) return <CourseCover slug={slug} />;
@@ -28,12 +47,19 @@ export function CourseExample({ slug }: { slug: string }) {
   return <section className={styles.example} aria-label="Practice scenario">
     <div>
       {failed ? <CourseCover slug={slug} /> :
-        <video aria-label="Animated example with music" poster={path + ".webp"}
+        <video ref={player} aria-label="Narrated example with music"
+          onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)} poster={path + "-poster.webp"}
           src={path + ".mp4"} controls playsInline preload="none" onError={() => setFailed(true)}>
           <track kind="captions" src={path + ".vtt"} srcLang="en" label="English" />
         </video>}
+      {!failed && <button type="button" onClick={toggleNarration}>
+        {playing ? "Pause video" : "Play with sound · 12 seconds"}
+      </button>}
+      {notice && <p role="alert">{notice}</p>}
       <details open={failed}>
-        <summary>{failed ? "Video unavailable. Read the steps" : "Read the 12-second example"}</summary>
+        <summary>{failed ? "Video unavailable. Read the transcript" : "Read transcript and steps"}</summary>
+        <p>{example.narration.join(" ")}</p>
         <ol>{example.steps.map(step => <li key={step}>{step}</li>)}</ol>
       </details>
     </div>
