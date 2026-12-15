@@ -1,6 +1,6 @@
 # BILL invoice access check
 
-This manual server check authenticates, checks the active organization and reads at most one invoice. It discards the result and reports only the environment and two success flags. It cannot send or create an invoice. No scheduled run or public route is installed.
+This manual server check authenticates, checks the active organization and reads at most one invoice. It discards the result and reports only the environment and two success flags. It cannot send or create an invoice. The separate [workshop register](../../docs/releases/workshop-finance.md) has independently gated read and write operations. This check installs no schedule.
 
 Finance must verify the actual app scope in BILL, organization ID and name, ownership of payment details, approved operator, permission to read receivables and zero added cost. The script trusts operator metadata and cannot determine actual scope from credentials. Keep Full access credentials disconnected. Use a dedicated Accounting data access app and a restricted runtime identity. Never relabel sandbox credentials.
 

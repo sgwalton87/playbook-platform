@@ -165,6 +165,7 @@ export default function AdminPage() {
         subtitle="Review role evidence without bypassing Scholar ownership, relationship consent, or downstream scope gates."
       />
 
+      {process.env.NEXT_PUBLIC_WORKSHOP_FINANCE==="enabled"&&<a href="/admin/workshop-finance">Workshop accounts</a>}
       <BrandVerificationDocumentLibrary />
 
       <PlaybookMetrics>
