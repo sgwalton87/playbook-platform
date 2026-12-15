@@ -150,8 +150,8 @@ export default function OpportunityMarketplace() {
     <PlaybookPage>
       <PlaybookHero eyebrow="Opportunity Marketplace" title="Real opportunities. Clear readiness guidance." subtitle="Browse human-reviewed Marketplace listings from verified organizations. Separately, use PBOS readiness guidance to understand pathways, strengths, gaps, and next steps. Playbook does not present AI/readiness templates as real opportunities." />
       <PlaybookMetrics>
-        <PlaybookMetric label="Published listings" value={catalogState === "failed" ? null : catalogState === "loading" ? "…" : String(catalog.length)} />
-        <PlaybookMetric label="Opportunity types" value={String(new Set(catalog.map((item) => item.opportunity_type)).size)} />
+        <PlaybookMetric label="Published listings" value={catalogState === "failed" ? "Unavailable" : catalogState === "loading" ? "…" : String(catalog.length)} />
+        <PlaybookMetric label="Opportunity types" value={catalogState !== "ready" ? "—" : String(new Set(catalog.map((item) => item.opportunity_type)).size)} />
         <PlaybookMetric label="Readiness guidance" value={String(activeGuidance)} />
         <PlaybookMetric label="Saved guidance" value={String(savedGuidance)} />
       </PlaybookMetrics>
