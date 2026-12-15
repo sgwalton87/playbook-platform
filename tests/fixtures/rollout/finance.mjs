@@ -72,3 +72,20 @@ export function receivablesPractice(){
  }
  return {prepare,notify}
 }
+
+// One fictional milestone. The independent reviewer compares the statement with the ledger.
+export function closeReview(inv,journal,statement){
+ const lines=journal.filter(row=>row.ref===inv.ref);
+ const sum=field=>lines.reduce((total,row)=>total+row[field],0);
+ const bank=sum('bank'),fees=sum('fee'),open=inv.amount+sum('receivable');
+ const issues=[];
+ if(lines.some(row=>row.bank+row.fee+row.receivable!==0)||bank!==inv.net||fees!==inv.fees||
+    open!==inv.amount-inv.paid||new Set(lines.map(row=>row.receipt)).size!==lines.length)issues.push('Review journal');
+ if(!statement?.verified||!statement.reviewer||!statement.preparer||statement.preparer===statement.reviewer||
+    statement.seller!==inv.seller||statement.currency!==inv.currency||statement.ref!==inv.ref||
+    statement.providerId!==inv.providerId||statement.route!==inv.route||!inv.providerId||
+    !Array.isArray(statement.entries)||statement.entries.length!==lines.length||
+    lines.some(row=>!statement.entries.some(x=>x.receipt===row.receipt&&x.bank===row.bank&&x.fee===row.fee)))issues.push('Review settlement evidence');
+ if(inv.state==='reversed')issues.push('Resolve reversal');
+ return {bank,fees,open,issues}
+}

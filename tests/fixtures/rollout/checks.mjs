@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {rehearsalQueue,sampleRows,sign,quote,approveQuote,blockers,contactAccess,learnerScope} from './partnerships.mjs';
 import {credit,approved,evidence,agreement,profile,gates,viewer,review,event} from './cases.mjs';
-import {books,handoff,receivablesPractice} from './finance.mjs';
+import {books,handoff,receivablesPractice,closeReview} from './finance.mjs';
 import {fixture,exportRows,snapshot,scope} from './reports.mjs';
 import {staffAnswer,sources} from './help.mjs';
 import {future,helpDesk} from './learner.mjs';
@@ -81,4 +81,17 @@ console.log('PASS SUPPORT-01 duplicate, absence, transfer and withdrawal. LIFE-0
  assert.throws(()=>practice.prepare(manual,lili,'2026-12-15'));
  assert.equal(receivablesPractice().prepare(manual,lili,'2026-12-15').link,null);
  console.log('PASS provider simulations, account dates, unsent draft, retry, status vs deposit, manual Lili');
+}
+{
+ const b=books(),i=b.draft(agreement,profile,'BILL');
+ b.issue(i,'SIM-CLOSE',JSON.stringify(i));
+ b.reconcile(i,event(i,1,500000,1000));b.reconcile(i,event(i,2,1000000));
+ const statement={ref:i.ref,route:'BILL',providerId:'SIM-CLOSE',currency:'USD',verified:true,seller:i.seller,
+  reviewer:'Controller',preparer:'Bookkeeper',entries:[{receipt:'SIM-1',bank:499000,fee:1000},{receipt:'SIM-2',bank:1000000,fee:0}]};
+ const check=patch=>closeReview(i,b.journal,{...statement,...patch});
+ assert.deepEqual(check({}),{bank:1499000,fees:1000,open:0,issues:[]});
+ for(const patch of [{reviewer:'Bookkeeper'},{seller:'Other'},{entries:[]},{providerId:'Other'},{verified:false}])assert.ok(check(patch).issues.length);
+ b.reconcile(i,event(i,3,-200000));
+ assert.deepEqual(check({}),{bank:1299000,fees:1000,open:200000,issues:['Review settlement evidence','Resolve reversal']});
+ console.log('PASS independent statement match, wrong seller, missing receipt, outstanding reversal');
 }

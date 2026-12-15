@@ -1,6 +1,6 @@
 import {rehearsalQueue,blockers} from './partnerships.mjs';
 import {agreement,gates,profile,viewer,review,event} from './cases.mjs';
-import {books,handoff} from './finance.mjs';
+import {books,handoff,closeReview} from './finance.mjs';
 import {fixture,snapshot,exportRows} from './reports.mjs';
 import {future} from './learner.mjs';
 import {staffAnswer,sources} from './help.mjs';
@@ -36,7 +36,7 @@ function render(){
  (!po?'<p>Open Launch checks and simulate an issued PO first.</p>':step===0?btn('route',route==='BILL'?'Try Lili instead':'Try BILL instead')+btn('draft','Prepare test draft'):
  step===1?'<p>'+handoff(inv).steps.join(' → ')+'</p>'+btn('post','Simulate Finance review and issue'):
  step<5?btn('post',['','','Post $5,000 less $10 fee','Post remaining $10,000','Reverse $2,000'][step]):'<p>Review reopened balance with Finance.</p>')+
- ledger.journal.map(j=>row(j.receipt,'Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')
+ ledger.journal.map(j=>row(j.receipt,'Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')+(inv?.providerId?'<h2>Month-end review</h2>'+closeReview(inv,ledger.journal,null).issues.map(issue=>row('Open',issue)).join('')+'<p>A second reviewer must match each receipt, fee and net deposit to the statement.</p>':'')
  }else if(tab===4){
  h='<h1>December outcomes</h1><p>DEMO-01 · Revision 1 · January 3 cutoff · Internal draft</p>'+btn('revoke',revoked?'Restore test access':'Simulate revoked access');
  try{
