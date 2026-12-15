@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+import {createSession,transition} from '../../lib/money-lab/session.mjs';
+const db=new PGlite();
+await db.exec('create schema auth;create table auth.users(id uuid primary key); create role authenticated;create role anon;create role service_role bypassrls;');
+await db.exec(readFileSync('supabase/migrations/20261215010000_money_lab_rooms.sql','utf8'));
+const host=crypto.randomUUID(),now=Date.now();
+const {row,code}=createSession(host,now);
+await db.query('insert into auth.users values($1)',[host]);
+await db.exec('set role service_role');
+await db.query('insert into money_lab_rooms(id,host_id,code_digest,join_until,expires_at,payload) values($1,$2,$3,$4,$5,$6)',[row.id,host,row.code_digest,row.join_until,row.expires_at,row.payload]);
+const learner=crypto.randomUUID(),enroll={op:'enroll',code};
+const first=transition(row,learner,false,enroll);
+assert.equal(first.result.person.alias,'Seat 1');
+assert.ok(!JSON.stringify(first).includes(learner));
+assert.throws(()=>transition(row,'x',false,enroll,now+901000));
+assert.throws(()=>transition(row,learner,false,{op:'read'}));
+assert.throws(()=>transition(row,host,true,{op:'read'},now+7200001));
+assert.throws(()=>transition(row,learner,true,{op:'read'}));
+const write=()=>db.query('update money_lab_rooms set revision=revision+1,payload=$1 where id=$2 and revision=0 returning id',[first.payload,row.id]);
+assert.equal((await write()).rows.length,1);assert.equal((await write()).rows.length,0);
+row.payload=first.payload;
+assert.equal(transition(row,learner,false,enroll).result.person.variant,first.result.person.variant);
+assert.throws(()=>transition(row,learner,false,{op:'start',n:0,rev:first.result.rev}));
+for(let i=1;i<60;i++)row.payload=transition(row,'test'+i,false,enroll).payload;
+assert.throws(()=>transition(row,'test60',false,enroll));
+for(const role of ['anon','authenticated']){
+ await db.exec('set role '+role);
+ await assert.rejects(db.query('select * from money_lab_rooms'),/permission denied/);
+ await assert.rejects(db.query('delete from money_lab_rooms'),/permission denied/);
+}
+await db.close();
+console.log('PASS PostgreSQL migration, grants, compare-and-swap, isolation, expiry, stable seats and capacity');
