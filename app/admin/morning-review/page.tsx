@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {title:"Morning review", robots:{index:false,follow:false}};
 
 // Cache only the public repository summary. No session or private profile enters the cache.
-const snapshot = unstable_cache(() => readReport(), ["playbook-morning-v1"], {revalidate:1200});
+const snapshot = unstable_cache(() => readReport(), ["playbook-morning-v2"], {revalidate:1200});
 async function loadAuthorizedReport() {
   const access = await requirePlatformOperator({requireActive:true});
   if (!access.authenticated) redirect("/login?next=/admin/morning-review");
