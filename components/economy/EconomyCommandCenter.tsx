@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { getRoleTour, getTourProgress, getContextualHelp } from "@/lib/guided-experience";
 import { buildRewardPolicyDecision, shouldRewardMessage } from "@/lib/economy-integrity";
 import { getDemoStoreCatalog, buildRedemptionTransaction } from "@/lib/store-economy";
@@ -56,11 +58,9 @@ export default function EconomyCommandCenter() {
 
   return (
     <PlaybookPage>
-      <PlaybookHero
-        eyebrow="Beta 3.4 Economy Arc"
-        title="Guided experience, rewards, store, brand partners, and NIL commerce."
-        subtitle="Playbook now has the foundation for role tours, economy integrity, store redemption, fulfillment, brand partners, and athlete campaign workflows."
-      />
+      <PlaybookHero eyebrow="Practice example" title="Explore Playbook rewards"
+        subtitle="These examples use fictional activity. Coins are for Playbook rewards. XP measures progress. Neither has cash value." />
+      <p><Link href="/store">See my actual rewards</Link></p>
 
       <PlaybookMetrics>
         <PlaybookMetric label="Tour Progress" value={`${tourProgress}%`} />

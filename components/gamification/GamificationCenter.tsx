@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { getCoinBalance, getDemoCoinLedger } from "@/lib/gamification";
 import { PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage } from "@/components/ui";
 
@@ -9,7 +11,9 @@ export default function GamificationCenter() {
 
   return (
     <PlaybookPage>
-      <PlaybookHero eyebrow="Gamification v2" title="Earn coins by building your future." subtitle="Courses, goals, evidence, support actions, milestones, invitations, and messages can reward progress." />
+      <PlaybookHero eyebrow="Practice example" title="How to earn coins"
+        subtitle="These examples use fictional activity. Coins are for Playbook rewards. XP measures progress. Neither has cash value." />
+      <p><Link href="/store">See my actual rewards</Link></p>
       <PlaybookMetrics>
         <PlaybookMetric label="Coin Balance" value={String(balance)} />
         <PlaybookMetric label="Reward Events" value={String(ledger.length)} />
