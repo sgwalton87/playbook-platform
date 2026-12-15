@@ -1,7 +1,7 @@
 import {requireCheck} from './partnerships.mjs';
 // All amounts in USD cents. No remote requests, credentials or account identifiers.
 // This ledger represents only the nonprofit rehearsal. Email is never an authorization key.
-const approvedOrganizations=Object.freeze({BILL:'SIM-NONPROFIT-AR',Lili:'SIM-NONPROFIT-MANUAL'});
+const approvedOrganizations=Object.freeze({BILL:'SIM-NONPROFIT-AR'});
 export function books(){
  const invoices=new Map(),providerIds=new Set(),journal=[],events=new Map(),receipts=new Set();
  function draft(contract,profile,route){
@@ -10,7 +10,7 @@ export function books(){
   requireCheck(q.seller==='Playbook Series Inc.' && organization && organization===approvedOrganizations[route],'Wrong provider organization');
   requireCheck(contract.executed&&contract.ref&&profile.verified&&profile.issuedPO&&
    [profile.seller,profile.bankOwner,profile.payee].every(x=>x===q.seller)&&profile.currency===q.currency&&
-   profile.routes.includes(route)&&['BILL','Lili'].includes(route)&&profile.financeApproved,'Entity or PO blocked');
+   profile.routes.includes(route)&&route==='BILL'&&profile.financeApproved,'Entity or PO blocked');
   const ref=q.id+'-annual';
   const prior=invoices.get(ref);
   if(prior){requireCheck(prior.route===route&&prior.revision===JSON.stringify(q),'Already invoiced');return prior}
@@ -46,8 +46,8 @@ export function books(){
 export function handoff(inv){
  requireCheck(inv.state==='draft','Draft required');
  const summary={seller:inv.seller,payer:inv.payer,reference:inv.ref,cents:inv.amount,currency:inv.currency,terms:inv.terms};
- return inv.route==='BILL'?{...summary,mode:'BILL v3 AR simulation',steps:['Verify customer','Prepare unsent invoice','Review hosted link privately']}:
- {...summary,mode:'Lili manual rehearsal',steps:['Finance prepares invoice in Lili','Record provider ID','Verify receipt and net deposit']};
+ requireCheck(inv.route==='BILL','Unsupported route');
+ return {...summary,mode:'BILL v3 AR simulation',steps:['Verify customer','Prepare unsent invoice','Review hosted link privately']};
 }
 
 // Provider-neutral simulation only. No notification can post cash.
@@ -57,14 +57,13 @@ export function receivablesPractice(){
   requireCheck(account?.reviewed && account.organization===inv.organization && account.seller===inv.seller && account.currency===inv.currency &&
    account.route===inv.route && /^\d{4}-\d{2}-\d{2}$/.test(day) && account.from<=day && day<=account.to,
    'Confirm current seller account');
-  const bill=inv.route==='BILL';
-  requireCheck(bill ? account.arSandbox && account.customer===inv.payer : inv.route==='Lili' && account.manual,
+  requireCheck(inv.route==='BILL' && account.arSandbox===true && account.customer===inv.payer,
    'Provider scope blocked');
   const summary=handoff(inv),key=JSON.stringify([inv.seller,inv.ref]);
   const old=prepared.get(key);
   if(old){requireCheck(old.version===JSON.stringify(summary),'Conflicting invoice');return old}
   const result=Object.freeze({version:JSON.stringify(summary),customer:inv.payer,unsent:true,
-   testId:bill?'SIM-AR-'+inv.ref:null,link:bill?'https://example.invalid/pay/'+encodeURIComponent(inv.ref):null});
+   testId:'SIM-AR-'+inv.ref,link:'https://example.invalid/pay/'+encodeURIComponent(inv.ref)});
   prepared.set(key,result);return result
  }
  function notify(inv,notice,readback){

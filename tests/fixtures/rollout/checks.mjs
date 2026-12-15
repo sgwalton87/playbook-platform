@@ -1,3 +1,4 @@
+import {cycle} from './cycle.mjs';
 import assert from 'node:assert/strict';
 import {rehearsalQueue,sampleRows,sign,quote,approveQuote,blockers,contactAccess,learnerScope} from './partnerships.mjs';
 import {credit,approved,evidence,agreement,profile,gates,viewer,review,event} from './cases.mjs';
@@ -28,7 +29,7 @@ const b=books();assert.throws(()=>b.draft(agreement,{...profile,bankOwner:'Bulle
 assert.throws(()=>b.draft(agreement,{...profile,issuedPO:false},'BILL'));
 const inv=b.draft(agreement,profile,'BILL');
 assert.equal(handoff(inv).cents,1500000);assert.equal(b.draft(agreement,profile,'BILL'),inv);
-assert.throws(()=>b.draft(agreement,{...profile,routes:['Lili']},'Lili'));
+assert.throws(()=>b.draft(agreement,{...profile,routes:['OTHER']},'OTHER'));
 assert.throws(()=>b.issue(inv,'SIM','wrong'));b.issue(inv,'SIM',JSON.stringify(inv));
 assert.throws(()=>b.issue(inv,'SIM',JSON.stringify(inv)));
 const part=event(inv,1,500000,1000);
@@ -37,9 +38,7 @@ b.reconcile(inv,part);b.reconcile(inv,part);assert.equal(inv.paid,500000);
 b.reconcile(inv,event(inv,2,1000000));assert.equal(inv.state,'deposit reconciled');
 b.reconcile(inv,event(inv,3,-200000));assert.equal(inv.amount-inv.paid,200000);
 assert.equal(b.journal.length,3);for(const j of b.journal)assert.equal(j.bank+j.receivable+j.fee,0);
-const l=books(),li=l.draft(agreement,{...profile,routes:['Lili']},'Lili');
-assert.equal(handoff(li).mode,'Lili manual rehearsal');l.issue(li,'SIM-L',JSON.stringify(li));l.reconcile(li,event(li,1,1500000));assert.equal(li.net,1500000);
-console.log('PASS BILL-01 alternate matched Lili fixture, BILL partial, replay, mismatch, fees, reversal, balanced journal');
+console.log('PASS BILL-01 BILL partial, replay, mismatch, fees, reversal, balanced journal');
 const rows=fixture(),r=snapshot(rows),out=exportRows(r,viewer,review(r));
 assert.deepEqual(r.totals,[20,16,12,9]);assert.deepEqual(out.slice(2).map(x=>x[6]),[75,56.25]);
 for(const bad of [{active:false},{tenant:'other'},{revision:2},{aggregate:false}])assert.throws(()=>exportRows(r,{...viewer,...bad},review(r)));
@@ -76,11 +75,7 @@ console.log('PASS SUPPORT-01 duplicate, absence, transfer and withdrawal. LIFE-0
  send(1,'pending');send(2,'failed');send(3,'pending');send(4,'paid to provider');send(4,'paid to provider');
  assert.equal(inv.paid,0);assert.equal(ledger.journal.length,0);
  ledger.reconcile(inv,event(inv,1,inv.amount,250));assert.equal(inv.net,inv.amount-250);
- const manual=books().draft(agreement,{...profile,routes:['Lili']},'Lili');
- const lili={...account,organization:manual.organization,route:'Lili',manual:true};
- assert.throws(()=>practice.prepare(manual,lili,'2026-12-15'));
- assert.equal(receivablesPractice().prepare(manual,lili,'2026-12-15').link,null);
- console.log('PASS provider simulations, account dates, unsent draft, retry, status vs deposit, manual Lili');
+ console.log('PASS provider simulations, account dates, unsent draft, retry, status vs deposit');
 }
 {
  const b=books(),i=b.draft(agreement,profile,'BILL');
@@ -104,7 +99,7 @@ for(const source of sources){
 }
 assert.deepEqual(staffAnswer(staff,sources,'2027-01-05'),[]);
 console.log('PASS DATA-01 staff-only source scope, expiry, revocation and retention before field read');
-for(const route of ['BILL','Lili']){
+{ const route='BILL';
  const local=books(),other=books(),p={...profile,routes:[route]};
  for(const organization of [undefined,'SIM-BULLETPROOF','SIM-CARD-ONLY']){
   assert.throws(()=>local.draft(agreement,{...p,organizations:{[route]:organization}},route),/Wrong provider organization/);
@@ -124,4 +119,23 @@ for(const route of ['BILL','Lili']){
  assert.equal(local.journal.length,1);
  assert.equal(invoice.paid,500000);
  console.log('PASS',route,'nonprofit organization, separate books, immutable route and conflicting receipt retries');
+}
+
+for(const route of ['OTHER','',undefined]){
+ assert.throws(()=>books().draft(agreement,{...profile,routes:[route],organizations:{[route]:'SIM-NONPROFIT-AR'}},route));
+}
+{
+ const blocked=cycle();
+ blocked.act('stop');assert.throws(()=>blocked.act('reply'));assert.equal(blocked.next(),null);
+ const demo=cycle();
+ assert.throws(()=>demo.act('draft'));
+ for(const action of ['reply','sign','po','draft','withdraw'])demo.act(action);
+ assert.throws(()=>demo.act('issue'));
+ demo.act('po');demo.act('issue');assert.throws(()=>demo.act('issue'));
+ demo.act('partial');demo.act('settle');demo.act('reverse');
+ const state=demo.read();
+ assert.equal(state.history.length,10);assert.equal(state.history.at(-1).balance,200000);
+ assert.equal(state.invoice.net,1299000);assert.equal(state.liveEnabled,false);
+ assert.equal(demo.next(),null);assert.throws(()=>demo.act('reverse'));
+ console.log('PASS BILL only, campus opt-out, required order, PO withdrawal, single issue, ledger and review trail');
 }

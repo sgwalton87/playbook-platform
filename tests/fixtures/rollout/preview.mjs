@@ -1,5 +1,7 @@
+import {cycle} from './cycle.mjs';
+const demo=cycle(),route='BILL';
 import {rehearsalQueue,blockers} from './partnerships.mjs';
-import {agreement,gates,profile,viewer,review,event} from './cases.mjs';
+import {agreement,gates,profile,viewer,review} from './cases.mjs';
 import {books,handoff,closeReview} from './finance.mjs';
 import {fixture,snapshot,exportRows} from './reports.mjs';
 import {future} from './learner.mjs';
@@ -10,33 +12,49 @@ const btn=(id,text)=>'<button id="'+id+'">'+text+'</button>';
 const row=(k,v)=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>';
 const options=['My queue','Agreement','Launch checks','Finance','Reports','Staff help'];
 if(window.practiceLife===true)options.push('Life Lab');
-let tab=0,po=false,route='BILL',step=0,prepay=false,revoked=false,chart=true,selected=0,car=true,shock=false,rewind=false;
+let tab=-1,prepay=false,revoked=false,chart=true,selected=0,car=true,shock=false,rewind=false;
 doc.querySelector('nav').innerHTML=options.map((title,i)=>btn('tab'+i,title)).join('');
-const ledger=books();
-let inv;
+const overview=doc.createElement('button');
+overview.id='tab-1';overview.textContent='Overview';
+doc.querySelector('nav').prepend(overview);
+function trail(history){
+ return '<h2>Review trail</h2>'+(history.length?history.slice().reverse().map(x=>row(x.sequence+' · '+x.owner,x.action+(x.balance===null?'':' · '+money(x.balance)+' due'))).join(''):'<p>Your first simulated action will appear here.</p>')
+}
+function action(){
+ const t=demo.next();
+ return t?'<section class="task"><small>Next · '+t.owner+'</small><br>'+btn('do-'+t.id,t.label)+
+ (t.id==='reply'?btn('do-stop','Simulate opt-out'):'')+'</section>':
+ '<p class="hold">'+(demo.read().stopped?'Campus opted out. Follow-up stopped.':'Controller review required. Reconcile the reversal before closing the month.')+'</p>'
+}
 function render(){
+ const {po,invoice:inv,journal,history,signed,completed,total}=demo.read();
+ overview.setAttribute('aria-pressed',String(tab===-1));
  options.forEach((_,i)=>doc.getElementById('tab'+i).setAttribute('aria-pressed',String(i===tab)));
- const statuses=blockers(agreement,{...gates,issuedPO:po,partnerAdmin:false,deposit:inv?.state==='deposit reconciled'});
+ const statuses=blockers(signed?agreement:null,{...gates,issuedPO:po,partnerAdmin:false,deposit:inv?.state==='deposit reconciled'});
  if(prepay&&inv?.state!=='deposit reconciled')statuses.push('deposit');
  let h='';
- if(tab===0){
+ if(tab===-1){
+ h='<small>Campus partnership · CY-01</small><h1>Cypress Bay University</h1><p>Practice a nonprofit agreement from first reply to month-end review. Reload to reset this fictional case.</p>'+
+ '<section class="stats"><div>Agreement<b>'+money(agreement.quote.total)+'</b></div><div>Pilot credit<b>'+money(agreement.quote.credit)+'</b></div><div>After credit<b>'+money(agreement.quote.due)+'</b></div></section>'+
+ '<p>'+completed+' of '+total+' steps complete</p><progress aria-label="Rehearsal steps" max="'+total+'" value="'+completed+'"></progress>'+action()+
+ (inv?.providerId?row('Outstanding',money(inv.amount-inv.paid))+row('Net deposits',money(inv.net)):'')+
+ '<aside class="hold"><strong>Live BILL activity on hold</strong><br>Bank details are unverified. Confirm the environment, nonprofit bank ownership, receivables access and fees with BILL. This rehearsal cannot connect or send money.</aside>'+trail(history)
+ }else if(tab===0){
  const list=[...q.rows.values()].filter(x=>x.owner);
  const current=list[selected];
  h='<h1>California outreach</h1><p>Bay territory · 20 assigned districts · 1 suppressed at import · 1 needs verification</p><label>Review district <select id="district">'+list.map((x,i)=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+x.name+'</option>').join('')+'</select></label>'+
  row('Owner',current.owner)+row('Backup',current.backup)+row('Source checked',current.sourceDate)+row('Stage',current.stop?'Do not contact':current.stage)+row('Next action',current.next||'Follow-up stopped')+row('Due',current.due||'None')+
  (current.stop?'':btn('stop','Simulate opt-out'))+'<h2>Draft for review</h2><p>'+(current.stop?'Suppressed. No message may be sent.':'Could we schedule a short conversation about your college access priorities and how your team measures student participation?')+'</p><button disabled>Sending disabled</button>'
  }else if(tab===1){
- h='<h1>Cypress Bay University</h1><p>Annual campus agreement · CY-01 · Revision 1</p>'+row('Legal seller',agreement.quote.seller)+row('Payer',agreement.quote.campus)+row('Scope',agreement.quote.scope)+row('Annual price',money(agreement.quote.total))+row('Verified pilot credit',money(agreement.quote.credit))+row('Amount due',money(agreement.quote.due))+row('Campus signature','Officer A · simulated')+row('Seller signature','Officer B · simulated')+'<button disabled>Signature requests disabled</button>'
+ h='<h1>Cypress Bay University</h1><p>Annual campus agreement · CY-01 · Revision 1</p>'+row('Legal seller',agreement.quote.seller)+row('Payer',agreement.quote.campus)+row('Scope',agreement.quote.scope)+row('Annual price',money(agreement.quote.total))+row('Verified pilot credit',money(agreement.quote.credit))+row('Amount due',money(agreement.quote.due))+row('Campus signature',signed?'Officer A · simulated':'Pending')+row('Seller signature',signed?'Officer B · simulated':'Pending')+(!signed?action():'')+'<button disabled>Signature requests disabled</button>'
  }else if(tab===2){
- h='<h1>Launch on hold</h1><p>Compare payment terms on a fictional agreement. A signed contract alone cannot open access.</p>'+btn('po',po?'Remove issued PO':'Simulate issued PO')+btn('terms',prepay?'Compare net 30':'Compare prepayment')+
- row('Terms',prepay?'Prepayment':'Net 30')+statuses.map(key=>row(...({issuedPO:['Procurement','Verify issued PO'],partnerAdmin:['Program owner','Verify campus administrator'],deposit:['Finance','Confirm net deposit']})[key])).join('')
+ h='<h1>Launch on hold</h1><p>Compare payment terms on a fictional agreement. A signed contract alone cannot open access.</p>'+(!po?action():!inv?.providerId?btn('do-withdraw','Withdraw purchase order'):'')+btn('terms',prepay?'Compare net 30':'Compare prepayment')+
+ row('Terms',prepay?'Prepayment':'Net 30')+statuses.map(key=>row(...({signatures:['Contracts','Verify signatures'],issuedPO:['Procurement','Verify issued PO'],partnerAdmin:['Program owner','Verify campus administrator'],deposit:['Finance','Confirm net deposit']})[key])).join('')
  }else if(tab===3){
- h='<h1>Invoice rehearsal</h1><p><strong>Playbook Series Inc.</strong> · Nonprofit only</p><p>BILL approval reported. Live invoicing, API access and settlement ownership still need verification. Lili is a manual example only.</p>'+btn('checkAccount','Test a mismatched account')+'<p id="accountResult" role="status"></p><p>Fictional matched-entity example. No provider connection or funds movement.</p>'+row('Provider route',route)+row('Reference','CY-01-annual')+row('Status',inv?.state||'Not issued')+
- row('Balance',money(agreement.quote.due-(inv?.paid||0)))+row('Net deposit',money(inv?.net||0))+row('Fees',money(inv?.fees||0))+
- (!po?'<p>Open Launch checks and simulate an issued PO first.</p>':step===0?btn('route',route==='BILL'?'Try Lili instead':'Try BILL instead')+btn('draft','Prepare test draft'):
- step===1?'<p>'+handoff(inv).steps.join(' → ')+'</p>'+btn('post','Simulate Finance review and issue'):
- step<5?btn('post',['','','Post $5,000 less $10 fee','Post remaining $10,000','Reverse $2,000'][step]):'<p>Review reopened balance with Finance.</p>')+
- ledger.journal.map(j=>row(j.receipt,'Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')+(inv?.providerId?'<h2>Month-end review</h2>'+closeReview(inv,ledger.journal,null).issues.map(issue=>row('Open',issue)).join('')+'<p>A second reviewer must match each receipt, fee and net deposit to the statement.</p>':'')
+ h='<h1>Invoice rehearsal</h1><p><strong>Playbook Series Inc.</strong> · Nonprofit only</p><p>BILL approval reported. Live invoicing, API access and settlement ownership still need verification.</p>'+btn('checkAccount','Test a mismatched account')+'<p id="accountResult" role="status"></p><p>Fictional matched-entity example. No provider connection or funds movement.</p>'+row('Provider route',route)+row('Reference','CY-01-annual')+row('Status',inv?.state||'Not issued')+
+ row('Outstanding',inv?.providerId?money(inv.amount-inv.paid):'Not issued')+row('Net deposit',money(inv?.net||0))+row('Fees',money(inv?.fees||0))+
+ (inv?.state==='draft'?'<p>'+handoff(inv).steps.join(' → ')+'</p>':'')+action()+
+ journal.map(j=>row(j.receipt,'Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')+(inv?.providerId?'<h2>Month-end review</h2>'+closeReview(inv,journal,null).issues.map(issue=>row('Open',issue)).join('')+'<p>A second reviewer must match each receipt, fee and net deposit to the statement.</p>':'')+trail(history)
  }else if(tab===4){
  h='<h1>December outcomes</h1><p>DEMO-01 · Revision 1 · January 3 cutoff · Internal draft</p>'+btn('revoke',revoked?'Restore test access':'Simulate revoked access');
  try{
@@ -69,15 +87,8 @@ doc.addEventListener('click',e=>{
  if(!id)return;
  if(id.startsWith('tab'))tab=Number(id.slice(3));
  if(id==='stop')q.touch([...q.rows.values()][selected].id,'Territory lead','opt out','2026-12-17');
- if(id==='po')po=!po;
+ if(id.startsWith('do-'))demo.act(id.slice(3));
  if(id==='terms')prepay=!prepay;
- if(id==='route'&&!inv)route=route==='BILL'?'Lili':'BILL';
- if(id==='draft'&&po&&!inv){inv=ledger.draft(agreement,{...profile,routes:[route]},route);step++}
- if(id==='post'&&po){
- if(step===1)ledger.issue(inv,'SIM-'+route,JSON.stringify(inv));
- else ledger.reconcile(inv,event(inv,step-1,[0,0,500000,1000000,-200000][step],step===2?1000:0));
- step++
- }
  if(id==='revoke')revoked=!revoked;
  if(id==='chart')chart=!chart;
  if(id==='car'){car=!car;rewind=false}
