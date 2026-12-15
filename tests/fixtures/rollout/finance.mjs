@@ -13,7 +13,7 @@ export function books(){
    profile.routes.includes(route)&&route==='BILL'&&profile.financeApproved,'Entity or PO blocked');
   requireCheck([q.total,q.credit,q.due].every(Number.isSafeInteger)&&q.credit>=0&&q.credit===q.eligibleCredit&&
    q.due>0&&q.total-q.credit===q.due,'Review invoice arithmetic');
-  const ref=q.id+'-annual';
+  const ref=q.id+(q.kind==='workshop'?'-workshop':'-annual');
   const prior=invoices.get(ref);
   if(prior){requireCheck(prior.route===route&&prior.revision===JSON.stringify(q),'Already invoiced');return prior}
   const inv={ref,route,organization,contractRef:contract.ref,gross:q.total,credit:q.credit,description:q.scope,revision:JSON.stringify(q),amount:q.due,seller:q.seller,payer:q.campus,currency:q.currency,
