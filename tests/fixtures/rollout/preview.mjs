@@ -31,7 +31,7 @@ function render(){
  h='<h1>Launch on hold</h1><p>Compare payment terms on a fictional agreement. A signed contract alone cannot open access.</p>'+btn('po',po?'Remove issued PO':'Simulate issued PO')+btn('terms',prepay?'Compare net 30':'Compare prepayment')+
  row('Terms',prepay?'Prepayment':'Net 30')+statuses.map(key=>row(...({issuedPO:['Procurement','Verify issued PO'],partnerAdmin:['Program owner','Verify campus administrator'],deposit:['Finance','Confirm net deposit']})[key])).join('')
  }else if(tab===3){
- h='<h1>Invoice rehearsal</h1><p>Fictional matched-entity example. No provider connection or funds movement.</p>'+row('Provider route',route)+row('Reference','CY-01-annual')+row('Status',inv?.state||'Not issued')+
+ h='<h1>Invoice rehearsal</h1><p><strong>Playbook Series Inc.</strong> · Nonprofit only</p><p>BILL approval reported. Live invoicing, API access and settlement ownership still need verification. Lili is a manual example only.</p>'+btn('checkAccount','Test a mismatched account')+'<p id="accountResult" role="status"></p><p>Fictional matched-entity example. No provider connection or funds movement.</p>'+row('Provider route',route)+row('Reference','CY-01-annual')+row('Status',inv?.state||'Not issued')+
  row('Balance',money(agreement.quote.due-(inv?.paid||0)))+row('Net deposit',money(inv?.net||0))+row('Fees',money(inv?.fees||0))+
  (!po?'<p>Open Launch checks and simulate an issued PO first.</p>':step===0?btn('route',route==='BILL'?'Try Lili instead':'Try BILL instead')+btn('draft','Prepare test draft'):
  step===1?'<p>'+handoff(inv).steps.join(' → ')+'</p>'+btn('post','Simulate Finance review and issue'):
@@ -56,6 +56,16 @@ function render(){
 doc.addEventListener('change',e=>{if(e.target.id==='district'){selected=Number(e.target.value);render()}});
 doc.addEventListener('click',e=>{
  const id=e.target.id;
+ if(id==='checkAccount'){
+  const result=doc.getElementById('accountResult');
+  try{
+   books().draft(agreement,{...profile,routes:[route],organizations:{[route]:'SIM-OTHER'}},route);
+   result.textContent='Unexpected acceptance. Stop for review.';
+  }catch(error){
+   result.textContent=error.message==='Wrong provider organization'?'Blocked. This account does not belong to the nonprofit.':'Unexpected error. Stop for review.';
+  }
+  return
+ }
  if(!id)return;
  if(id.startsWith('tab'))tab=Number(id.slice(3));
  if(id==='stop')q.touch([...q.rows.values()][selected].id,'Territory lead','opt out','2026-12-17');

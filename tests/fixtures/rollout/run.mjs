@@ -25,7 +25,8 @@ for(const width of [360,1200]){
  await shot('queue');await click('stop');await see('Do not contact');
  await click('tab1');await see('$15,000');await shot('deal');
  await click('tab2');await see('Verify issued PO');await click('po');
- await click('tab3');if(width===360)await click('route');await click('draft');
+ await click('tab3');if(width===360)await click('route');
+ await click('checkAccount');await see('Blocked. This account');await shot('account');await click('draft');
  for(let i=0;i<4;i++)await click('post');await see('reversed');await see('Resolve reversal');await see('$2,000');await shot('ledger');
  await click('tab4');await see('56.25%');await shot('report');await click('chart');await click('revoke');await see('Access denied');assert.equal(await p.getByText('56.25%',{exact:false}).count(),0);
  await click('tab5');await see('12 completed');

@@ -1,34 +1,44 @@
 import {requireCheck} from './partnerships.mjs';
 // All amounts in USD cents. No remote requests, credentials or account identifiers.
+// This ledger represents only the nonprofit rehearsal. Email is never an authorization key.
+const approvedOrganizations=Object.freeze({BILL:'SIM-NONPROFIT-AR',Lili:'SIM-NONPROFIT-MANUAL'});
 export function books(){
- const invoices=new Map(),providerIds=new Set(),journal=[],events=new Set();
+ const invoices=new Map(),providerIds=new Set(),journal=[],events=new Map(),receipts=new Set();
  function draft(contract,profile,route){
   const q=contract.quote;
+  const organization=profile.organizations?.[route];
+  requireCheck(q.seller==='Playbook Series Inc.' && organization && organization===approvedOrganizations[route],'Wrong provider organization');
   requireCheck(contract.executed&&contract.ref&&profile.verified&&profile.issuedPO&&
    [profile.seller,profile.bankOwner,profile.payee].every(x=>x===q.seller)&&profile.currency===q.currency&&
    profile.routes.includes(route)&&['BILL','Lili'].includes(route)&&profile.financeApproved,'Entity or PO blocked');
   const ref=q.id+'-annual';
   const prior=invoices.get(ref);
   if(prior){requireCheck(prior.route===route&&prior.revision===JSON.stringify(q),'Already invoiced');return prior}
-  const inv={ref,route,revision:JSON.stringify(q),amount:q.due,seller:q.seller,payer:q.campus,currency:q.currency,
+  const inv={ref,route,organization,revision:JSON.stringify(q),amount:q.due,seller:q.seller,payer:q.campus,currency:q.currency,
    terms:q.term,state:'draft',providerId:null,paid:0,net:0,fees:0,seq:0};
+  for(const key of ['organization','seller','ref','amount','currency','route','payer','revision','terms']){
+   Object.defineProperty(inv,key,{writable:false,configurable:false});
+  }
   invoices.set(ref,inv);return inv
  }
  function issue(inv,providerId,approved){
-  requireCheck(approved===JSON.stringify(inv)&&inv.state==='draft'&&providerId&&!providerIds.has(providerId),'Finance review required');
+  requireCheck(invoices.get(inv.ref)===inv&&approved===JSON.stringify(inv)&&inv.state==='draft'&&providerId&&!providerIds.has(providerId),'Finance review required');
   providerIds.add(providerId);inv.providerId=providerId;inv.state='issued'
  }
  function reconcile(inv,e){
-  requireCheck(inv.providerId&&e.route===inv.route&&e.providerId===inv.providerId&&e.ref===inv.ref&&e.seller===inv.seller&&
+  requireCheck(invoices.get(inv.ref)===inv&&inv.providerId&&e.organization===inv.organization&&e.route===inv.route&&e.providerId===inv.providerId&&e.ref===inv.ref&&e.seller===inv.seller&&
    e.currency===inv.currency&&e.verified&&e.readback&&e.eventId&&e.receipt,'Receipt mismatch');
   const key=JSON.stringify([e.route,e.providerId,e.eventId]);
-  if(events.has(key))return;
+  const fingerprint=JSON.stringify([e.seq,e.receipt,e.gross,e.fee,e.deposit]);
+  if(events.has(key)){requireCheck(events.get(key)===fingerprint,'Conflicting receipt replay');return}
+  const receiptKey=JSON.stringify([inv.organization,e.receipt]);
+  requireCheck(!receipts.has(receiptKey),'Receipt already posted');
   requireCheck(e.seq===inv.seq+1,'Review event order');
   const {gross,fee,deposit}=e;
   requireCheck([gross,fee,deposit].every(Number.isSafeInteger)&&fee>=0&&gross-fee===deposit&&
    inv.paid+gross>=0&&inv.paid+gross<=inv.amount&&gross!==0,'Unbalanced receipt');
   const delta=Object.freeze({ref:inv.ref,event:e.eventId,receipt:e.receipt,bank:deposit,fee,receivable:-gross});
-  journal.push(delta);events.add(key);inv.seq=e.seq;inv.paid+=gross;inv.net+=deposit;inv.fees+=fee;
+  journal.push(delta);events.set(key,fingerprint);receipts.add(receiptKey);inv.seq=e.seq;inv.paid+=gross;inv.net+=deposit;inv.fees+=fee;
   inv.state=gross<0?'reversed':inv.paid===inv.amount?'deposit reconciled':'partially paid'
  }
  return {draft,issue,reconcile,journal,invoices}
@@ -44,7 +54,7 @@ export function handoff(inv){
 export function receivablesPractice(){
  const prepared=new Map(),states=new Map();
  function prepare(inv,account,day){
-  requireCheck(account?.reviewed && account.seller===inv.seller && account.currency===inv.currency &&
+  requireCheck(account?.reviewed && account.organization===inv.organization && account.seller===inv.seller && account.currency===inv.currency &&
    account.route===inv.route && /^\d{4}-\d{2}-\d{2}$/.test(day) && account.from<=day && day<=account.to,
    'Confirm current seller account');
   const bill=inv.route==='BILL';
@@ -60,7 +70,7 @@ export function receivablesPractice(){
  function notify(inv,notice,readback){
   const key=JSON.stringify([inv.seller,inv.ref]);
   requireCheck(inv.providerId && inv.state==='issued' && notice.authenticated && readback.verified &&
-   [notice,readback].every(x=>x.providerId===inv.providerId && x.route===inv.route && x.seller===inv.seller &&
+   [notice,readback].every(x=>x.organization===inv.organization && x.providerId===inv.providerId && x.route===inv.route && x.seller===inv.seller &&
     x.ref===inv.ref && x.currency===inv.currency && x.amount===inv.amount) &&
    readback.status===notice.status && notice.seq===readback.seq,'Readback mismatch');
   const old=states.get(key);
@@ -82,7 +92,7 @@ export function closeReview(inv,journal,statement){
  if(lines.some(row=>row.bank+row.fee+row.receivable!==0)||bank!==inv.net||fees!==inv.fees||
     open!==inv.amount-inv.paid||new Set(lines.map(row=>row.receipt)).size!==lines.length)issues.push('Review journal');
  if(!statement?.verified||!statement.reviewer||!statement.preparer||statement.preparer===statement.reviewer||
-    statement.seller!==inv.seller||statement.currency!==inv.currency||statement.ref!==inv.ref||
+    statement.organization!==inv.organization||statement.seller!==inv.seller||statement.currency!==inv.currency||statement.ref!==inv.ref||
     statement.providerId!==inv.providerId||statement.route!==inv.route||!inv.providerId||
     !Array.isArray(statement.entries)||statement.entries.length!==lines.length||
     lines.some(row=>!statement.entries.some(x=>x.receipt===row.receipt&&x.bank===row.bank&&x.fee===row.fee)))issues.push('Review settlement evidence');
