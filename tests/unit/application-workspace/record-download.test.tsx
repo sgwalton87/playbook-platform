@@ -19,7 +19,7 @@ it("offers a manual copy without another request and clears it on account change
   const view=render(<RecordDownload owner="owner"/>);
   click();
   const link=await screen.findByRole("link");
-  expect(link.getAttribute("download")).toBe("playbook-record.json");
+  expect(link.getAttribute("download")).toBe("playbook-scholar-record.pdf");
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce();
   expect(send).toHaveBeenCalledWith("/api/record/export",expect.objectContaining({cache:"no-store",headers:{"x-record-owner":"owner"}}));
   view.rerender(<RecordDownload owner="next"/>);
@@ -44,3 +44,8 @@ it("ignores a late response after the page is hidden",async()=>{
   await act(async()=>finish(file()));
   expect(create).not.toHaveBeenCalled();
 });
+
+vi.mock("@/lib/playbook-record/print",()=>({
+  makePdf:vi.fn(async()=>new Blob(["sample"],{type:"application/pdf"})),
+  scholarSections:vi.fn(()=>[])
+}));

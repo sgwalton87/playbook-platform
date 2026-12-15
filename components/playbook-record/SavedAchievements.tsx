@@ -1,23 +1,16 @@
 "use client";
 
 import CurrentEvidence from "./CurrentEvidence";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  achievementExport, matchingAchievements, type AchievementPage, type SavedAchievement,
+  matchingAchievements, type AchievementPage, type SavedAchievement,
 } from "@/lib/playbook-record/achievement-list";
 import styles from "./SavedAchievements.module.css";
 import ReviseAchievement from "./ReviseAchievement";
 
-function Download({ items }: { items: SavedAchievement[] }) {
-  const attach = useCallback((link: HTMLAnchorElement | null) => {
-    if (!link) return;
-    const url = URL.createObjectURL(new Blob([achievementExport(items)], { type: "application/json" }));
-    link.href = url;
-    return () => URL.revokeObjectURL(url);
-  }, [items]);
-  return <a className={styles.download} ref={attach} download="playbook-achievements.json">
-    Download {items.length} {items.length === 1 ? "achievement" : "achievements"} (JSON)
-  </a>;
+import SectionPdf from "./SectionPdf";
+function Download({items}:{items:SavedAchievement[]}) {
+  return <SectionPdf items={items} label={`Download ${items.length} ${items.length===1?"achievement":"achievements"}`}/>;
 }
 
 export default function SavedAchievements({ owner }: { owner: string }) {

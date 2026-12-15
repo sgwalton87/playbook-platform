@@ -3,7 +3,7 @@
 import {useEffect, useRef, useState} from "react";
 
 const sections = ["achievements", "activities", "requirements", "credentials", "badges"];
-const filename = "playbook-record.json";
+const filename = "playbook-scholar-record.pdf";
 
 export default function RecordDownload({owner}: {owner: string}) {
   return <OwnerDownload key={owner} owner={owner} />;
@@ -67,7 +67,10 @@ function OwnerDownload({owner}: {owner: string}) {
           !(data.summary===null || typeof data.summary==="string") ||
           !sections.every(key=>Array.isArray(data[key]))) throw new Error();
       const link = document.createElement("a");
-      file.current = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+      const {makePdf,scholarSections}=await import("@/lib/playbook-record/print");
+      const blob=await makePdf("My Scholar Record",scholarSections(data));
+      if(controller.signal.aborted)return;
+      file.current = URL.createObjectURL(blob);
       link.href = file.current;
       link.download = filename;
       setUrl(file.current);
@@ -87,7 +90,7 @@ function OwnerDownload({owner}: {owner: string}) {
   return <>
     <button type="button" disabled={busy} onClick={download}
       style={{background:"var(--pb-navy)",color:"white",fontWeight:750,padding:"13px 18px",borderRadius:10}}>
-      {busy ? "Preparing…" : "Download my Record (JSON)"}
+      {busy ? "Preparing…" : "Download my Scholar Record (PDF)"}
     </button>
     <p role="status">{status}</p>
     {url && <a href={url} download={filename}>Save prepared file again</a>}
