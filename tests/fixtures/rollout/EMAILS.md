@@ -36,4 +36,4 @@ Select the annual and corrected examples in Email library for attached PDFs. Fro
 
 Choose a district under My queue. The account ID, audience, workshop, check date, next action, deadline and addressed draft follow the selected fictional account. The assignment can remain the same across districts. Contact suppression hides the draft. Never treat the sample priorities as verified district facts.
 
-PDF exports offer a second save link and a separate PDF viewer link. Open the extracted HTML directly in a browser if your message preview blocks downloads. On a phone, open the PDF and use Share, then Save to Files. A report revision or permission change invalidates the prepared link.
+Preview opens the document first. Choose Save PDF, Print, Open PDF or Close. Saving requires an explicit click. Open the extracted HTML directly in a browser if your message preview blocks downloads. On a phone, open the PDF and use Share, then Save to Files. A report revision or permission change invalidates the prepared link.

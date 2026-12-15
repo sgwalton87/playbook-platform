@@ -10,6 +10,7 @@ const file=(extra:object={})=>Response.json({version:1,exportedAt:"2026-12-14",s
 const click=()=>fireEvent.click(screen.getByRole("button"));
 beforeEach(()=>{
   vi.stubGlobal("fetch",send);
+  Object.defineProperty(HTMLDialogElement.prototype,"showModal",{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute("open","")}});
   vi.stubGlobal("URL",class extends URL {static createObjectURL=create;static revokeObjectURL=revoke});
   vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});
 });
@@ -18,9 +19,9 @@ it("offers a manual copy without another request and clears it on account change
   send.mockResolvedValueOnce(file());
   const view=render(<RecordDownload owner="owner"/>);
   click();
-  const link=await screen.findByRole("link");
+  const link=await screen.findByRole("link",{name:"Save PDF"});
   expect(link.getAttribute("download")).toBe("playbook-scholar-record.pdf");
-  expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce();
+  expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   expect(send).toHaveBeenCalledWith("/api/record/export",expect.objectContaining({cache:"no-store",headers:{"x-record-owner":"owner"}}));
   view.rerender(<RecordDownload owner="next"/>);
   expect(revoke).toHaveBeenCalledWith("blob:copy");
@@ -49,3 +50,14 @@ vi.mock("@/lib/playbook-record/print",()=>({
   makePdf:vi.fn(async()=>new Blob(["sample"],{type:"application/pdf"})),
   scholarSections:vi.fn(()=>[])
 }));
+
+it("previews the owner-scoped learning file before save or print",async()=>{
+  send.mockResolvedValueOnce(Response.json({version:1,requirements:[],credentials:[],badges:[]},
+    {headers:{"Content-Disposition":'attachment; filename="playbook-learning.json"'}}));
+  render(<RecordDownload owner="owner" learning/>);click();
+  expect((await screen.findByRole("link",{name:"Save PDF"})).getAttribute("download")).toBe("playbook-learning.pdf");
+  expect(send).toHaveBeenCalledWith("/api/record/learning",expect.objectContaining({headers:{"x-record-owner":"owner"}}));
+  expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Close"));expect(screen.queryByRole("dialog")).toBeNull();
+  expect(revoke).toHaveBeenCalledWith("blob:copy");
+});

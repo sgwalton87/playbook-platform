@@ -31,15 +31,15 @@ it("withholds incomplete downloads, retries and clears the link when no items ma
   expect(fetcher.mock.calls[1][1].headers["x-record-owner"]).toBe("test-owner");
   expect(screen.queryByRole("link")).toBeNull();
   fireEvent.click(screen.getByText("Try again"));
-  expect(await screen.findByRole("button",{name:/Download 7/})).toBeTruthy();
+  expect(await screen.findByRole("button",{name:/Preview 7/})).toBeTruthy();
   expect(screen.getAllByRole("listitem")).toHaveLength(5);
   fireEvent.click(screen.getByText("Show more"));
   expect(screen.getAllByRole("listitem")).toHaveLength(7);
   fireEvent.change(screen.getByRole("searchbox"),{target:{value:"no matches"}});
   expect(screen.queryByRole("link")).toBeNull();
-  expect(screen.queryByRole("button",{name:/Download 7/})).toBeNull();expect(revoke).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button",{name:/Preview 7/})).toBeNull();expect(revoke).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Clear search"));
-  expect(await screen.findByRole("button",{name:/Download 7/})).toBeTruthy();
+  expect(await screen.findByRole("button",{name:/Preview 7/})).toBeTruthy();
 });
 
 vi.mock("@/lib/playbook-record/print",()=>({

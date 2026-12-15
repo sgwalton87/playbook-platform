@@ -47,7 +47,7 @@ export function events(main){
    '<h2>Guest list · Revision '+revision+'</h2><p role="alert">'+error+'</p>'+
    rows.map(r=>'<article class="invoice"><b>'+r.seat+'</b> · '+(r.attended?'Attended':'Awaiting arrival')+'<p>Registered '+time(r.registered)+'<br>Arrival '+time(r.attended)+'<br>Follow-up '+(r.consent?'permitted':'off')+'</p>'+
    (r.attended?'<label>Outcome for '+r.seat+'<select data-seat="'+r.seat+'">'+outcomes.map(o=>'<option '+(o===r.outcome?'selected':'')+'>'+o+'</option>').join('')+'</select></label>':'')+'</article>').join('')+
-   (reviewed?'<div class="task">Reviewed by '+reviewed.reviewer+' · '+time(reviewed.at)+' · Revision '+reviewed.revision+'</div><button id="eventPdf">Download attendance summary (PDF)</button>':rows.length?'<button id="review">Simulate independent roster review</button>':'')+
+   (reviewed?'<div class="task">Reviewed by '+reviewed.reviewer+' · '+time(reviewed.at)+' · Revision '+reviewed.revision+'</div><button id="eventPdf">Preview attendance summary (PDF)</button>':rows.length?'<button id="review">Simulate independent roster review</button>':'')+
    '<p>Review applies only to this practice roster. Changes reopen review. No messages are sent.</p><details><summary>Activity history</summary>'+history.map(h=>'<p>'+h.seat+' · '+h.action+' · '+time(h.at)+'</p>').join('')+'</details>';
   find('guest').onchange=e=>{focus=e.target.value;draw()};
   for(const key of ['register','attend','withdraw','review'])if(find(key))find(key).onclick=()=>perform(key,focus,!!find('consent')?.checked);

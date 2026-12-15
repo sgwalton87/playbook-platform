@@ -11,7 +11,7 @@ mkdirSync(join(out,'evidence'),{recursive:true});
 const js=buildSync({entryPoints:['preview.mjs'],write:false,bundle:true,minify:true,define:{'process.env.NODE_ENV':'"production"'}}).outputFiles[0].text;
 const asset=name=>'data:image/png;base64,'+readFileSync('../../../public/brand/'+name+'.png','base64');
 const marks={'playbook-mark':asset('playbook-logo'),'scholar-vault-seal':asset('scholar-vault-seal')};
-const page=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; connect-src data:; script-src 'unsafe-inline' 'wasm-unsafe-eval'"><title>Playbook · Operations rehearsal</title><style>${readFileSync("experience.css","utf8")}
+const page=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src blob:; img-src data: blob:; style-src 'unsafe-inline'; connect-src data:; script-src 'unsafe-inline' 'wasm-unsafe-eval'"><title>Playbook · Operations rehearsal</title><style>${readFileSync("experience.css","utf8")}
 *{box-sizing:border-box}body{margin:0;color:#132e46;background:#edf3f4;font:16px/1.5 system-ui}header{background:#102a45;color:white;border-top:5px solid #ff984a;padding:20px;text-align:center}header b{letter-spacing:.12em}nav,main{margin:16px auto;max-width:890px;padding:12px}main{background:white;padding:clamp(16px,4vw,38px);border-radius:20px}h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0}button,select{border:1px solid #b3c4cb;color:#102a45;font:inherit;font-weight:650;border-radius:11px;padding:10px;margin:3px;max-width:98%;background:white;cursor:pointer}button:hover,button[aria-pressed=true],main button:enabled{background:#096955;color:white}button:disabled{opacity:.6;cursor:default}.row{border-bottom:1px solid #dfebef;padding:12px 0;display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}.row b{color:#095d54}meter{width:100%;height:26px}summary{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #e47c21}
 small{color:#8b410a;font-weight:750;letter-spacing:.1em;text-transform:uppercase}h1{margin-top:8px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{flex:auto;margin:0;font-size:15px}progress{accent-color:#096955;width:100%}.stats{display:grid;grid-template-columns:repeat(3,1fr);border-radius:14px;overflow:hidden;background:#102a45;color:#dde9ef}.stats div{padding:18px}.stats b{display:block;color:white;font-size:clamp(20px,3vw,30px)}.stats div:last-child{background:#095d54}.task,.hold{border-radius:12px;padding:18px;margin:16px 0}.task{background:#edf7f3}.task button{margin:8px 8px 0 0}main #do-stop{background:white;color:#8b3411}.hold{background:#fff3de;color:#733d16;border-left:4px solid #ed963b}button{min-height:44px}@media(max-width:560px){.stats{display:block}.stats div{display:flex;align-items:center;justify-content:space-between;padding:9px 14px}nav button{width:44%}main{margin:0 8px}.task{padding:12px}header{font-size:14px}}
 .invoice{margin:18px 0;padding:clamp(14px,3vw,28px);border:1px solid #cddddd;border-top:5px solid #076854;border-radius:14px}.invoice h2{margin:4px 0}.invoice .row:last-child{border:0;background:#edf7f3;padding:12px}.work{overflow-wrap:anywhere}.work label{display:block;font-weight:650;margin:14px 0}.work input,.work select{display:block;margin-top:5px;border:1px solid #809db0;border-radius:8px;padding:11px;font:inherit;width:100%;background:white;color:#102a45}.work button{max-width:100%;white-space:normal;margin:6px 6px 6px 0}.work pre{white-space:pre-wrap;font:inherit}.work summary{cursor:pointer;color:#095d54;font-weight:bold;padding:10px 0}.work [role=alert]{color:#932b0a}</style><header><b>PLAYBOOK / OPERATIONS</b><br>Fictional rehearsal · All external actions disabled</header><nav aria-label="Workflow"></nav><main aria-live="polite"></main><script>window.marks=${JSON.stringify(marks)};window.practiceLife=${life};${js}</script></html>`;
@@ -44,7 +44,8 @@ for(const width of [360,1200]){
  await p.selectOption('#district','1');await see('Hello Cypress district 2 team,');assert(!(await p.locator('#districtMail').innerText()).includes('district 6'));
  await click('tab-4');await see('35 of 35 templates');
  await p.selectOption('#which','statement.annual');await see('$400.00');
- await Promise.all([p.waitForEvent('download'),click('annualPdf')]);
+ await click('annualPdf');await p.locator('dialog[open]').waitFor();await see('Net paid   $400.00');
+ await Promise.all([p.waitForEvent('download'),p.click('dialog a[download]')]);await p.getByRole('button',{name:'Close',exact:true}).click();
  await p.selectOption('#which','statement.corrected');await see('$425.00');
  await p.selectOption('#which','letter.sealed');await see('Your letter is sealed.');await shot('vault');
  await click('tab-2');await actPreview();
@@ -96,15 +97,25 @@ for(const width of [360,1200]){
  await see('81.25%');await shot('corrected');await click('tab5');await see('13 completed');
  await click('tab4');await click('restore');await click('approve');await click('tab5');await see('12 completed');
  const pdf=async(id,name)=>{
+  let started=false;const watch=()=>{started=true};
+  p.on('download',watch);
+  await click(id);await p.locator('dialog[open]').waitFor();assert(!started);
+  p.off('download',watch);
+  if(id==='reportPdf'){
+   assert(await p.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+   await p.screenshot({path:join(out,'evidence','download-'+width+'.png')});
+   await p.evaluate(()=>{window.print=()=>{window.printRequested=true}});
+   await p.getByRole('button',{name:'Print',exact:true}).click();
+   assert(await p.evaluate(()=>window.printRequested));
+   await p.pdf({path:join(out,'Print.pdf')})
+  }
   const dl=p.waitForEvent('download',{timeout:8000});
-  await click(id);
+  await p.click('dialog a[download]');await p.keyboard.press('Escape');await p.locator('dialog').waitFor({state:'detached'});
   const path=join(out,name+'.pdf');await (await dl).saveAs(path);
   assert.equal(readFileSync(path).slice(0,5).toString(),'%PDF-')
  };
  await click('tab4');await pdf('reportPdf','Pilot');
- await p.getByText('Open PDF to print or save').waitFor();
- await Promise.all([p.waitForEvent('download'),p.getByText('Save file again').click()]);
- await shot('download');
+
  await p.locator('#proof').setInputFiles(join(out,'Pilot.pdf'));
  await see('Independent review required');assert.equal(await p.locator('#reportPdf').count(),0);
  await click('approve');await see('attached to revision');await shot('review');

@@ -29,7 +29,7 @@ export function library(main){
    const record=statement({contact:contacts[0],entries,year:2026,asOf:t.event==='statement.annual'?'2026-12-30':'2027-01-01'});
    showMail(find('message'),t.event,record);
    const button=document.createElement('button');
-   button.id='annualPdf';button.textContent='Download attached statement (PDF)';
+   button.id='annualPdf';button.textContent='Preview attached statement (PDF)';
    button.onclick=()=>download(button,'Workshop statement',record.sections,'Fictional accounting example');
    find('message').append(button)
   }else showMail(find('message'),t.event,example);

@@ -38,6 +38,7 @@ it("exports only the active learner's fields and rechecks authority after revoca
   };
   current.mockResolvedValue({user:{id:"owner"},supabase:{from}});
   expect((await run("?user=other")).status).toBe(400);
+  expect((await GET(new Request("https://example.org/api/record/learning",{headers:{"x-record-owner":"other"}}))).status).toBe(403);
   const result=await run();
   expect(result.status).toBe(200);
   expect(result.headers.get("content-disposition")).toContain("attachment");

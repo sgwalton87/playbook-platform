@@ -8,6 +8,8 @@ const fail = (status:number) => Response.json({error:"Unable to download your le
 export async function GET(request:Request) {
   const {user,supabase} = await requireUser();
   if (!user) return fail(401);
+  const owner=request.headers.get("x-record-owner");
+  if(owner!==null&&owner!==user.id)return fail(403);
   if (new URL(request.url).search) return fail(400);
   try {
     await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});

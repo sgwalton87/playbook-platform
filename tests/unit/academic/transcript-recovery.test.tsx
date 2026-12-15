@@ -21,7 +21,7 @@ it.each(["profiles","ag_progress","learning_credentials","student_activities"])(
   state.fail=table;
   render(<TranscriptPage/>);
   expect((await screen.findByRole("alert")).textContent).not.toContain("private failure");
-  expect(screen.queryByText("Print / Save PDF")).toBeNull();
+  expect(screen.queryByText(/Preview transcript/)).toBeNull();
   expect(screen.queryByText("A–G requirements")).toBeNull();
   state.fail="";
   fireEvent.click(screen.getByText("Retry loading transcript"));

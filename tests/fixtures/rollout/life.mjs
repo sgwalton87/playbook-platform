@@ -65,7 +65,7 @@ export function life(main){
  '<div id="spend"></div><div id="ticker"></div><section class="pair">'+buckets.map(([name,...items])=>'<div class="path"><h3>'+name+'</h3>'+items.map(item=>'<label class="expense">'+item[0]+num('e'+expenses.indexOf(item),item[1])+'</label>').join('')+'</div>').join('')+'</section>'+
  '<h3>Make room for my extras</h3>'+expenses.slice(-3).map(([name,v],i)=>'<div class="expense"><label>Extra '+(i+1)+text('x'+i,name,['Team dues','Pet care','Art supplies'][i])+'</label><label>Monthly $'+num('e'+(expenses.length-3+i),v)+'</label></div>').join('')+
  '<label>Try a one-time surprise this month<select id="shock">'+options(situations.map(([n,v])=>n+(v?' · '+cash(-v*100):'')),shock)+'</select></label>'+
- '<section class="task"><h2>What would I choose?</h2><div id="tip"></div><label>My choice<select id="pick">'+options(['Still exploring','Path A','Path B'],choice)+'</select></label><label>My next step<textarea id="reflect" maxlength="400" placeholder="Who could help me check these costs?">'+esc(reflection)+'</textarea></label><button id="lifePdf">Download my comparison (PDF)</button></section></div>';
+ '<section class="task"><h2>What would I choose?</h2><div id="tip"></div><label>My choice<select id="pick">'+options(['Still exploring','Path A','Path B'],choice)+'</select></label><label>My next step<textarea id="reflect" maxlength="400" placeholder="Who could help me check these costs?">'+esc(reflection)+'</textarea></label><button id="lifePdf">Preview my comparison (PDF)</button></section></div>';
  const get=id=>main.querySelector('#'+id);
  function update(){
   const plan=buildCompassFromScholarData({courses:[{name:course}],goals:paths.map(p=>({title:p.values[0]}))});

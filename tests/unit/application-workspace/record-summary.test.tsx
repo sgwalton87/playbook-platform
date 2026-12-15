@@ -47,7 +47,7 @@ it("exports only saved text, dismisses drafts and retries a confirmed edit with 
   const click = (text:string) => fireEvent.click(screen.getByText(text));
   fireEvent.change(input,{target:{value:"After"}});
   click("Review change");
-  fireEvent.click(screen.getByRole("button",{name:/Download saved summary/}));
+  fireEvent.click(screen.getByRole("button",{name:/Preview saved summary/}));
   const printer=await import("@/lib/playbook-record/print");
   await waitFor(()=>expect(printer.scholarSections).toHaveBeenCalledWith(expect.objectContaining({summary:"Before"})));
   click("Dismiss change");

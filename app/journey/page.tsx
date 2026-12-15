@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import SectionPdf from "@/components/playbook-record/SectionPdf";
 import FirstJourney from "@/components/journey/FirstJourney";
 
 export default function JourneyPage() {
@@ -50,19 +51,6 @@ function CareerComparison() {
     const next = [path.map((value) => value.trim())];
     setHistory(history.slice(0, cursor + 1).concat(next));
     displayGoal(cursor + 1);
-  }
-
-  function downloadGoal() {
-    setShowExport(true);
-    const blob = new Blob([goalText], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "career-goal.txt";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   async function copyGoal() {
@@ -127,16 +115,12 @@ function CareerComparison() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <button type="button" style={careerButton} disabled={cursor < 0} onClick={() => displayGoal(cursor - 1)}>Undo choice</button>
             <button type="button" style={careerButton} disabled={cursor + 1 >= history.length} onClick={() => displayGoal(cursor + 1)}>Redo choice</button>
-            {current && !embedded && (
-              <button type="button" onClick={downloadGoal} style={{ ...careerButton, background: "#071a35", color: "#fff" }}>
-                Download goal (.txt)
-              </button>
-            )}
+            {current && <SectionPdf label="Preview goal" draftTitle="My career goal" summary={goalText}/>}
             {current && !embedded && <button type="button" style={careerButton} aria-expanded={showExport}
               onClick={() => setShowExport(!showExport)}>{showExport ? "Hide goal text" : "Show text to copy"}</button>}
           </div>
           {current && embedded && (
-            <p>This embedded preview can block downloads. Copy your goal here. For a .txt file, open the preview in your browser before entering your goals.</p>
+            <p>This embedded preview can block downloads. Copy your goal here. To save a PDF, open the page in your browser.</p>
           )}
           {current && (showExport || embedded) && (
             <div style={{ marginTop: 14 }}>

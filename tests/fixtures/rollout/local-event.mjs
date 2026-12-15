@@ -29,7 +29,7 @@ export function serve(file){
  let base;
  const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
-  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src data: 'self'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'none'; frame-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: 'self'; frame-ancestors 'none'");
   const fail=()=>{res.writeHead(403);res.end()};
   if('http://'+req.headers.host!==base)return fail();
   if(req.method==='GET'&&['/','/guest','/offer'].includes(req.url)){

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {previewFile} from "@/lib/playbook-record/preview";
+import { useEffect, useState, useRef } from "react";
 import BrandPartnerVerificationGate from "@/components/brand/BrandPartnerVerificationGate";
 import { PlaybookButton, PlaybookHero, PlaybookPage } from "@/components/ui";
 import { supabase } from "@/lib/supabaseClient";
@@ -79,6 +80,13 @@ function PartnerShareWorkspace(){
   return()=>{cancelled=true;};
  },[]);
  const format=formats[selected];
+ const revision=useRef(0);
+ const close=useRef<(()=>void)|null>(null);
+ useEffect(()=>{
+  const reset=()=>{revision.current++;close.current?.()};
+  window.addEventListener("pagehide",reset);
+  return ()=>{reset();window.removeEventListener("pagehide",reset)}
+ },[org,selected]);
  async function share(){
   if(!org)return;setBusy(true);setStatus("");
   try{
@@ -94,7 +102,13 @@ function PartnerShareWorkspace(){
  }
  async function download(){
   if(!org)return;setBusy(true);setStatus("");
-  try{const blob=await makePng(org,format);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="playbook-partner-"+(selected+1)+".png";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),2000);setStatus("Image generated for download. No social account was connected or post published.");}
+  const version=revision.current;
+  try{
+   const blob=await makePng(org,format);
+   if(version!==revision.current)return;
+   close.current=previewFile(blob,"playbook-partner-"+(selected+1)+".png");
+   setStatus("Image ready for review. No social account was connected or post published.")
+  }
   catch(error){setStatus(error instanceof Error?error.message:"Image generation failed.");}finally{setBusy(false);}
  }
  return <PlaybookPage>
@@ -115,7 +129,7 @@ function PartnerShareWorkspace(){
       <textarea readOnly value={format.caption(org.name)} rows={7} style={{display:"block",width:"100%",padding:12,marginTop:8,color:"#0F172A",background:"#FFF",border:"1px solid #94A3B8",borderRadius:10}} />
      </label>
      <button type="button" onClick={()=>void navigator.clipboard.writeText(format.caption(org.name)).then(()=>setStatus("Caption copied.")).catch(()=>setStatus("Copy unavailable in this browser."))} style={primary}>Copy caption</button>
-     <button type="button" disabled={busy} onClick={()=>void download()} style={primary}>Download Instagram square image</button>
+     <button type="button" disabled={busy} onClick={()=>void download()} style={primary}>Preview Instagram square image</button>
      <button type="button" disabled={busy} onClick={()=>void share()} style={primary}>Share using my phone or browser</button>
      <p style={{fontSize:14,lineHeight:1.6,color:"#475569"}}>Sharing uses the device share sheet when supported. Automated Instagram publishing requires a separately authorized Meta account connection and approved API permissions; this page does not claim to publish on your behalf.</p>
      <a href={publicHome} style={{color:"#174EA6"}}>Public Playbook link to share</a>

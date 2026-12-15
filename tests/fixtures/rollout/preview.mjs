@@ -95,10 +95,10 @@ function render(){
     btn('missing','Remove evidence')+btn('correct','Confirm completion')+btn('restore','Restore original record')+'</section>';
  }
  if(!revoked){
-  h+='<section class="invoice"><h2>Supporting evidence</h2><p>Attach a fictional sign-in sheet or a redacted Zoom screenshot. Stored in this tab until reload. Changing evidence reopens review. Attendance alone never changes completion numbers.</p><input type="file" id="proof" aria-label="Attach practice evidence" style="max-width:100%" accept=".pdf,.png,.jpg,.jpeg"><p id="fileStatus"></p>'+(proof?btn('openProof','Download attached file')+btn('clearProof','Remove attachment'):'')+'</section>';
+  h+='<section class="invoice"><h2>Supporting evidence</h2><p>Attach a fictional sign-in sheet or a redacted Zoom screenshot. Stored in this tab until reload. Changing evidence reopens review. Attendance alone never changes completion numbers.</p><input type="file" id="proof" aria-label="Attach practice evidence" style="max-width:100%" accept=".pdf,.png,.jpg,.jpeg"><p id="fileStatus"></p>'+(proof?btn('openProof','Preview attached file')+btn('clearProof','Remove attachment'):'')+'</section>';
  }
  if(results){
-  h+='<div class="task">'+(report.read(true).stamp.action==='Sample loaded'?'Previously reviewed example · Loaded ':'Reviewed by practice reviewer B · ')+new Date(report.read(true).stamp.at).toLocaleString()+'<br>Internal report ready. External release is disabled.</div>'+btn('reportPdf','Download report (PDF)')+btn('chart',chart?'Show table':'Show chart');
+  h+='<div class="task">'+(report.read(true).stamp.action==='Sample loaded'?'Previously reviewed example · Loaded ':'Reviewed by practice reviewer B · ')+new Date(report.read(true).stamp.at).toLocaleString()+'<br>Internal report ready. External release is disabled.</div>'+btn('reportPdf','Preview report (PDF)')+btn('chart',chart?'Show table':'Show chart');
   const format=([,,,k,n,den,pct])=>[k,n+(den===null?'':den===0?' · Rate unavailable':' / '+den+' · '+Number(pct.toFixed(2))+'%')];
   h+=chart?results.map(r=>row(...format(r))+'<meter aria-label="'+r[3]+'" min="0" max="'+results[0][4]+'" value="'+r[4]+'"></meter>').join(''):
    '<table class="report"><caption>Pilot participation</caption><thead><tr><th>Stage</th><th>Count and rate</th></tr></thead><tbody>'+results.map(r=>'<tr><th scope="row">'+r[3]+'</th><td>'+format(r)[1]+'</td></tr>').join('')+'</tbody></table>';
