@@ -1,3 +1,4 @@
+import {workshops} from './workshops-ui.mjs';
 import {cycle} from './cycle.mjs';
 const demo=cycle(),route='BILL';
 import {rehearsalQueue,blockers} from './partnerships.mjs';
@@ -13,11 +14,12 @@ const btn=(id,text)=>'<button id="'+id+'">'+text+'</button>';
 const row=(k,v)=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>';
 const options=['My queue','Agreement','Launch checks','Finance','Reports','Staff help'];
 if(window.practiceLife===true)options.push('Life Lab');
-let tab=-1,prepay=false,revoked=false,chart=true,selected=0,car=true,shock=false,rewind=false;
+let tab=window.openWorkshops?-2:-1,prepay=false,revoked=false,chart=true,selected=0,car=true,shock=false,rewind=false;
 doc.querySelector('nav').innerHTML=options.map((title,i)=>btn('tab'+i,title)).join('');
 const overview=doc.createElement('button');
 overview.id='tab-1';overview.textContent='Overview';
 doc.querySelector('nav').prepend(overview);
+doc.querySelector('nav').insertAdjacentHTML('beforeend',btn('tab-2','Community workshops'));
 function invoiceCard(inv,po){
  if(!inv)return '';
  const terms=inv.terms.replace(/^net(\d+)$/,'Net $1');
@@ -45,6 +47,7 @@ function render(){
  if(prepay&&inv?.state!=='deposit reconciled')statuses.push('deposit');
  let h='';
  const {rows:results,status}=report.read(!revoked);
+ doc.getElementById('tab-2').setAttribute('aria-pressed',String(tab===-2));if(tab===-2)return workshops(main);
  if(tab===-1){
  h='<small>Campus partnership · '+agreement.quote.id+'</small><h1>'+agreement.quote.campus+'</h1><p>Practice a nonprofit agreement from first reply to month-end review. Reload to reset this fictional case.</p>'+
  '<section class="stats"><div>Agreement<b>'+money(agreement.quote.total)+'</b></div><div>Pilot credit<b>'+money(agreement.quote.credit)+'</b></div><div>After credit<b>'+money(agreement.quote.due)+'</b></div></section>'+
@@ -94,6 +97,7 @@ function render(){
 doc.addEventListener('change',e=>{if(e.target.id==='district'){selected=Number(e.target.value);render()}});
 doc.addEventListener('click',e=>{
  const id=e.target.id;
+ if(!id.startsWith('tab')&&tab===-2)return;
  if(id==='checkAccount'){
   const result=doc.getElementById('accountResult');
   try{
