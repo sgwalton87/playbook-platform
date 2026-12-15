@@ -1,3 +1,4 @@
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { NextRequest } from "next/server";
 import { privateResponse } from "@/lib/pbos/private-response";
 import { requireUser } from "@/lib/supabase/server";
@@ -20,7 +21,7 @@ export async function GET() {
     if (workspaces.error) throw new Error(workspaces.error.message);
     if (relationships.error) throw new Error(relationships.error.message);
     return privateResponse({ workspaces: workspaces.data ?? [], relationships: relationships.data ?? [],
-      categories: SUPPORT_CATEGORIES });
+      writesAvailable: hasJourneyConfiguration("PBOS_SUPPORT_REQUEST_APPROVAL_ID"), categories: SUPPORT_CATEGORIES });
   } catch {
     return privateResponse({ error: "Support request context failed." }, { status: 500 });
   }
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
       .eq("scholar_id", user.id).eq("status", "active").is("ended_at", null).contains("permissions", JSON.stringify(["support_tasks"])).maybeSingle();
     if (relationship.error) throw new Error(relationship.error.message);
     if (!relationship.data) return privateResponse({ error: "Authorized support relationship not found." }, { status: 403 });
+    if (!hasJourneyConfiguration("PBOS_SUPPORT_REQUEST_APPROVAL_ID")) return privateResponse({ error: "Sending support requests is temporarily unavailable. Please try again later." }, { status: 503 });
     const client = new PlaybookPbosRuntimeClient(new SignedPlaybookPbosTransport(required("PBOS_API_URL"), {
       organizationId: required("PBOS_ORGANIZATION_ID"), connectorId: required("PBOS_CONNECTOR_ID"),
       keyId: required("PBOS_CONNECTOR_KEY_ID"), secretBase64: required("PBOS_CONNECTOR_SECRET_BASE64")

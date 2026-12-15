@@ -31,3 +31,10 @@ export function getMissingPbosActivationConfiguration(
     key => !environment[key]?.trim()
   );
 }
+
+type JourneyApproval = "PBOS_APPLICATION_JOURNEY_APPROVAL_ID" | "PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID" | "PBOS_SUPPORT_REQUEST_APPROVAL_ID";
+
+// Configuration presence only. The signed runtime still enforces authorization.
+export function hasJourneyConfiguration(approval: JourneyApproval, env: Readonly<Record<string, string | undefined>> = process.env) {
+  return [...RUNTIME_KEYS, approval].every(key => Boolean(env[key]?.trim()));
+}

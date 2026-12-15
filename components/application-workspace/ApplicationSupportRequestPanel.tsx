@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 type Workspace = { id: string; opportunity_name: string; status: string; deadline?: string | null };
 type Relationship = { id: string; supporter_name?: string | null; supporter_email: string; relationship: string };
-type SupportContext = { workspaces: Workspace[]; relationships: Relationship[]; categories: string[] };
+type SupportContext = { writesAvailable?: boolean; workspaces: Workspace[]; relationships: Relationship[]; categories: string[] };
 
 async function fetchSupportContext(): Promise<SupportContext> {
   const response = await fetch("/api/pbos/application-support", { cache: "no-store" });
@@ -109,6 +109,7 @@ function SupportRequestForm({ onRestart }: { onRestart: () => void }) {
         <button type="button" style={primary} disabled={submitting} onClick={()=>void send()}>{submitting?"Sending…":error?"Retry request":"Send request"}</button>
       </div>
     </> : error ? <button type="button" onClick={()=>{setLoading(true);setError("");setAttempt(n=>n+1);}}>Reload support options</button>
+      : context.writesAvailable === false ? <p role="status">Sending support requests is temporarily unavailable. <Link href="/network-intelligence">Review your support network</Link></p>
       : !context.workspaces.length ? <><p>First, add the opportunity you want help with. Then choose a supporter and review your request. Creating a workspace won’t send a message.</p><p><Link href="/application-workspaces#new-application">Create an application workspace</Link></p></>
       : !context.relationships.length ? <p>No active supporter can receive tasks. <Link href="/support-network">Review your connections</Link></p>
       : <form onSubmit={event=>{event.preventDefault();if(ready)setReview(true);}} style={{display:"grid",gap:18,minWidth:0,gridTemplateColumns:"minmax(0,1fr)"}}>
