@@ -6,10 +6,11 @@ export default function SectionPdf({items,summary,label}:{items?:SavedAchievemen
   const [status,setStatus]=useState("");
   const current=useRef(0);
   useEffect(()=>{
-    const cancel=()=>{current.current++;setStatus("")};
+    const invalidate=()=>{current.current++};
+    const cancel=()=>{invalidate();setStatus("")};
     window.addEventListener("pagehide",cancel);
     document.addEventListener("visibilitychange",cancel);
-    return ()=>{current.current++;window.removeEventListener("pagehide",cancel);document.removeEventListener("visibilitychange",cancel)};
+    return ()=>{invalidate();window.removeEventListener("pagehide",cancel);document.removeEventListener("visibilitychange",cancel)};
   },[items,summary]);
   async function save(){
     const ticket=++current.current;
