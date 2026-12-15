@@ -1,3 +1,4 @@
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
 import { requireLearnerAuthority, type LearnerRole } from "@/lib/auth/learner-authority";
@@ -86,7 +87,7 @@ export async function GET() {
     const result = await supabase.from("application_workspaces").select("id,opportunity_id,opportunity_name,opportunity_type,deadline,status,delivery_state,created_at,updated_at,application_workspace_tasks(id,title,due_at,status),application_workspace_documents(id,file_name,media_type,size_bytes,created_at)")
       .eq("scholar_id", user.id).order("updated_at", { ascending: false });
     if (result.error) throw new Error(result.error.message);
-    return NextResponse.json({ workspaces: result.data ?? [] });
+    return NextResponse.json({ writesAvailable: hasJourneyConfiguration("PBOS_APPLICATION_JOURNEY_APPROVAL_ID"), workspaces: result.data ?? [] });
   } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load application workspaces." }, { status: 500 }); }
 }
 
@@ -95,6 +96,7 @@ export async function POST(request: NextRequest) {
     const { supabase, user } = await requireUser();
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     const learnerRole = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    if (!hasJourneyConfiguration("PBOS_APPLICATION_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Creating and updating applications is temporarily unavailable. Please try again later." }, { status: 503 });
     const body = await request.json() as { opportunityId?: unknown; opportunityName?: unknown; opportunityType?: unknown;
       deadline?: unknown; tasks?: unknown; requestId?: unknown };
     const opportunityType = String(body.opportunityType ?? "") as ApplicationType;
@@ -117,6 +119,7 @@ export async function PATCH(request: NextRequest) {
     const { supabase, user } = await requireUser();
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     const learnerRole = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    if (!hasJourneyConfiguration("PBOS_APPLICATION_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Creating and updating applications is temporarily unavailable. Please try again later." }, { status: 503 });
     const body = await request.json() as { workspaceId?: unknown; taskId?: unknown; action?: unknown; requestId?: unknown };
     const action = String(body.action ?? "");
     if (!["TASK_COMPLETED", "TASK_REOPENED", "APPLICATION_SUBMITTED"].includes(action)) return NextResponse.json({ error: "Application action is invalid." }, { status: 400 });
