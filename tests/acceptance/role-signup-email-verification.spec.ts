@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
 import { USER_PATHWAYS } from "@/lib/auth/userPathways";
 import { getOnboardingSteps } from "@/lib/onboarding/engine";
+import { assertLearningSources } from "./helpers/assertLearningSources";
 import { assertProfileWidgets } from "./helpers/assertProfileWidgets";
 import { fillOnboardingField } from "./helpers/fillOnboardingFields";
 import type { OnboardingData } from "@/lib/onboarding/types";
@@ -261,6 +262,7 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
       await expect(page).toHaveURL(destination);
       await page.goto("/profile");
       await expect(firstName).toHaveValue("Returned");
+      await test.step("Compare learning sources, saves and downloads", () => assertLearningSources(page, admin, role, userId));
       if (fullFields) {
         const returned = await admin.from("profiles").select("onboarding_data").eq("id", userId).single();
         expect(returned.error).toBeNull();
