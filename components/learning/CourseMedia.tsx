@@ -49,7 +49,7 @@ export function CourseExample({ slug }: { slug: string }) {
       {failed ? <CourseCover slug={slug} /> :
         <video ref={player} aria-label="Narrated example with music"
           onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
-          onEnded={() => setPlaying(false)} poster={path + ".webp"}
+          onEnded={() => setPlaying(false)} poster={path + "-poster.webp"}
           src={path + ".mp4"} controls playsInline preload="none" onError={() => setFailed(true)}>
           <track kind="captions" src={path + ".vtt"} srcLang="en" label="English" />
         </video>}

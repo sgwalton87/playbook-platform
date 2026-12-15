@@ -10,11 +10,12 @@ it.each(Object.entries(examples))("provides local media and safe practice for %s
   try {
     const { container } = render(<><CourseCover slug={slug} /><CourseExample slug={slug} /></>);
     const base = "/learning/" + example.key;
-    for (const extension of [".webp", ".mp4", ".vtt"]) {
+    for (const extension of [".webp", "-poster.webp", ".mp4", ".vtt"]) {
       expect(existsSync("public" + base + extension)).toBe(true);
     }
     expect(container.querySelector("img")?.src).toBe(location.origin + base + ".webp");
     const video = container.querySelector("video")!;
+    expect(video.getAttribute("poster")).toBe(base + "-poster.webp");
     expect(video.autoplay).toBe(false);
     expect(video.controls).toBe(true);
     expect(video.getAttribute("src")).toBe(base + ".mp4");

@@ -9,3 +9,5 @@ Select a scenario answer for feedback or retry. Open any lesson and expand Quick
 To check a new course, add its media and entry, run the learning tests, verify the cover and playback on mobile, then try both choices and check that progress remains unchanged. Verify failed media still leaves the lesson accessible.
 
 Select Play with sound to unmute and start the clip. Native playback and captions remain available. Each clip has three four-second cues and a transcript. The recorded synthetic narration was rendered offline with [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) using af_heart. No voice service runs in the app.
+
+The catalog uses 16:9 covers. In the 4:3 player, the poster and animation place the lesson text near the upper third, below captions and above playback controls. Keep this area clear when replacing media.
