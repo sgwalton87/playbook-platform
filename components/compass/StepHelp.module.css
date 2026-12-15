@@ -1,0 +1,28 @@
+.panel {
+  max-width: 38rem;
+  margin: 1rem auto;
+  padding: 1.25rem;
+  color: #10253f;
+  background: white;
+  border: 1px solid #d5dfed;
+  border-top: 5px solid #c84b10;
+  border-radius: 1rem;
+  font: 1rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.panel h1 { margin: .25rem 0; font-size: 1.65rem; }
+.panel h2 { font-size: 1.12rem; }
+.panel small { color: #79502b; font-weight: 700; }
+.panel details { margin-top: 1rem; border-top: 1px solid #d5dfed; }
+.panel summary { cursor: pointer; padding: .8rem 0; font-weight: 700; }
+.panel button {
+  background: #10253f;
+  color: white;
+  border-radius: .7rem;
+  font: inherit;
+  padding: .75rem;
+  margin: .25rem;
+  cursor: pointer;
+}
+.panel fieldset { min-width: 0; }
+.panel :focus-visible { outline: 3px solid #b53e00; outline-offset: 3px; }
