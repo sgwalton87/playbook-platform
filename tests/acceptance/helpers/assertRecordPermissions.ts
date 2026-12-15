@@ -1,3 +1,4 @@
+import { assertCampaignPermissions } from "./assertCampaignPermissions";
 import { randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -109,5 +110,9 @@ export async function assertRecordPermissions(page: Page, admin: SupabaseClient,
   } finally {
     const cleanup = await admin.auth.admin.deleteUser(peer);
     if (cleanup.error) throw cleanup.error;
+  }
+  if (role === "brand-partner") {
+    await assertCampaignPermissions(page, db, admin, actor);
+    console.log("[campaign-parity] Verified disposable partner reads, writes, withdrawal and restoration");
   }
 }
