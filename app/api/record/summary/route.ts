@@ -19,6 +19,11 @@ async function handle(request: Request, write: boolean) {
       .select("id,summary,updated_at").eq("profile_id", user.id)
       .eq("status", "active").is("deleted_at", null).limit(2);
     if (error || !data) return reply(503);
+    try {
+      await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    } catch {
+      return reply(403);
+    }
     if (data.length > 1) return reply(409);
     const row = data[0];
     return reply(200, { record: row ? { id: row.id, revision: row.updated_at, summary: row.summary } : null });

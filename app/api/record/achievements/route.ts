@@ -30,6 +30,11 @@ export async function GET(request: Request) {
   if (after) query = query.gt("id", after);
   const { data, error } = await query;
   if (error || !data) return fail(503);
+  try {
+    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+  } catch {
+    return fail(403);
+  }
   const items = data.slice(0, 100).map(row => ({
     sourceId: row.id, title: row.title, category: row.category,
     description: row.description, savedAt: row.created_at, revision: row.updated_at,

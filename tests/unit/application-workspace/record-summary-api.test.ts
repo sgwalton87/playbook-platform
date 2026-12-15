@@ -36,6 +36,11 @@ it("locks summary reads and commands to the signed-in onboarded owner", async ()
     expect((await POST(request({...body,...change}))).status).toBe(400);
   }
   expect(client.rpc).not.toHaveBeenCalled();
+  client.maybeSingle.mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:true}})
+    .mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:false}});
+  const revoked = await GET(request());
+  expect(revoked.status).toBe(403);
+  expect(await revoked.json()).toEqual({});
   const response = await GET(request());
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(await response.json()).toEqual({record:{id, summary:"Saved", revision:body.revision}});

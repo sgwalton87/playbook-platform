@@ -39,6 +39,9 @@ export async function GET(request:Request) {
       rows("learning_credentials","id,credential_name,issued_at"),
       rows("achievement_badges","id,badge_name"),
     ]);
+    try {
+      await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
+    } catch { return fail(403); }
     const {version,requirements,credentials,badges:awards} = sourceRecord({agProgress,certificates,badges});
     return Response.json({version,requirements,credentials,badges:awards},{headers:{
       ...headers,"Content-Disposition":'attachment; filename="playbook-learning.json"',
