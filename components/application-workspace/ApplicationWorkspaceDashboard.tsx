@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import ApplicationSupportRequestPanel from "@/components/application-workspace/ApplicationSupportRequestPanel";
 
 import { FormEvent, useEffect, useState } from "react";
@@ -66,12 +67,12 @@ export default function ApplicationWorkspaceDashboard() {
     }, 0);
     let active = true;
     void Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]).then(([rows, shareRows]) => { if (!active) return; setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
-      setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below.");
+      setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Add an opportunity below to unlock support requests.");
     }).catch(value => { if (active) setError(value instanceof Error ? value.message : "Unable to load application workspaces."); });
     return () => { active = false; window.clearTimeout(initialize); }; }, [access]);
 
   async function refresh() { const [rows, shareRows] = await Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]); setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
-    setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below."); }
+    setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Add an opportunity below to unlock support requests."); }
 
   async function create(event: FormEvent) { event.preventDefault(); setBusy(true); setError(null); try {
     const response = await fetch("/api/application-workspaces", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
@@ -110,6 +111,13 @@ export default function ApplicationWorkspaceDashboard() {
     finally { setBusy(false); }
   }
 
+  const formReady = access === "allowed" && workspaces !== null;
+  useEffect(() => {
+    if (formReady && window.location.hash === "#new-application") {
+      document.querySelector<HTMLInputElement>("#new-application input")?.focus();
+    }
+  }, [formReady]);
+
   if (access !== "allowed") return <PlaybookPage>
     <section style={{ maxWidth: 900, margin: "42px auto", padding: 28, background: "#FFFFFF", borderRadius: 20, color: "#0F172A" }} role={access === "restricted" ? "alert" : "status"}>
       <h1>{access === "checking" ? "Checking application workspace access…" : "Scholar-owned application workspaces"}</h1>
@@ -135,8 +143,9 @@ export default function ApplicationWorkspaceDashboard() {
     <PlaybookHero eyebrow="Application Workspace" title="Turn opportunity into action" subtitle="Track deadlines, tasks, private documents, status, and PBOS-governed progress in one durable workspace. Published Marketplace opportunity identity and deadline flow into this workspace without duplicate entry." />
     <div role="status" aria-live="polite" style={status}>{message}</div>{error && <div role="alert" aria-live="assertive" style={alert}>{error}</div>}
     {sharingAvailable === false && <div role="status" style={alert}>Applicant sharing is currently unavailable. Your application workspaces remain accessible. Sharing status could not be verified; existing access may still be active. <button disabled={busy} onClick={() => { setBusy(true); void refresh().catch(() => setError("Unable to refresh application workspaces.")).finally(() => setBusy(false)); }}>Retry sharing status</button></div>}
+    {workspaces.length > 0 && <p><Link href="/application-workspaces?view=request">Start a support request</Link> · Choose an application and review your message before sending.</p>}
     <PlaybookCard eyebrow="New application" title="Start from an opportunity">
-      <form onSubmit={create} aria-label="Create application workspace" style={form}>
+      <form id="new-application" onSubmit={create} aria-label="Create application workspace" style={form}>
         <label>Opportunity name<input required maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
         <label>Opportunity type<select value={type} onChange={event => setType(event.target.value)}><option value="college">College</option><option value="scholarship">Scholarship</option><option value="internship">Internship</option><option value="job">Job</option><option value="sponsorship">Sponsorship</option><option value="nil">NIL</option><option value="mentorship">Mentorship</option><option value="recruiting">Recruiting</option><option value="mentor">Mentor</option><option value="career">Career</option><option value="summer_program">Summer program</option><option value="competition">Competition</option><option value="grant">Grant</option><option value="volunteer">Volunteer</option><option value="research">Research</option></select></label>
         <label>Deadline<input type="date" value={deadline} onChange={event => setDeadline(event.target.value)} /></label>
@@ -156,7 +165,7 @@ export default function ApplicationWorkspaceDashboard() {
           {workspace.status === "submitted" && <PlaybookCard eyebrow="Applicant Consent" title="Choose whether the organization can review this submission"><p style={privacyCopy}>Submission does not grant access by itself. If this workspace is linked to a published Marketplace listing, you may explicitly share a narrow applicant projection. Private uploaded documents and unrelated Scholar Record data stay private.</p>{!sharingAvailable ? <p>Sharing controls are unavailable until sharing status can be verified.</p> : share?.consent_status === "active" ? <><PlaybookPill>Shared · {share.outcome_status?.replaceAll("_"," ") || "submitted"}</PlaybookPill><button disabled={busy} onClick={() => void setMarketplaceShare(workspace,false)}>Revoke organization access</button></> : <><label><input type="checkbox" checked={Boolean(consent[workspace.id])} onChange={event => setConsent(current => ({ ...current, [workspace.id]: event.target.checked }))} />I consent to share my applicant identity and submission status with the organization for this opportunity. Private documents and other Scholar Record data are excluded.</label><button disabled={busy || !consent[workspace.id]} onClick={() => void setMarketplaceShare(workspace,true)}>Share submitted application with organization</button></>}</PlaybookCard>}
         </PlaybookGrid>
       </section>; })}
-  <ApplicationSupportRequestPanel />
+  {workspaces.length > 0 && <ApplicationSupportRequestPanel />}
   </PlaybookPage>;
 }
 
