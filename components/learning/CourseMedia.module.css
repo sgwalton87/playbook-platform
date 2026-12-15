@@ -7,6 +7,7 @@
   border-radius: 18px;
   background: radial-gradient(circle, #ffb45c 0 16%, #153958 16% 30%, #0a203a 30%);
 }
+.example video { aspect-ratio: 4 / 3; }
 .cover { margin-bottom: 16px; }
 .example {
   display: grid;
