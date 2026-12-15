@@ -14,8 +14,13 @@ export function getStoreItems() {
   ] as const;
 }
 
+function isWholeCount(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
 export function canRedeem(input: { balance: number; coinPrice: number; inventory: number }) {
-  return input.balance >= input.coinPrice && input.inventory > 0;
+  return isWholeCount(input.balance) && isWholeCount(input.coinPrice) &&
+    isWholeCount(input.inventory) && input.inventory > 0 && input.balance >= input.coinPrice;
 }
 
 export function buildRedemption(input: {
@@ -23,6 +28,7 @@ export function buildRedemption(input: {
   itemId: string;
   coinPrice: number;
 }) {
+  if (!isWholeCount(input.coinPrice)) throw new RangeError("Invalid coin price.");
   return {
     scholarId: input.scholarId,
     itemId: input.itemId,
