@@ -15,6 +15,10 @@ The changes were authored by Codex. The PBOS scheduler did not run.
 | 8 | ARCH-09 | Private history distinguishes the actual actor from the reported verifier, preserves withdrawals and records times for new events. | Enforce authoritative issuers and invalidate downstream trust. Existing verification rows remain owner-writable and cannot prove independent verification. There is no historical backfill. |
 | 9 | CSR-06 | A Scholar can correct, export or remove the saved summary and reach existing link controls. PostgreSQL test exercises owner revocation and subsequent anonymous resolution. | Complete full portability, retention decisions and deletion workflows. Removing a summary leaves achievements intact. |
 
+## Checking badges from My Record
+
+Select **View badges (opens in a new tab)** below the summary to check existing badges without leaving an unsaved draft. Opening the Badges page does not confirm a change or award a badge.
+
 ## Verification and release
 
 Run `npm test -- record-summary` for the UI, projections, API and PostgreSQL fixtures.
