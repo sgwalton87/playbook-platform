@@ -2,6 +2,7 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {PlaybookPage,PlaybookHero,PlaybookCard} from "@/components/ui";
 import {usd} from "@/lib/workshop-finance/pricing.mjs";
+import { PaymentTotals } from "./PaymentTotals";
 import styles from "./register.module.css";
 
 type Booking={
@@ -116,8 +117,7 @@ export default function Register(){
       </form>}
       {b.invoice&&b.paid_cents!==null&&<>
        <p>BILL {b.invoice} · Last checked {time(b.last_sync)}</p>
-       <p>Applied {usd(b.paid_cents)} · Balance {usd(b.total_cents-b.paid_cents)}</p>
-       {b.scheduled_cents>0&&<p>Pending clearance {usd(b.scheduled_cents)} · BILL amount due {usd(b.total_cents-b.paid_cents-b.scheduled_cents)}. The balance includes pending funds.</p>}
+       <PaymentTotals total={b.total_cents} paid={b.paid_cents} scheduled={b.scheduled_cents}/>
        {b.payments?.map(p=><p key={p.payment_id}>{p.paid_day} · {p.payment_id} · {usd(p.cents)}</p>)}
        <button disabled={!data.read} onClick={()=>act("sync",ref)}>Refresh from BILL</button>
       </>}
