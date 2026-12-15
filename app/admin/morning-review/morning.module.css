@@ -1,0 +1,51 @@
+.report {
+  box-sizing: border-box;
+  background: #edf2f6;
+  color: #102944;
+  font: 16px/1.55 system-ui, sans-serif;
+  max-width: 1050px;
+  margin: auto;
+  padding: clamp(12px, 3vw, 34px);
+  padding-bottom: calc(120px + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+.report * { box-sizing: border-box }
+.report :is(header, article, section) {
+  background: white;
+  border-radius: 18px;
+  padding: clamp(18px, 3vw, 32px);
+  margin: 0 0 16px;
+}
+.report header { background:#0b2039; color:white }
+.report header img { float:right; margin-left:10px }
+.report small { font-size:13px; font-weight:bold; letter-spacing:.11em; color:#93510e; text-transform:uppercase }
+.report header small {color:#ffc380}
+.report p {margin:1em 0}
+.report header p {color:#d8e6f3;max-width:700px}
+.report :is(h1,h2,h3) {font-weight:700;line-height:1.18;margin:10px 0;letter-spacing:normal;color:inherit}
+.report h1 {font-size:clamp(27px,4vw,46px)}
+.report h2 {font-size:24px}
+.report h3 {font-size:15px;margin-top:24px}
+.report a, .report button {color:#075d56;font-weight:700;text-decoration:underline}
+.report button {font-size:inherit;cursor:pointer;background:transparent;border:none;padding:10px 6px}
+.report .action {display:inline-block;margin:5px 10px 5px 0;background:#096458;color:white;text-decoration:none;padding:11px 15px;border-radius:9px}
+.report :is(a,button,summary):focus-visible {outline:3px solid #bf5210;outline-offset:4px}
+.report blockquote {font-size:15px;overflow-wrap:anywhere;background:#f2f6f8;border-left:3px solid #18786e;padding:16px;margin:10px 0 0;user-select:all}
+.grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.report li {margin-bottom:.65em}
+.report ol {padding-left:22px;list-style:decimal}
+.report ul {padding-left:22px;list-style:disc}
+.report summary {font-weight:700;cursor:pointer;padding:14px 0}
+.report details img {display:block;width:100%;height:auto;max-width:920px;border:1px solid #cdd7dd}
+.report details img[width="360"] {max-width:360px;margin:auto}
+.report details {border-top:1px solid #d5dee4;margin-top:12px}
+.report footer {font-size:14px;padding:0 12px 18px}
+@media(max-width:760px) {.grid {display:block}}
+@media print {
+  .report {background:white;padding:0}
+  .report header, .report header p, .report header small {background:white;color:black}
+  .report button, .report header img {display:none}
+  .grid {display:block}
+  .report article {break-inside:avoid}
+  .report details img {max-height:70vh;object-fit:contain}
+}
