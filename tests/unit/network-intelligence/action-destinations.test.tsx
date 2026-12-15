@@ -11,7 +11,7 @@ const list=()=>Response.json({invitations:[invitation],more:false});
 const click=(label:string)=>fireEvent.click(screen.getByRole("button",{name:label}));
 
 it("opens real destinations instead of fake acceptance",async()=>{
-  const fetch=vi.fn().mockResolvedValue(Response.json({version:1,pending:1,helpers:1,active:1}));
+  const fetch=vi.fn().mockResolvedValue(Response.json({version:1,pending:1,helpers:1,active:1,requestsAvailable:true}));
   vi.stubGlobal("fetch",fetch);
   render(<Network/>);
   expect((await screen.findByText("View pending invitations")).getAttribute("href")).toBe("/invitations?view=pending");

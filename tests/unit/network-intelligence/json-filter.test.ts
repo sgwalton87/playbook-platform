@@ -27,5 +27,5 @@ it("sends a JSON array for helper counts using the installed Supabase client",as
   expect(helpers[0].searchParams.get("permissions")).toBe('cs.["support_tasks"]');
   expect(helpers[0].searchParams.get("scholar_id")).toBe("eq.owner");
   expect(helpers[0].searchParams.get("ended_at")).toBe("is.null");
-  expect(await response.json()).toEqual({version:1,active:0,pending:0,helpers:0});
+  expect(await response.json()).toEqual({version:1,active:0,pending:0,helpers:0,requestsAvailable:false});
 });
