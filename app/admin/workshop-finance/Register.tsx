@@ -11,7 +11,7 @@ type Booking={
  mail:{event:string;state:string}[];payments:{payment_id:string;cents:number;paid_day:string}[]|null;
 };
 type Partner={id:string;name:string;email:string;enabled:boolean;bookings:Booking[]|null;notes:{id:string;created_at:string;author:string;body:string}[]|null};
-type RegisterData={partners:Partner[];mail:boolean;read:boolean;write:boolean};
+type RegisterData={partners:Partner[];mail:boolean;probe:boolean;read:boolean;write:boolean};
 async function request(body:object){
  const response=await fetch("/api/workshop-finance",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
  if(!response.ok)throw Error();
@@ -40,6 +40,11 @@ export default function Register(){
    const fresh=await request({action:"list"});
    if(!document.hidden)setData(fresh);
    form?.reset();
+   if(action==="check-bill"){
+    if(!result.organizationMatched||!result.invoiceRead||!result.checkedAt)throw Error();
+    show("BILL confirmed Playbook Series Inc. and invoice access at "+time(result.checkedAt)+". No invoices were saved or changed.");
+    return;
+   }
    show(result.mail?"Email status · "+result.mail:"Register updated.");
   }catch{
    show("Action unconfirmed. Check the latest status before trying again.");
@@ -61,6 +66,9 @@ export default function Register(){
   {data&&<fieldset disabled={busy} className={styles.register}>
    <PlaybookCard title="Partners">
     <p>Email {data.mail?"enabled":"on hold"} · BILL reads {data.read?"enabled":"off"} · Invoice creation {data.write?"enabled":"off"}</p>
+    {data.probe&&<button type="button" onClick={()=>{
+     if(confirm("Verify Playbook Series Inc. and read up to one invoice from BILL? No invoice details will be saved."))void act("check-bill")
+    }}>Check BILL connection</button>}
     <p>Refresh each invoice to read BILL. Payment amounts reflect invoice allocations. Verify bank deposits separately.</p>
     <details><summary>Add a partner</summary><form onSubmit={submit("partner")}>
      <label>Legal organization name<input name="name" maxLength={180} required/></label>
