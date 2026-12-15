@@ -95,3 +95,12 @@ console.log('PASS SUPPORT-01 duplicate, absence, transfer and withdrawal. LIFE-0
  assert.deepEqual(check({}),{bank:1299000,fees:1000,open:200000,issues:['Review settlement evidence','Resolve reversal']});
  console.log('PASS independent statement match, wrong seller, missing receipt, outstanding reversal');
 }
+for(const source of sources){
+ for(const patch of [{revoked:true},{purpose:'student'},{audience:'learner'},{tenant:'other'},{revision:2},
+  {consent:null},{fields:['safeFact','bank']},{expires:'2026-12-15'},{deleteBy:'2026-12-15'},{start:'2026-02-31'}]){
+  const denied={...source,policy:{...source.policy,...patch},get safeFact(){throw Error('Read before authorization')}};
+  assert.deepEqual(staffAnswer(staff,[denied]),[]);
+ }
+}
+assert.deepEqual(staffAnswer(staff,sources,'2027-01-05'),[]);
+console.log('PASS DATA-01 staff-only source scope, expiry, revocation and retention before field read');
