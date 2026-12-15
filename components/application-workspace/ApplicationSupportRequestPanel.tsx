@@ -109,7 +109,7 @@ function SupportRequestForm({ onRestart }: { onRestart: () => void }) {
         <button type="button" style={primary} disabled={submitting} onClick={()=>void send()}>{submitting?"Sending…":error?"Retry request":"Send request"}</button>
       </div>
     </> : error ? <button type="button" onClick={()=>{setLoading(true);setError("");setAttempt(n=>n+1);}}>Reload support options</button>
-      : !context.workspaces.length ? <p>Start an application before asking for help. <Link href="/application-workspaces">Create an application workspace</Link></p>
+      : !context.workspaces.length ? <><p>First, add the opportunity you want help with. Then choose a supporter and review your request. Creating a workspace won’t send a message.</p><p><Link href="/application-workspaces#new-application">Create an application workspace</Link></p></>
       : !context.relationships.length ? <p>No active supporter can receive tasks. <Link href="/support-network">Review your connections</Link></p>
       : <form onSubmit={event=>{event.preventDefault();if(ready)setReview(true);}} style={{display:"grid",gap:18,minWidth:0,gridTemplateColumns:"minmax(0,1fr)"}}>
         <p>Only supporters with task permission appear here. You’ll review the request before sending.</p>
