@@ -133,6 +133,9 @@ function OwnerSummary({ owner }: { owner: string }) {
         )}
       </>}
       <button className={styles.reload} disabled={busy} onClick={() => refresh("")}>Reload saved record</button>
+      <a className={styles.manage} href="/badges" target="_blank" rel="noopener noreferrer">
+        View badges (opens in a new tab)
+      </a>
       <a className={styles.manage} href="/recruiting/nil/media-kit">Manage shared links</a>
     </section>
   );

@@ -27,8 +27,13 @@ it("discards an old identity response after logout and verifies the next account
   expect(screen.getByText("Sign in required")).toBeTruthy();
   await act(async () => change("SIGNED_IN",{user:{id:"new"}}));
   expect(await screen.findByText("Form new")).toBeTruthy();
+  const badges = screen.getByRole("link", { name: /View badges .*new tab/ });
+  expect(badges.getAttribute("href")).toBe("/badges");
+  expect(badges.getAttribute("target")).toBe("_blank");
+  expect(badges.getAttribute("rel")).toContain("noopener");
   act(() => change("SIGNED_OUT"));
   expect(screen.queryByText("Form new")).toBeNull();
+  expect(screen.queryByRole("link", { name: /View badges/ })).toBeNull();
 });
 
 it("exports only saved text, dismisses drafts and retries a confirmed edit with one key", async () => {
