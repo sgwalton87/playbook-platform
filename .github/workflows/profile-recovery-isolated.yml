@@ -153,6 +153,8 @@ jobs:
           done
           tail -n 100 /tmp/pbos-profile-recovery-app.log
           exit 1
+      - name: Install PDF text extraction for Scholar download assertions
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Certify Family onboarding profile save and reload first

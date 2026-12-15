@@ -396,12 +396,12 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
       await page.reload();
       await expect(draft).toHaveValue(text);
       const [download] = await Promise.all([
-        page.waitForEvent("download"), page.getByRole("link", {name:"Export saved summary (JSON)"}).click(),
+        page.waitForEvent("download"), page.getByRole("button", {name:"Download saved summary (PDF)"}).click(),
       ]);
-      const {readFile} = await import("node:fs/promises");
-      expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual({
-        version:1, summary:text, updatedAt:expect.any(String),
-      });
+      const {execFileSync}=await import("node:child_process");
+      const extract=(path:string)=>execFileSync("pdftotext",[path,"-"],{encoding:"utf8"}).replace(/\s+/g," ");
+      expect(download.suggestedFilename()).toBe("playbook-summary.pdf");
+      expect(extract(await download.path())).toContain(text);
       await click("Remove summary");
       await confirm("Confirm removal");
       expect(await stored()).toBeNull();
@@ -442,14 +442,13 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
           await panel.getByRole("searchbox").fill("project");
           await expect(panel.getByText("101 of 102 match")).toBeVisible();
           const [file] = await Promise.all([
-            page.waitForEvent("download"), panel.getByRole("link",{name:/Download 101 achievements/}).click(),
+            page.waitForEvent("download"), panel.getByRole("button",{name:/Download 101 achievements/}).click(),
           ]);
-          const contents = await readFile(await file.path(),"utf8");
-          const result = JSON.parse(contents) as {version:number;achievements:{title:string}[]};
-          expect(result.version).toBe(1);
-          expect(result.achievements).toHaveLength(101);
-          expect(new Set(result.achievements.map(item=>item.title))).toEqual(
-            new Set(Array.from({length:101},(_,i)=>"Project "+i)));
+          expect(file.suggestedFilename()).toBe("playbook-achievements.pdf");
+          const contents=extract(await file.path());
+          const titles=contents.match(/Project \d+/g)??[];
+          expect(titles).toHaveLength(101);
+          expect(new Set(titles)).toEqual(new Set(Array.from({length:101},(_,i)=>"Project "+i)));
           expect(contents).not.toMatch(/metadata|private|profile_id|record_id|playbook_records|ai_context/);
         } finally {
           const cleanup = await admin.auth.admin.deleteUser(unrelated);

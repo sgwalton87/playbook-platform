@@ -31,13 +31,18 @@ it("withholds incomplete downloads, retries and clears the link when no items ma
   expect(fetcher.mock.calls[1][1].headers["x-record-owner"]).toBe("test-owner");
   expect(screen.queryByRole("link")).toBeNull();
   fireEvent.click(screen.getByText("Try again"));
-  expect(await screen.findByRole("link",{name:/Download 7/})).toBeTruthy();
+  expect(await screen.findByRole("button",{name:/Download 7/})).toBeTruthy();
   expect(screen.getAllByRole("listitem")).toHaveLength(5);
   fireEvent.click(screen.getByText("Show more"));
   expect(screen.getAllByRole("listitem")).toHaveLength(7);
   fireEvent.change(screen.getByRole("searchbox"),{target:{value:"no matches"}});
   expect(screen.queryByRole("link")).toBeNull();
-  expect(revoke).toHaveBeenCalledWith("blob:example");
+  expect(screen.queryByRole("button",{name:/Download 7/})).toBeNull();expect(revoke).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Clear search"));
-  expect(await screen.findByRole("link")).toBeTruthy();
+  expect(await screen.findByRole("button",{name:/Download 7/})).toBeTruthy();
 });
+
+vi.mock("@/lib/playbook-record/print",()=>({
+  makePdf:vi.fn(async()=>new Blob(["sample"],{type:"application/pdf"})),
+  scholarSections:vi.fn(()=>[])
+}));

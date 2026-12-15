@@ -1,4 +1,5 @@
 "use client";
+import SectionPdf from "./SectionPdf";
 
 import SummarySuggestion from "./SummarySuggestion";
 import styles from "./SummaryReview.module.css";
@@ -89,10 +90,7 @@ function OwnerSummary({ owner }: { owner: string }) {
       {record === null && <p>Create your first achievement below, then reload your record.</p>}
       {record && <>
         <p>{record.summary || "No summary saved."}</p>
-        {record.summary && <a download="playbook-summary.json"
-          href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
-            version: 1, summary: record.summary, updatedAt: record.revision,
-          }, null, 2))}>Export saved summary (JSON)</a>}
+        {record.summary && <SectionPdf summary={record.summary} label="Download saved summary"/>}
         {proposal ? (
           <div className={styles.review}>
             <h3>{proposal.summary === null ? "Remove the saved summary?" : "Review your change"}</h3>
