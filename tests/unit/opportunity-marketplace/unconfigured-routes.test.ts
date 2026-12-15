@@ -6,7 +6,8 @@ import { POST as create, PATCH as update } from "@/app/api/application-workspace
 
 const auth = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase/server", () => ({ requireUser: auth }));
-vi.mock("@/lib/auth/learner-authority", () => ({ requireLearnerAuthority: async () => "scholar" }));
+const authority = vi.hoisted(() => vi.fn(async () => "scholar"));
+vi.mock("@/lib/auth/learner-authority", () => ({ requireLearnerAuthority: authority }));
 
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
@@ -24,4 +25,12 @@ it("checks authentication before returning a safe outage response with no writes
   }
   expect(from).not.toHaveBeenCalled();
   expect(rpc).not.toHaveBeenCalled();
+});
+
+it("denies guidance writes before contacting PBOS when learner authority is missing", async () => {
+  auth.mockResolvedValue({user:{id:"fixture"},supabase:{}});
+  authority.mockRejectedValue(new Error("private database detail"));
+  const response = await discover();
+  expect(response.status).toBe(403);
+  expect(await response.text()).not.toContain("private database detail");
 });
