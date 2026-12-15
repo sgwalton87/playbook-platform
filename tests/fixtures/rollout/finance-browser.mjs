@@ -12,7 +12,7 @@ const out=process.argv[2];mkdirSync(out,{recursive:true});
 const user='22000000-0000-4000-9000-000000000007';
 const db=new PGlite(),mail=[];
 const originalFetch=globalThis.fetch;
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'});
+const browser=await chromium.launch({args:['--run-all-compositor-stages-before-draw','--disable-threaded-scrolling'],executablePath:process.env.CHROMIUM||'/usr/bin/chromium'});
 try{
  await db.exec(`create role anon;create role authenticated;create schema auth;
  create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
@@ -46,7 +46,7 @@ try{
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==origin)return route.abort();
-  if(url.pathname==='/admin/workshop-finance')return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px/1.5 system-ui;background:#eef3f7}*{box-sizing:border-box}'+css+'</style><aside style="text-align:center;background:#fff0cb;color:#552100;padding:.6rem;font-weight:700">Rehearsal only · Simulated BILL and email · No live transactions</aside><div></div><script>'+js+'</script>'});
+  if(url.pathname==='/admin/workshop-finance')return route.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px/1.5 system-ui;background:#eef3f7}*{box-sizing:border-box}'+css+'</style><aside style="text-align:center;background:#fff0cb;color:#552100;padding:.6rem;font-weight:700">Rehearsal only · Simulated BILL and email · No live transactions</aside><div></div><script>'+js+'</script>'});
   if(!['/api/workshop-finance','/workshop-offer'].includes(url.pathname))return route.abort();
   const result=url.pathname==='/workshop-offer'?GET():await POST(new Request(req.url(),{headers:req.headers(),method:'POST',body:req.postData()}));
   return route.fulfill({status:result.status,body:await result.text(),headers:Object.fromEntries(result.headers.entries())})
@@ -86,7 +86,9 @@ try{
  await staff.setViewportSize({width:360,height:820});
  assert(await staff.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await staff.setViewportSize({width:360,height:await staff.evaluate(()=>document.documentElement.scrollHeight)});
- await staff.screenshot({path:join(out,'register-mobile.png'),animations:'disabled'});
+ await staff.evaluate(()=>window.scrollTo(0,0));
+ await staff.evaluate(async()=>{await document.fonts.ready;await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))});
+ await staff.screenshot({path:join(out,'register-mobile.png'),fullPage:true,animations:'disabled'});
  const org='008Example';
  let created,paid=false,attempts=0,exchanges=0;
  globalThis.fetch=async(url,init)=>{
@@ -147,6 +149,7 @@ try{
  await staff.getByText(/BILL confirmed Playbook Series Inc/).waitFor();
  assert.equal(attempts,0);assert.equal(exchanges,1);
  await staff.evaluate(()=>window.scrollTo(0,0));
+ await staff.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
  await staff.screenshot({path:join(out,'simulated-connection.png'),animations:'disabled'});
  assert(await staff.getByText('Create unsent BILL invoice').isDisabled());
  Object.assign(env,{BILL_PRODUCTION_CONNECTION_CHECK:'',BILL_PRODUCTION_READBACK:'enabled',BILL_PRODUCTION_CREATE_INVOICES:'enabled'});
