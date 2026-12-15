@@ -3,12 +3,12 @@ import {communityPartnerAuthorityReady} from '../../../lib/community-partner-ver
 
 export function requireCheck(ok,reason){if(!ok)throw Error(reason)}
 export function queue(){
- const rows=new Map(),issues=new Set(),history=[];
+ const undoable=new Map(),rows=new Map(),issues=new Set(),history=[];
  function preview(input){
   for(const r of input){
    if(!/^CA-TEST-\d{3}$/.test(r.id)||!r.verified||!r.sourceDate){issues.add(r.key);continue}
    const old=rows.get(r.id);
-   if(old){if(old.name!==r.name)issues.add(r.key);if(r.stop)old.stop=true;continue}
+   if(old){if(old.name!==r.name)issues.add(r.key);if(r.stop){old.stop=true;undoable.delete(r.id)};continue}
    rows.set(r.id,{...r,stage:'Ready',owner:null,next:null});
   }
  }
@@ -22,12 +22,19 @@ export function queue(){
  function touch(id,by,outcome,at){
   const r=rows.get(id);
   requireCheck(r&&r.owner===by&&!r.stop&&['draft','reply','bounce','opt out','pause'].includes(outcome),'Suppressed or not assigned');
-  if(history.some(x=>x.id===id&&x.at===at&&x.outcome===outcome))return;
+  if(outcome!=="opt out"&&history.some(x=>x.id===id&&x.at===at&&x.outcome===outcome))return;
+  if(outcome==='opt out')undoable.set(id,{next:r.next,due:r.due,stage:r.stage});
   if(outcome==='reply')r.stage='In conversation';
   if(outcome!=='draft'){r.next=null;r.due=null;r.stop=outcome!=='reply'}
   history.push(Object.freeze({id,by,at,method:'simulation',outcome,next:r.next}));
  }
- return {preview,assign,touch,rows,issues,history};
+ function undo(id,by,at){
+  const r=rows.get(id);
+  requireCheck(r?.stop&&r.owner===by&&undoable.has(id),'Only a simulated opt-out can be undone');
+  Object.assign(r,undoable.get(id),{stop:false});undoable.delete(id);
+  history.push(Object.freeze({id,by,at,method:'simulation',outcome:'Undo simulated opt-out',next:r.next}));
+ }
+ return {preview,assign,touch,rows,issues,history,undo,canUndo:id=>undoable.has(id)};
 }
 export const sampleRows=Array.from({length:23},(_,i)=>({
  id:'CA-TEST-'+String(i+1).padStart(3,'0'),key:'source-'+i,name:'Cypress district '+(i+1),areas:['Bay','North'],fit:24-i,

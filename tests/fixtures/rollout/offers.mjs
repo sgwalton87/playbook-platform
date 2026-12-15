@@ -34,7 +34,7 @@ export function offerBook(clock=()=>new Date()){
   const entry={id,key,org:name,title:workshop,date,count:+count,target:target?.trim()?cents(target):null,state:'Invited',invited:at.toISOString()};
   if(!through){through=new Date(at);through.setUTCFullYear(at.getUTCFullYear()+1)}
   records.set(id,entry);
-  messages.set(id+'-invite',`Hello ${name},\n\nPlaybook Series Inc. would love to lead “${workshop}” starting ${date} (${entry.count} workshop${entry.count===1?'':'s'}). What fee per workshop or total honorarium would your organization like to propose? Please submit one amount in USD. We’ll reply with a decision. Dates and booking are subject to a signed agreement.\n\nPlaybook Series Inc.`);
+  messages.set(id+'-invite',invitation(entry));
   return id
  }
  function get(id,state){
@@ -100,3 +100,5 @@ export function summary(rows){
  }
  return [...groups.values()]
 }
+
+export const invitation=entry=>`Hello ${entry.org},\n\nPlaybook Series Inc. would love to lead “${entry.title}” starting ${entry.date} (${entry.count} workshop${entry.count===1?'':'s'}). What fee per workshop or total honorarium would your organization like to propose? Please submit one amount in USD. We’ll reply with a decision. Dates and booking are subject to a signed agreement.\n\nPlaybook Series Inc.`;

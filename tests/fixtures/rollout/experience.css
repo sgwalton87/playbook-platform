@@ -1,0 +1,25 @@
+.lab,.event,main{overflow-wrap:anywhere}
+.lab label,.event label{display:block;font-size:14px;font-weight:650;margin:12px 0}
+.lab input,.lab select,.lab textarea,.event select,.event input{display:block;min-width:0;width:100%;max-width:100%;padding:10px;border-radius:9px;border:1px solid #acbec9;background:white;color:#102a45;font:16px system-ui;margin:5px 0}
+.lab input[type=range]{accent-color:#ff9d52;padding:0}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.path,.compare{border-radius:16px;padding:18px;background:#f3f7fa;border:1px solid #d8e4ec}
+.path:nth-child(2n){background:#eef8f4}
+.expense,.lab .expense{display:grid;grid-template-columns:minmax(0,1fr) minmax(85px,36%);align-items:center;gap:8px;font-size:14px;margin:4px 0}
+.expense b{text-align:right}
+.compare{margin:18px 0;background:#102a45;color:#fff}
+.balance{font-weight:800;font-size:clamp(21px,4vw,34px);margin-top:8px}
+.lab textarea{min-height:85px}
+.lab table{width:100%;text-align:right;border-collapse:collapse;font-size:14px}
+.lab td,.lab th{border-bottom:1px solid #c7dcd5;padding:8px 2px}
+.lab h3{margin-top:4px}
+@media(max-width:630px){.pair{grid-template-columns:1fr}.path,.compare{padding:13px}.compare .pair>div+div{border-top:1px solid #acc3d0;padding-top:12px}}
+#ticker{position:sticky;top:6px;z-index:1;background:#102a45;color:#e2edf0;display:flex;justify-content:space-around;font-size:13px;gap:10px;padding:10px;text-align:center;border-radius:12px;margin:18px 0;box-shadow:0 5px 15px #132e4626}
+#ticker b{display:block;color:#ffce98;font-size:18px}
+.trend{background:white;border-radius:14px;padding:15px;margin:14px 0}
+.trend svg{width:100%;max-height:265px}
+.event a{color:#074f49;font-weight:bold}
+.route{display:flex;justify-content:space-between;align-items:center;color:#ffca8f;font-size:12px;font-weight:bold;background:#102a45;padding:10px 15px;border-radius:12px;letter-spacing:1px}
+.route b{color:white;font-size:19px;letter-spacing:0}
+.path:nth-child(2) .route{background:#075749}
+.report{border-collapse:collapse;width:100%;margin-top:16px}.report th,.report td{text-align:left;border-bottom:1px solid #d8e4ec;padding:10px}.report caption{text-align:left;font-weight:bold}
