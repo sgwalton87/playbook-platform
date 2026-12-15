@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import BrandReviewWorkflow from "@/components/brand/BrandReviewWorkflow";
@@ -165,6 +166,7 @@ export default function AdminPage() {
         subtitle="Review role evidence without bypassing Scholar ownership, relationship consent, or downstream scope gates."
       />
 
+      <Link href="/admin/morning-review">Morning review</Link>
       {process.env.NEXT_PUBLIC_WORKSHOP_FINANCE==="enabled"&&<a href="/admin/workshop-finance">Workshop accounts</a>}
       <BrandVerificationDocumentLibrary />
 
