@@ -1,3 +1,5 @@
+import {verifyConnection} from "@/lib/workshop-finance/bill.mjs";
+import {billConfiguration,canProbeBill} from "@/lib/workshop-finance/bill-bindings.mjs";
 import {createServerSupabaseClient} from "@/lib/supabase/server";
 import {privateResponse} from "@/lib/pbos/private-response";
 import {sendPlaybookEmail} from "@/lib/email/emailService";
@@ -34,6 +36,13 @@ export async function POST(req:Request){
   }else{
    const {data:{user},error}=await supabase.auth.getUser();
    if(error||!user)return denied();
+   if(action==="check-bill"){
+    if(Object.keys(input).length!==1||!canProbeBill(process.env))return denied();
+    await command("authorize",{});
+    const result=await verifyConnection(process.env);
+    await command("authorize",{});
+    return privateResponse({...result,checkedAt:new Date().toISOString()});
+   }
    if(action==="issue"||action==="sync"){
     if(!isId(input.id))return denied();
     await reconcile(input,command,process.env);
@@ -47,13 +56,10 @@ export async function POST(req:Request){
    if(action==="partner"&&(!clean(input.name)||!clean(input.email)||input.confirmed!=="on"))return denied();
    if(action==="invite"&&(!clean(input.title)||input.confirmed!=="on"||!Number.isSafeInteger(input.quantity)))return denied();
    if(action==="sign"&&(!clean(input.agreement)||!clean(input.po)||input.confirmed!=="on"))return denied();
-   const org=process.env.BILL_PRODUCTION_ORGANIZATION_ID;
-   const canRead=!!org&&process.env.BILL_ENVIRONMENT==="production"&&process.env.BILL_PRODUCTION_READBACK==="enabled"&&
-    process.env.BILL_PRODUCTION_USD_CONFIRMED===org&&process.env.BILL_PRODUCTION_VERIFIED_ORG_AND_SCOPE===org&&
-    process.env.BILL_PRODUCTION_ACCESS==="Accounting data access"&&process.env.BILL_PRODUCTION_NO_ADDED_COST_CONFIRMED==="yes";
+   const {read,write}=billConfiguration(process.env);
    if(action==="list")return privateResponse({partners:await command("list",{}),
     mail:!!(process.env.WORKSHOP_MAIL==="enabled"&&process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASS),
-    read:canRead,write:canRead&&process.env.BILL_PRODUCTION_CREATE_INVOICES==="enabled"&&process.env.BILL_PRODUCTION_BANK_VERIFIED===org});
+    probe:canProbeBill(process.env),read,write});
    changed=await command(action,input);
   }
   // A committed decision stays final even if transport is unavailable.

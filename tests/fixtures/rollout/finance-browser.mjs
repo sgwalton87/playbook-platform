@@ -24,6 +24,8 @@ try{
  insert into workshop_finance.operators values('${user}');set role authenticated;set test.actor='${user}'`);
  const env={WORKSHOP_FINANCE:'enabled',WORKSHOP_FINANCE_KEY:key,WORKSHOP_MAIL:'enabled',SMTP_USER:'test',SMTP_PASS:'test',SMTP_HOST:'example.invalid'};
  const plugin={name:'fixtures',setup(b){
+  b.onResolve({filter:/^@vercel\/oidc$/},args=>({path:args.path,namespace:'identity'}));
+  b.onLoad({filter:/.*/,namespace:'identity'},()=>({contents:'export const getVercelOidcTokenSync=()=>"fixture-identity"'}));
   b.onResolve({filter:/^(?:@\/lib\/(?:supabase\/server|email\/emailService)|@\/components\/experience\/ExperienceModeBanner)$/},args=>({path:args.path,namespace:'test'}));
   b.onResolve({filter:/^@\/components\/ui$/},()=>({path:join(process.cwd(),'components/ui/PlaybookPage.tsx')}));
   b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export default function Banner(){return null}; export const createServerSupabaseClient=()=>globalThis.testDb; export const sendPlaybookEmail=globalThis.testMail'}))
@@ -44,7 +46,7 @@ try{
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==origin)return route.abort();
-  if(url.pathname==='/admin/workshop-finance')return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px/1.5 system-ui;background:#eef3f7}*{box-sizing:border-box}'+css+'</style><div></div><script>'+js+'</script>'});
+  if(url.pathname==='/admin/workshop-finance')return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px/1.5 system-ui;background:#eef3f7}*{box-sizing:border-box}'+css+'</style><aside style="text-align:center;background:#fff0cb;color:#552100;padding:.6rem;font-weight:700">Rehearsal only · Simulated BILL and email · No live transactions</aside><div></div><script>'+js+'</script>'});
   if(!['/api/workshop-finance','/workshop-offer'].includes(url.pathname))return route.abort();
   const result=url.pathname==='/workshop-offer'?GET():await POST(new Request(req.url(),{headers:req.headers(),method:'POST',body:req.postData()}));
   return route.fulfill({status:result.status,body:await result.text(),headers:Object.fromEntries(result.headers.entries())})
@@ -82,14 +84,32 @@ try{
  assert(await staff.getByText('Create unsent BILL invoice').isDisabled());
  await staff.screenshot({path:join(out,'register.png'),fullPage:true});
  await staff.setViewportSize({width:360,height:820});
- await staff.screenshot({path:join(out,'register-mobile.png'),fullPage:true});
  assert(await staff.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await staff.setViewportSize({width:360,height:await staff.evaluate(()=>document.documentElement.scrollHeight)});
+ await staff.screenshot({path:join(out,'register-mobile.png'),animations:'disabled'});
  const org='008Example';
- let created,paid=false,attempts=0;
+ let created,paid=false,attempts=0,exchanges=0;
  globalThis.fetch=async(url,init)=>{
-  if(url==='https://auth.bill.com/authx/token')return Response.json({token_type:'Bearer',access_token:'test'});
+  if(url==='https://sts.googleapis.com/v1/token'){
+   assert.equal(JSON.parse(init.body).subjectToken,'fixture-identity');
+   exchanges++;
+   return Response.json({token_type:'Bearer',access_token:'mock-google'});
+  }
+  for(const [name,value] of [['CLIENT_ID','fixture-id'],['CLIENT_SECRET','fixture-secret']]){
+   const path='projects/123456789/secrets/BILL_PRODUCTION_'+name+'/versions/1';
+   if(url==='https://secretmanager.googleapis.com/v1/'+path+':access'){
+    assert.equal(init.headers.Authorization,'Bearer mock-google');
+    return Response.json({name:path,payload:{data:Buffer.from(value).toString('base64')}});
+   }
+  }
+  if(url==='https://auth.bill.com/authx/token'){
+   assert.equal(init.body.get('client_id'),'fixture-id');
+   assert.equal(init.body.get('client_secret'),'fixture-secret');
+   return Response.json({token_type:'Bearer',access_token:'test'});
+  }
   const root='https://gateway.prod.bill.com/connect/v3/';
   if(url===root+'organizations/'+org)return Response.json({name:'Playbook Series Inc.',id:org,archived:false});
+  if(url===root+'invoices?max=1'&&init.method==='GET')return Response.json({results:[{memo:'private-invoice-detail'}]});
   if(url===root+'invoices'&&init.method==='POST'){
    attempts++;created=JSON.parse(init.body);
    assert.equal(created.processingOptions.sendEmail,false);
@@ -104,9 +124,33 @@ try{
  Object.assign(env,{BILL_ENVIRONMENT:'production',BILL_PRODUCTION_ORGANIZATION_ID:org,
   BILL_PRODUCTION_VERIFIED_ORG_AND_SCOPE:org,BILL_PRODUCTION_ACCESS:'Accounting data access',
   BILL_PRODUCTION_NO_ADDED_COST_CONFIRMED:'yes',BILL_PRODUCTION_USD_CONFIRMED:org,
-  BILL_PRODUCTION_BANK_VERIFIED:org,BILL_PRODUCTION_READBACK:'enabled',BILL_PRODUCTION_CREATE_INVOICES:'enabled',
-  BILL_PRODUCTION_CLIENT_ID:'test',BILL_PRODUCTION_CLIENT_SECRET:'test'});
+  BILL_PRODUCTION_BANK_VERIFIED:org,BILL_PRODUCTION_CONNECTION_CHECK:'enabled',
+  VERCEL_ENV:'production',BILL_PRODUCTION_CREDENTIAL_SOURCE:'google-secret-manager',
+  BILL_PRODUCTION_GOOGLE_PROVIDER:'//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/fiction/providers/fixture',
+  BILL_PRODUCTION_GOOGLE_PROJECT_NUMBER:'123456789',BILL_PRODUCTION_CLIENT_ID_VERSION:'1',BILL_PRODUCTION_CLIENT_SECRET_VERSION:'1'});
  await staff.setViewportSize({width:1200,height:850});
+ await staff.reload();
+ const probeRequest=()=>POST(new Request(origin+'/api/workshop-finance',{method:'POST',
+  headers:{origin,'content-type':'application/json'},body:JSON.stringify({action:'check-bill'})}));
+ await db.exec("set test.actor='';set role anon");
+ assert.equal((await probeRequest()).status,403);
+ await db.exec(`set role authenticated;set test.actor='${user}'`);
+ env.BILL_PRODUCTION_BANK_VERIFIED='';
+ assert.equal((await probeRequest()).status,403);
+ env.BILL_PRODUCTION_BANK_VERIFIED=org;
+ assert.equal(exchanges,0);
+ const probe=staff.waitForResponse(res=>res.request().postDataJSON()?.action==='check-bill');
+ await click('Check BILL connection');
+ const report=await (await probe).json();
+ assert.deepEqual(Object.keys(report).sort(),['checkedAt','environment','invoiceRead','organizationMatched']);
+ assert.equal(report.environment,'production');
+ await staff.getByText(/BILL confirmed Playbook Series Inc/).waitFor();
+ assert.equal(attempts,0);assert.equal(exchanges,1);
+ await staff.evaluate(()=>window.scrollTo(0,0));
+ await staff.screenshot({path:join(out,'simulated-connection.png'),animations:'disabled'});
+ assert(await staff.getByText('Create unsent BILL invoice').isDisabled());
+ Object.assign(env,{BILL_PRODUCTION_CONNECTION_CHECK:'',BILL_PRODUCTION_READBACK:'enabled',BILL_PRODUCTION_CREATE_INVOICES:'enabled'});
+ assert.equal((await probeRequest()).status,403);
  await staff.reload();await click('Create unsent BILL invoice');
  await staff.getByText('Applied $0.00 · Balance $300.50').waitFor();
  paid=true;await click('Refresh from BILL');
@@ -115,6 +159,8 @@ try{
  await staff.reload();await staff.getByText('Applied $100.00 · Balance $200.50').waitFor();
  await staff.getByText(/Pending clearance \$50.00 · BILL amount due \$150.50/).waitFor();
  assert.equal(await staff.getByText(/0ipExample/).count(),1);assert.equal(attempts,1);assert.equal(mail.length,4);
+ assert.equal(exchanges,4);
+ console.log('PASS four simulated Google exchanges for one read-only probe, one issue and two refreshes, none for list or reload');
  await staff.screenshot({path:join(out,'mock-payment.png'),fullPage:true});
  console.log('PASS mocked BILL payment reflected after reload, one creation, one paid allocation, $200.50 balance including $50 pending, $150.50 due');
  console.log('PASS two browser pages, staff and guest SQL roles, persistence after reload, one-time link, $300.50 approved, four captured emails with no price or note, signed terms, completion and blocked BILL writes')
