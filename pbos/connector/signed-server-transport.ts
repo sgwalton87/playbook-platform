@@ -1,3 +1,4 @@
+import { invocationHeaders } from "./cloud-run-invocation";
 import { createHash, createHmac, randomUUID } from "crypto";
 import type { PbosRequest, PbosResponse, PbosTransport } from "./contracts";
 
@@ -19,6 +20,7 @@ export class SignedPlaybookPbosTransport implements PbosTransport {
   }
 
   async send<T>(request: PbosRequest): Promise<PbosResponse<T>> {
+    const invocation = await invocationHeaders(this.endpoint, this.fetcher);
     const body = JSON.stringify(request);
     const timestamp = new Date().toISOString();
     const nonce = randomUUID();
@@ -29,7 +31,8 @@ export class SignedPlaybookPbosTransport implements PbosTransport {
     const signature = createHmac("sha256", Buffer.from(this.credentials.secretBase64, "base64")).update(canonical).digest("hex");
     let response: Response;
     try {
-      response = await this.fetcher(this.endpoint, { method: "POST", cache: "no-store", body, headers: {
+      response = await this.fetcher(this.endpoint, { method: "POST", cache: "no-store", redirect: "error", body, headers: {
+      ...invocation,
       "content-type": "application/json", "x-pbos-api-version": "v1", "x-pbos-organization-id": this.credentials.organizationId,
       "x-pbos-connector-id": this.credentials.connectorId, "x-pbos-key-id": this.credentials.keyId,
       "x-pbos-timestamp": timestamp, "x-pbos-nonce": nonce, "x-pbos-signature": signature
