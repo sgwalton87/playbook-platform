@@ -29,25 +29,33 @@ export function activities(records){
 }
 export function delivery(){
  let revision=scope.revision,current=snapshot(activities(roster)),approval=review(current);
+ const history=[];
+ function record(action,reviewer){history.push(Object.freeze({revision,action,reviewer,at:new Date().toISOString()}))}
+ record('Sample loaded',approval.reviewer);
  const target=roster.find(r=>r.started&&!r.completed);
  function revise(completed){
   requireCheck(completed===null||typeof completed==='boolean','Invalid correction');
-  approval=null;current=null;revision++;
+  approval=null;current=null;revision++;record('Correction · release paused','analyst');
   if(completed!==null){
    const records=roster.map(row=>row===target?{...row,completed}:row);
    current=snapshot(activities(records),{...scope,revision});
   }
  }
+ function attach(){
+  revision++;approval=null;
+  if(current)current=Object.freeze({...current,revision});
+  record('Evidence changed','analyst')
+ }
  function approve(){
   requireCheck(current&&!current.exceptions.length,'Missing evidence');
-  approval=review(current);
+  requireCheck(!approval,'Already reviewed');approval=review(current);record('Approved',approval.reviewer);
  }
  function read(active){
   if(!active)return {status:'Access denied'};
   if(!current)return {status:'Missing evidence'};
   if(!approval)return {status:'Independent review required'};
   const rows=exportRows(current,{...viewer,revision},approval);
-  return {status:'Reviewed sample',rows}
+  return {status:'Reviewed sample',rows,stamp:history.at(-1)}
  }
- return {read,revise,approve,get revision(){return revision}}
+ return {read,revise,approve,attach,log:()=>history.slice(),get revision(){return revision}}
 }

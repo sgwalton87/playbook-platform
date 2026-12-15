@@ -1,4 +1,4 @@
-import {offerBook,summary,usd,price} from './offers.mjs';
+import {invitation,offerBook,summary,usd,price} from './offers.mjs';
 
 const book=offerBook();
 let active;
@@ -7,7 +7,7 @@ const field=(name,label,type='text',attrs='required')=>
  '<label>'+label+'<input name="'+name+'" type="'+type+'" '+attrs+'></label>';
 const action=(key,label)=>'<button type="submit" name="action" value="'+key+'">'+label+'</button>';
 const days=times=>times.length?(times.reduce((a,b)=>a+b,0)/times.length/86400000).toFixed(1)+' days':'—';
-const email=(label,text)=>'<details><summary>'+label+' · unsent</summary><pre>'+escape(text)+'</pre></details>';
+const email=(label,text)=>'<details open><summary>'+label+' · unsent</summary><pre>'+escape(text)+'</pre></details>';
 const identifier=r=>escape(r.org)+' · '+escape(r.title)+' · '+r.date+' · '+r.count+(r.count===1?' workshop':' workshops');
 
 export function workshops(main){
@@ -18,7 +18,8 @@ export function workshops(main){
   h+='<h1>Community workshops</h1><p>Invite a host to suggest a fee per workshop or one honorarium for the series. Review their offer once.</p>'+
    field('org','Host organization')+field('title','Workshop title')+
    field('date','First workshop date','date')+field('count','Number of workshops','number','required min="1" step="1" value="1"')+
-   field('target','Internal goal for the full booking in USD (optional)','text','inputmode="decimal"')+action('invite','Preview invitation');
+   field('target','Internal goal for the full booking in USD (optional)','text','inputmode="decimal"')+'<article class="invoice"><small>Invitation preview · unsent</small><pre id="letter"></pre></article>'+
+   action('invite','Preview invitation')+'<button type="button" id="example">Use a fictional example</button>';
  }else if(host){
   const p=book.partner(active);
   h+='<h1>What can your organization offer?</h1><p>'+identifier(p)+'</p>'+email('Invitation',r.invitation)+
@@ -41,10 +42,23 @@ export function workshops(main){
  const history=host||!rows.length?'':'<h2>Partner history</h2>'+summary(rows).map(g=>
   '<article class="invoice"><h3>'+escape(g.org)+'</h3><p>'+g.invitations+' invited · '+g.offers+' offers · '+g.approved+' approved · '+g.declined+' declined</p><p>Proposed '+usd(g.proposed)+' · Accepted '+usd(g.accepted)+' · Received '+usd(g.received)+' across '+g.payments+' payments</p><p>Average time to offer '+days(g.waits)+' · Invoice to full payment '+days(g.collection)+'</p></article>').join('')+
  rows.map(item=>'<button type="button" data-record="'+item.id+'">'+identifier(item)+' · '+item.state+'</button>').join('');
- main.innerHTML='<div class="work"><form>'+h+'<p role="alert"></p></form>'+
+ main.innerHTML='<div class="work"><form novalidate>'+h+'<p role="alert"></p></form>'+
  (r?'<button type="button" data-record="">'+(host?'Exit partner preview':'New invitation')+'</button>':'')+
  history+'<p>Practice only. Use fictional data. Reloading clears the session. Emails and invoices stay here.</p></div>';
  const form=main.querySelector('form');
+ if(!r){
+  const preview=()=>{
+   const data=Object.fromEntries(new FormData(form));
+   form.querySelector('#letter').textContent=invitation({org:data.org.trim()||'[Organization]',title:data.title.trim()||'[Workshop]',date:data.date||'[First date]',count:+data.count||1});
+  };
+  form.oninput=preview;
+  form.querySelector('#example').onclick=()=>{
+   const values={org:'Cypress Family Center',title:'Family money night',date:'2027-05-15',count:'2'};
+   for(const [k,v] of Object.entries(values))form.elements.namedItem(k).value=v;
+   preview()
+  };
+  preview()
+ }
  if(host)form.oninput=()=>{
   const data=new FormData(form);
   try{form.querySelector('output').textContent='Total '+usd(price(data.get('kind'),data.get('amount'),r.count).total)}
@@ -56,11 +70,18 @@ export function workshops(main){
   e.preventDefault();
   const data=Object.fromEntries(new FormData(form)),key=e.submitter?.value;
   try{
-   if(key==='invite')active=book.invite(data);
+   if(key==='invite'){
+    const missing=['org','title','date','count'].filter(k=>!data[k]?.trim());
+    if(missing.length){
+     form.elements.namedItem(missing[0]).focus();
+     throw Error('Complete these fields to open the partner view — '+missing.map(k=>({org:'host organization',title:'workshop title',date:'first date',count:'number of workshops'})[k]).join(', '));
+    }
+    active=book.invite(data)
+   }
    else if(key==='propose')book.propose(active,data.kind,data.amount);
    else if(['Approved','Declined'].includes(key))book.decide(active,key);
    else if(['draft','issue','receive'].includes(key))book[key](active,data.amount);
    refresh()
-  }catch(error){form.querySelector('[role=alert]').textContent=error.message}
+  }catch(error){const alert=form.querySelector('[role=alert]');alert.textContent=error.message;alert.scrollIntoView({block:'nearest'})}
  };
 }
