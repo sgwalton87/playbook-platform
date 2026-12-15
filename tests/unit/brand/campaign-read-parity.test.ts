@@ -200,3 +200,29 @@ it("blocks drafts when onboarding ends during the request", async () => {
     await db.query("update profiles set onboarding_completed=true where id=$1", [id(1)]);
   }
 });
+
+it("revokes campaign access when the active profile switches to mentor during a read", async () => {
+  // A stale fallback role and still-approved scopes must not override the active profile.
+  await db.query("update profiles set role='brand-partner' where id=$1", [id(1)]);
+  try {
+    await compare(1, true);
+    const { uid, touched } = await session(1, () =>
+      db.query("update profiles set profile_mode='mentor' where id=$1", [id(1)]));
+    const response = await GET();
+    expect(touched).toContain("brand_campaign_drafts");
+    expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toEqual({ error: "Unable to load Brand campaigns." });
+
+    await db.exec(`set test.uid='${uid}'; set role authenticated;`);
+    expect((await db.query("select title from brand_campaign_drafts")).rows).toEqual([]);
+    await db.exec("reset role");
+    await writePair(false);
+    await compare(2, true);
+  } finally {
+    await db.exec("reset role");
+    await db.query("update profiles set profile_mode='brand-partner', role=null where id=$1", [id(1)]);
+  }
+  await compare(1, true);
+  await writePair(true);
+});
