@@ -1,4 +1,5 @@
-import {workshops} from './workshops-ui.mjs';
+import {library} from './letters.mjs';
+import {workshops,stopPolling} from './workshops-ui.mjs';
 import {cycle} from './cycle.mjs';
 const demo=cycle(),route='BILL';
 import {rehearsalQueue,blockers} from './partnerships.mjs';
@@ -16,12 +17,12 @@ const btn=(id,text)=>'<button id="'+id+'">'+text+'</button>';
 const row=(k,v)=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>';
 const options=['My queue','Agreement','Launch checks','Finance','Reports','Staff help'];
 if(window.practiceLife===true)options.push('Life Lab');
-let tab=window.openWorkshops?-2:window.openLife?6:-1,prepay=false,revoked=false,chart=true,selected=0,admin=false;
+let tab=location.pathname.endsWith("Workshops.html")?-2:location.pathname.endsWith("Life-Lab.html")&&window.practiceLife?6:location.pathname.endsWith("Emails.html")?-4:-1,prepay=false,revoked=false,chart=true,selected=0,admin=false;
 doc.querySelector('nav').innerHTML=options.map((title,i)=>btn('tab'+i,title)).join('');
 const overview=doc.createElement('button');
 overview.id='tab-1';overview.textContent='Overview';
 doc.querySelector('nav').prepend(overview);
-doc.querySelector('nav').insertAdjacentHTML('beforeend',btn('tab-2','Community workshops')+btn('tab-3','Events'));
+doc.querySelector('nav').insertAdjacentHTML('beforeend',btn('tab-2','Community workshops')+btn('tab-3','Events')+btn('tab-4','Email library'));
 function invoiceCard(inv,po){
  if(!inv)return '';
  const terms=inv.terms.replace(/^net(\d+)$/,'Net $1');
@@ -43,7 +44,8 @@ function action(){
 }
 let proof=null;
 function render(){
- leave();
+ leave();stopPolling();
+ doc.getElementById("tab-4").setAttribute("aria-pressed",String(tab===-4));
  doc.getElementById('tab-3').setAttribute('aria-pressed',String(tab===-3));
 
  const {po,invoice:inv,journal,history,signed,completed,total}=demo.read();
@@ -54,6 +56,7 @@ function render(){
  let h='';
  const {rows:results,status}=report.read(!revoked);
  doc.getElementById('tab-2').setAttribute('aria-pressed',String(tab===-2));if(tab===-2)return workshops(main);
+ if(tab===-4)return library(main);
  if(tab===-3&&!revoked)return events(main);
  if(tab===-3){main.textContent='Access denied';return}
  if(tab===-1){
@@ -125,7 +128,7 @@ doc.addEventListener('change',e=>{if(e.target.id==='district'){selected=Number(e
 doc.addEventListener('click',e=>{
  if(e.target.tagName!=='BUTTON')return;
  const id=e.target.id;
- if(!id.startsWith('tab')&&[-2,-3,6].includes(tab))return;
+ if(!id.startsWith('tab')&&[-2,-3,-4,6].includes(tab))return;
  if(id==='checkAccount'){
   const result=doc.getElementById('accountResult');
   try{

@@ -1,5 +1,5 @@
 import {buildSync} from 'esbuild';
-import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync,readFileSync,existsSync,linkSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -9,13 +9,18 @@ import {delivery} from './delivery.mjs';
 const out=process.argv[2],life=process.env.LIFE_REHEARSAL==='enabled';
 mkdirSync(join(out,'evidence'),{recursive:true});
 const js=buildSync({entryPoints:['preview.mjs'],write:false,bundle:true,minify:true,define:{'process.env.NODE_ENV':'"production"'}}).outputFiles[0].text;
-const page=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; connect-src data:; script-src 'unsafe-inline' 'wasm-unsafe-eval'"><title>Playbook · Operations rehearsal</title><style>${readFileSync("experience.css","utf8")}
+const asset=name=>'data:image/png;base64,'+readFileSync('../../../public/brand/'+name+'.png','base64');
+const marks={'playbook-mark':asset('playbook-logo'),'scholar-vault-seal':asset('scholar-vault-seal')};
+const page=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; connect-src data:; script-src 'unsafe-inline' 'wasm-unsafe-eval'"><title>Playbook · Operations rehearsal</title><style>${readFileSync("experience.css","utf8")}
 *{box-sizing:border-box}body{margin:0;color:#132e46;background:#edf3f4;font:16px/1.5 system-ui}header{background:#102a45;color:white;border-top:5px solid #ff984a;padding:20px;text-align:center}header b{letter-spacing:.12em}nav,main{margin:16px auto;max-width:890px;padding:12px}main{background:white;padding:clamp(16px,4vw,38px);border-radius:20px}h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0}button,select{border:1px solid #b3c4cb;color:#102a45;font:inherit;font-weight:650;border-radius:11px;padding:10px;margin:3px;max-width:98%;background:white;cursor:pointer}button:hover,button[aria-pressed=true],main button:enabled{background:#096955;color:white}button:disabled{opacity:.6;cursor:default}.row{border-bottom:1px solid #dfebef;padding:12px 0;display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}.row b{color:#095d54}meter{width:100%;height:26px}summary{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #e47c21}
 small{color:#8b410a;font-weight:750;letter-spacing:.1em;text-transform:uppercase}h1{margin-top:8px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{flex:auto;margin:0;font-size:15px}progress{accent-color:#096955;width:100%}.stats{display:grid;grid-template-columns:repeat(3,1fr);border-radius:14px;overflow:hidden;background:#102a45;color:#dde9ef}.stats div{padding:18px}.stats b{display:block;color:white;font-size:clamp(20px,3vw,30px)}.stats div:last-child{background:#095d54}.task,.hold{border-radius:12px;padding:18px;margin:16px 0}.task{background:#edf7f3}.task button{margin:8px 8px 0 0}main #do-stop{background:white;color:#8b3411}.hold{background:#fff3de;color:#733d16;border-left:4px solid #ed963b}button{min-height:44px}@media(max-width:560px){.stats{display:block}.stats div{display:flex;align-items:center;justify-content:space-between;padding:9px 14px}nav button{width:44%}main{margin:0 8px}.task{padding:12px}header{font-size:14px}}
-.invoice{margin:18px 0;padding:clamp(14px,3vw,28px);border:1px solid #cddddd;border-top:5px solid #076854;border-radius:14px}.invoice h2{margin:4px 0}.invoice .row:last-child{border:0;background:#edf7f3;padding:12px}.work{overflow-wrap:anywhere}.work label{display:block;font-weight:650;margin:14px 0}.work input,.work select{display:block;margin-top:5px;border:1px solid #809db0;border-radius:8px;padding:11px;font:inherit;width:100%;background:white;color:#102a45}.work button{max-width:100%;white-space:normal;margin:6px 6px 6px 0}.work pre{white-space:pre-wrap;font:inherit}.work summary{cursor:pointer;color:#095d54;font-weight:bold;padding:10px 0}.work [role=alert]{color:#932b0a}</style><header><b>PLAYBOOK / OPERATIONS</b><br>Fictional rehearsal · All external actions disabled</header><nav aria-label="Workflow"></nav><main aria-live="polite"></main><script>window.practiceLife=${life};${js}</script></html>`;
+.invoice{margin:18px 0;padding:clamp(14px,3vw,28px);border:1px solid #cddddd;border-top:5px solid #076854;border-radius:14px}.invoice h2{margin:4px 0}.invoice .row:last-child{border:0;background:#edf7f3;padding:12px}.work{overflow-wrap:anywhere}.work label{display:block;font-weight:650;margin:14px 0}.work input,.work select{display:block;margin-top:5px;border:1px solid #809db0;border-radius:8px;padding:11px;font:inherit;width:100%;background:white;color:#102a45}.work button{max-width:100%;white-space:normal;margin:6px 6px 6px 0}.work pre{white-space:pre-wrap;font:inherit}.work summary{cursor:pointer;color:#095d54;font-weight:bold;padding:10px 0}.work [role=alert]{color:#932b0a}</style><header><b>PLAYBOOK / OPERATIONS</b><br>Fictional rehearsal · All external actions disabled</header><nav aria-label="Workflow"></nav><main aria-live="polite"></main><script>window.marks=${JSON.stringify(marks)};window.practiceLife=${life};${js}</script></html>`;
 writeFileSync(join(out,'Operations.html'),page);
-if(life)writeFileSync(join(out,'Life-Lab.html'),page.replace('window.practiceLife=', 'window.openLife=true;window.practiceLife='));
-writeFileSync(join(out,'Workshops.html'),page.replace('window.practiceLife=', 'window.openWorkshops=true;window.practiceLife='));
+for(const file of ['Emails.html','Workshops.html',...(life?['Life-Lab.html']:[])]){
+ const target=join(out,file),source=join(out,'Operations.html');
+ if(!existsSync(target))linkSync(source,target);
+ else if(statSync(target).ino!==statSync(source).ino)writeFileSync(target,page)
+}
 const r=delivery();
 writeFileSync(join(out,'period.json'),JSON.stringify(scope));
 writeFileSync(join(out,'snapshot.json'),JSON.stringify(r.read(true).rows));
@@ -31,10 +36,15 @@ for(const width of [360,1200]){
  await click('undoStop');await see('Review introduction');
  await p.locator('#district').click();await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');
  assert.equal(await p.locator('#district').inputValue(),'1');
+ await click('tab-4');await see('30 of 30 templates');
+ await p.selectOption('#which','letter.sealed');await see('Your letter is sealed.');await shot('vault');
  await click('tab-2');await actPreview();
  async function actPreview(){
+  await click('previewInvite');await see('[Organization]');
   await p.locator('[value=invite]').click();await see('Complete these fields');
-  await click('example');await see('Family money night');
+  await p.fill('[name=org]','My first draft');await click('example');await see('Family Money Night');
+  await click('undoExample');assert.equal(await p.inputValue('[name=org]'),'My first draft');
+  await click('example');await click('previewInvite');
   await p.locator('[value=invite]').click();await see('Hello Cypress Family Center');await shot('invitation');
   await p.locator('[data-record=""]').click()
  }
@@ -44,13 +54,13 @@ for(const width of [360,1200]){
  for(const rate of [true,false]){
   await fill('org','Community Center');await fill('title','Family learning');
   await fill('date',rate?'2027-03-01':'2027-04-01');await fill('count','2');await fill('target','9999');
-  await act('invite');
+  await click('previewInvite');await act('invite');await p.click('#hostMail a');
   if(!rate)await p.locator('[name=kind]').selectOption('honorarium');
   await fill('amount',rate?'150':'300');await see('Total $300.00');
   assert(!/9,999|9999|Private goal/.test(await p.locator('main').innerHTML));
-  await shot(rate?'rate':'honorarium');await act('propose');await see('Private goal');
-  await act(rate?'Approved':'Declined');assert(await p.locator('main pre').isVisible());
-  assert(!(await p.locator('main pre').innerText()).includes('9,999'));
+  await shot(rate?'rate':'honorarium');await act('propose');await see('Thank you');assert(!(await p.innerText('main')).includes('$300'));await click('staffOffer');await see('Private goal');
+  await act(rate?'Approved':'Declined');assert(await p.locator('#decisionMail').isVisible());
+  assert(!(await p.locator('#decisionMail').innerText()).includes('9,999'));
   if(rate){
    await act('draft');await act('issue');await fill('amount','150');await act('receive');
    await see('Balance $150.00');await fill('amount','150');await act('receive');await see('Balance $0.00');
