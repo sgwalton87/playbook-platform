@@ -166,7 +166,8 @@ export default function AdminPage() {
         subtitle="Review role evidence without bypassing Scholar ownership, relationship consent, or downstream scope gates."
       />
 
-      <Link href="/admin/morning-review">Morning review</Link>
+      <Link href="/admin/morning-review">Morning review</Link>{" "}
+      <Link href="/admin/mission-atlas">Mission atlas</Link>
       {process.env.NEXT_PUBLIC_WORKSHOP_FINANCE==="enabled"&&<a href="/admin/workshop-finance">Workshop accounts</a>}
       <BrandVerificationDocumentLibrary />
 
