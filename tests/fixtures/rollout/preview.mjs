@@ -1,5 +1,5 @@
 import {notes} from './notes.mjs';
-import {library} from './letters.mjs';
+import {library,showMail} from './letters.mjs';
 import {workshops,stopPolling} from './workshops-ui.mjs';
 import {cycle} from './cycle.mjs';
 const demo=cycle(),route='BILL';
@@ -10,7 +10,7 @@ import {scope} from './reports.mjs';
 import {delivery} from './delivery.mjs';
 import {events,brief,leave,watchBrief} from './events.mjs';
 import {life} from './life.mjs';
-import {download} from './pdf.mjs';
+import {download,saveFile} from './pdf.mjs';
 import {staffAnswer,sources} from './help.mjs';
 const doc=document,main=doc.querySelector('main'),q=rehearsalQueue(),report=delivery();
 const money=c=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2}).format(c/100);
@@ -74,9 +74,9 @@ function render(){
  const list=[...q.rows.values()].filter(x=>x.owner);
  const current=list[selected];
  h='<h1>California outreach</h1><p>Bay territory · '+list.length+' assigned · '+[...q.rows.values()].filter(item=>item.stop).length+' suppressed · '+q.issues.size+' to verify</p><label>Review district <select id="district">'+list.map((x,i)=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+x.name+'</option>').join('')+'</select></label>'+
- row('Owner',current.owner)+row('Backup',current.backup)+row('Source checked',current.sourceDate)+row('Stage',current.stop?'Do not contact':current.stage)+row('Next action',current.next||'Follow-up stopped')+row('Due',current.due||'None')+
+ '<section class="invoice"><small>Fictional district · '+current.id+'</small><h2>'+current.name+'</h2>'+row('Program focus',current.focus)+row('Audience',current.audience)+row('Proposed workshop',current.workshop)+'</section>'+row('Owner',current.owner)+row('Backup',current.backup)+row('Source checked',current.sourceDate)+row('Stage',current.stop?'Do not contact':current.stage)+row('Next action',current.next||'Follow-up stopped')+row('Due',current.due||'None')+
  (current.stop?(q.canUndo(current.id)?btn('undoStop','Undo simulated opt-out'):''):btn('stop','Simulate opt-out'))+
- q.history.filter(x=>x.id===current.id).map(x=>row(x.outcome,x.at)).join('')+'<h2>Draft for review</h2><p>'+(current.stop?'Suppressed. No message may be sent.':'Could we schedule a short conversation about your college access priorities and how your team measures student participation?')+'</p><button disabled>Sending disabled</button>'
+ q.history.filter(x=>x.id===current.id).map(x=>row(x.outcome,x.at)).join('')+'<h2>Draft for review</h2><div id="districtMail">'+(current.stop?'Suppressed. No message may be sent.':'')+'</div><button disabled>Sending disabled</button>'
  }else if(tab===1){
  h='<h1>'+agreement.quote.campus+'</h1><p>Annual campus agreement · '+agreement.quote.id+' · Revision '+agreement.quote.rev+'</p>'+row('Legal seller',agreement.quote.seller)+row('Payer',agreement.quote.campus)+row('Scope',agreement.quote.scope)+row('Annual price',money(agreement.quote.total))+row('Verified pilot credit',money(agreement.quote.credit))+row('Amount due',money(agreement.quote.due))+row('Campus signature',signed?'Officer A · simulated':'Pending')+row('Seller signature',signed?'Officer B · simulated':'Pending')+(!signed?action():'')+'<button disabled>Signature requests disabled</button>'
  }else if(tab===2){
@@ -98,7 +98,7 @@ function render(){
   h+='<section class="invoice"><h2>Supporting evidence</h2><p>Attach a fictional sign-in sheet or a redacted Zoom screenshot. Stored in this tab until reload. Changing evidence reopens review. Attendance alone never changes completion numbers.</p><input type="file" id="proof" aria-label="Attach practice evidence" style="max-width:100%" accept=".pdf,.png,.jpg,.jpeg"><p id="fileStatus"></p>'+(proof?btn('openProof','Download attached file')+btn('clearProof','Remove attachment'):'')+'</section>';
  }
  if(results){
-  h+='<div class="task">'+(report.read(true).stamp.action==='Sample loaded'?'Previously reviewed example · Loaded ':'Reviewed by practice reviewer B · ')+report.read(true).stamp.at+'<br>Internal report ready. External release is disabled.</div>'+btn('reportPdf','Download report (PDF)')+btn('chart',chart?'Show table':'Show chart');
+  h+='<div class="task">'+(report.read(true).stamp.action==='Sample loaded'?'Previously reviewed example · Loaded ':'Reviewed by practice reviewer B · ')+new Date(report.read(true).stamp.at).toLocaleString()+'<br>Internal report ready. External release is disabled.</div>'+btn('reportPdf','Download report (PDF)')+btn('chart',chart?'Show table':'Show chart');
   const format=([,,,k,n,den,pct])=>[k,n+(den===null?'':den===0?' · Rate unavailable':' / '+den+' · '+Number(pct.toFixed(2))+'%')];
   h+=chart?results.map(r=>row(...format(r))+'<meter aria-label="'+r[3]+'" min="0" max="'+results[0][4]+'" value="'+r[4]+'"></meter>').join(''):
    '<table class="report"><caption>Pilot participation</caption><thead><tr><th>Stage</th><th>Count and rate</th></tr></thead><tbody>'+results.map(r=>'<tr><th scope="row">'+r[3]+'</th><td>'+format(r)[1]+'</td></tr>').join('')+'</tbody></table>';
@@ -113,9 +113,10 @@ function render(){
  return life(main)
  }
  main.innerHTML=h;
- if(!revoked&&tab===0){
+ if(tab===0){
   const district=[...q.rows.values()].filter(x=>x.owner)[selected];
-  notes(main,'district:'+district.id,district.name)
+  if(!district.stop)showMail(doc.getElementById('districtMail'),'district.intro',district);
+  if(!revoked)notes(main,'district:'+district.id,district.name)
  }
  if(!revoked&&[-1,1,2,3].includes(tab))notes(main,'campus:'+agreement.quote.campus,agreement.quote.campus);
  if(tab===5&&!revoked)watchBrief(main);
@@ -170,7 +171,7 @@ doc.addEventListener('click',e=>{
   if(id==='approve')report.approve();
  }
  if(!revoked&&proof&&id==='openProof'){
-  const link=doc.createElement('a');link.href=URL.createObjectURL(proof);link.download=proof.name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);return
+  const attached=proof;saveFile(e.target,attached,attached.name,()=>!revoked&&proof===attached);return
  }
  if(!revoked&&id==='clearProof'){proof=null;report.attach()}
  if(id==='chart')chart=!chart;

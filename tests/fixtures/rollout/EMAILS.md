@@ -14,7 +14,7 @@ Open the printed private staff URL and choose Community workshops. Send the invi
 
 ## Template registry
 
-Email library shows 34 draft messages including workshop decisions, registration, attendance, agreements, payment notices, learner support, learning, recommendations and review. The supplied SQLite snapshot contains no recipients, credentials or offer data. Templates have stable event keys, versions, audience, mailbox role, checks, subject and copy. The renderer supplies HTML and text. Only the fictional workshop flow is connected. Other entries describe potential triggers. The site logo is unchanged. The generated seal is used only for a sealed-letter notice. It cannot establish confidentiality, authorization or submission by itself.
+Email library shows 35 draft messages including workshop decisions, registration, attendance, agreements, payment notices, learner support, learning, recommendations and review. The supplied SQLite snapshot contains no recipients, credentials or offer data. Templates have stable event keys, versions, audience, mailbox role, checks, subject and copy. The renderer supplies HTML and text. Only the fictional workshop flow is connected. Other entries describe potential triggers. The site logo is unchanged. The generated seal is used only for a sealed-letter notice. It cannot establish confidentiality, authorization or submission by itself.
 
 For production, partnerships must approve policy, link lifetime, wording and authorized recipient source. Platform must replace the loopback bearer session with tenant-scoped staff authorization and durable offers, bind links to approved invitees, define retention, enforce suppression and rate limits, and use a verified HTTPS origin. Mail operations must approve sender and template versions, attach the correct logo inline, recheck permissions at dispatch, deduplicate against provider notices and use the existing mail service with delivery reconciliation. No production template is enabled. Never send localhost links externally.
 
@@ -31,3 +31,9 @@ The sample credit comes from the campus quote. Enter an actual test amount for e
 ## Annual correspondence
 
 Select the annual and corrected examples in Email library for attached PDFs. From the repository, run the annual-check.mjs fixture via tsx with an existing output directory. The annual-job.mjs test inbox takes an explicit reporting year and accounting date. Proposed schedule is December 30 after close for year-to-date correspondence, then January 1 after closing December 31 for the complete prior calendar year. Rerun after adjustments. Recheck contact authority and all statement inputs before release. Use confirmed participation and reconciled USD payments less refunds. Keep separate payer accounts separate. Never infer a charitable deduction. Approve the calendar, timezone, delivery channels, correction policy and tax language before enabling any external schedule. The local inbox and PDFs demonstrate generation only.
+
+## District and download checks
+
+Choose a district under My queue. The account ID, audience, workshop, check date, next action, deadline and addressed draft follow the selected fictional account. The assignment can remain the same across districts. Contact suppression hides the draft. Never treat the sample priorities as verified district facts.
+
+PDF exports offer a second save link and a separate PDF viewer link. Open the extracted HTML directly in a browser if your message preview blocks downloads. On a phone, open the PDF and use Share, then Save to Files. A report revision or permission change invalidates the prepared link.

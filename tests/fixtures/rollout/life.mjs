@@ -1,6 +1,6 @@
 import {buildCompassFromScholarData} from '../../../lib/scholar-data/scholarApplicationData.ts';
 import {inferCompassGoals} from '../../../lib/compass/GoalEngine.ts';
-import {download} from './pdf.mjs';
+import {download,clearFile} from './pdf.mjs';
 import {usd} from './offers.mjs';
 
 const presets=[
@@ -72,6 +72,8 @@ export function life(main){
   get('goal').textContent=inferCompassGoals({courses:plan.courses.map(c=>({name:c.title}))})[0];
   get('yearLabel').textContent=year;
   const valid=plan.goals.length===2&&[...main.querySelectorAll('input[type=number]')].every(el=>el.validity.valid&&el.valueAsNumber<=Number.MAX_SAFE_INTEGER/100000)&&paths.every(p=>p.values[0].trim());
+  clearFile(get('lifePdf'));
+  const version=Symbol();get('lifePdf').version=version;
   get('lifePdf').disabled=!valid;
   if(!valid){get('outcome').textContent='Check both career names and use nonnegative amounts with up to two decimal places. Training months must be whole numbers.';get('ticker').textContent='';get('spend').textContent='';get('tip').textContent='';return}
   const base=sum(expenses),extra=situations[shock][1]*100;
@@ -95,7 +97,7 @@ export function life(main){
    {newPage:true,title:'My monthly plan   /   '+cash(base),lines:[...buckets.map(([name,...items])=>name+'   /   '+cash(sum(items))+'\n'+items.filter(x=>+x[1]).map(([k,v])=>k+' '+cash(cents(v))).join('   /   ')),
     ...expenses.slice(-3).filter(x=>+x[1]).map(([name,v])=>(name||'Extra')+'   '+cash(cents(v)))]},
    {title:'My next step',lines:[situations[shock][0]+'   '+cash(-extra),get('pick').selectedOptions[0].text+(choice?' · '+plan.goals[choice-1].title:''),reflection||'Still exploring']}
-  ],'Practice projection   /   USD   /   No interest or raises assumed');
+  ],'Practice projection   /   USD   /   No interest or raises assumed',()=>get('lifePdf')?.version===version);
  }
  main.querySelector('.lab').oninput=e=>{
   const el=e.target,k=el.dataset.field,v=el.value;

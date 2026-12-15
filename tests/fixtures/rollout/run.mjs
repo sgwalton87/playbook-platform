@@ -39,7 +39,10 @@ for(const width of [360,1200]){
  assert.equal(await p.locator('#district').inputValue(),'1');
  assert(!(await p.locator('main').innerText()).includes('Check signed scope'));
  await p.selectOption('#district','0');await see('Check signed scope <b>Monday</b>');await p.selectOption('#district','1');
- await click('tab-4');await see('34 of 34 templates');
+ await p.selectOption('#district','5');await see('Hello Cypress district 6 team,');await see('College Credit in High School');await shot('district');
+ await click('stop');assert.equal(await p.locator('#districtMail img').count(),0);await click('undoStop');
+ await p.selectOption('#district','1');await see('Hello Cypress district 2 team,');assert(!(await p.locator('#districtMail').innerText()).includes('district 6'));
+ await click('tab-4');await see('35 of 35 templates');
  await p.selectOption('#which','statement.annual');await see('$400.00');
  await Promise.all([p.waitForEvent('download'),click('annualPdf')]);
  await p.selectOption('#which','statement.corrected');await see('$425.00');
@@ -99,6 +102,9 @@ for(const width of [360,1200]){
   assert.equal(readFileSync(path).slice(0,5).toString(),'%PDF-')
  };
  await click('tab4');await pdf('reportPdf','Pilot');
+ await p.getByText('Open PDF to print or save').waitFor();
+ await Promise.all([p.waitForEvent('download'),p.getByText('Save file again').click()]);
+ await shot('download');
  await p.locator('#proof').setInputFiles(join(out,'Pilot.pdf'));
  await see('Independent review required');assert.equal(await p.locator('#reportPdf').count(),0);
  await click('approve');await see('attached to revision');await shot('review');

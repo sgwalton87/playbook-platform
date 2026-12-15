@@ -6,7 +6,7 @@ import {linkStore} from './offer-links.mjs';
 import {templates} from '../../../lib/email/catalog.mjs';
 import {renderTemplate,example} from '../../../lib/email/render-template.mjs';
 
-assert.equal(new Set(templates.map(t=>t.event)).size,34);
+assert.equal(new Set(templates.map(t=>t.event)).size,35);
 for(const template of templates){
  const message=renderTemplate(template.event,{...example,org:'<img onerror=x>',target:'PRIVATE',title:'Test\r\nHeader'});
  assert(!message.html.includes('<img onerror')&&!message.html.includes('PRIVATE')&&!/[\r\n]/.test(message.subject));
@@ -58,5 +58,5 @@ try{
  assert(!(await staff.innerText('#decisionMail')).includes('9,999'));
  await host.goto(link);await host.waitForSelector('text=This link is unavailable');
  assert.equal(await host.evaluate(async()=> (await fetch('/notes',{method:'POST',headers:{Authorization:'Bearer '+location.hash.slice(1)},body:JSON.stringify({account:'campus:Cypress Bay University'})})).status),403);
- console.log('PASS 34 templates, two decisions, expiry, single use, staff handoff, guest denial, private target and amount-free receipt and decision')
+ console.log('PASS 35 templates, two decisions, expiry, single use, staff handoff, guest denial, private target and amount-free receipt and decision')
 }finally{await browser.close();server.close()}
