@@ -7,7 +7,7 @@ Documents the canonical routes, rendered files, shared layout, and duplicate imp
 Owned by Playbook OS Engineering.
 
 ## Last Updated
-December 14, 2026
+December 15, 2026
 
 ## Related Links
 - [Engineering constitution](../../CODEX.md)
@@ -40,6 +40,7 @@ Governed route inventory at `e53f81c5de1dd12f9a2b3da857797dc7b702f06a`. `PGDS-00
 | Admin — Events | `/admin/events` | `app/admin/events/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/admin/events/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Admin — Moderation | `/admin/moderation` | `app/admin/moderation/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/admin/moderation/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Admin — Opportunities | `/admin/opportunities` | `app/admin/opportunities/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/admin/opportunities/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
+| Admin — Workshop accounts | `/admin/workshop-finance` | `app/admin/workshop-finance/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 operations pattern, production acceptance pending | No duplicate register | `app/admin/workshop-finance/Register.tsx` | Finance operators only, disabled by default |
 | Admissions Os | `/admissions-os` | `app/admissions-os/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/admissions-os/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Albums | `/albums` | `app/albums/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/albums/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Application Workspaces | `/application-workspaces` | `app/application-workspaces/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/application-workspaces/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
