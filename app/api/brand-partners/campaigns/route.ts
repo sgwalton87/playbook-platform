@@ -20,8 +20,10 @@ async function requireBrandApproval(
   if (profile.error) throw new Error(profile.error.message);
   if (!profile.data) throw new Error("A durable Brand Partner profile is required.");
 
-  const role = requirePlaybookRole(profile.data.profile_mode ?? profile.data.role);
-  if (role !== "brand-partner") throw new Error("Brand campaigns are restricted to Brand Partner accounts.");
+  // Match the exact stored role used by campaign RLS. Signup aliases do not grant access.
+  const storedRole = profile.data.profile_mode ?? profile.data.role;
+  const role = requirePlaybookRole(storedRole);
+  if (role !== "brand-partner" || storedRole !== role) throw new Error("Brand campaigns are restricted to Brand Partner accounts.");
   if (!profile.data.onboarding_completed) throw new Error("Complete Brand Partner onboarding before managing campaigns.");
 
   const verification = await supabase

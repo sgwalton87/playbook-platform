@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { GET, POST } from "@/app/api/brand-partners/campaigns/route";
 import { requireUser } from "@/lib/supabase/server";
 
@@ -82,13 +83,13 @@ async function session(n: number, duringRead?: () => Promise<unknown>) {
   return { uid, touched, scopes, inserts };
 }
 
-async function compare(n: number, allowed: boolean) {
+async function compare(n: number, allowed: boolean, deniedBeforeVerification = false) {
   const { uid, touched, scopes } = await session(n);
   const response = await GET();
   const body = await response.json();
   expect(response.status).toBe(allowed ? 200 : 403);
   expect(scopes.get("profiles")?.get("id")).toBe(uid);
-  expect(scopes.get("brand_partner_verification_requests")?.get("brand_user_id")).toBe(uid);
+  if (!deniedBeforeVerification) expect(scopes.get("brand_partner_verification_requests")?.get("brand_user_id")).toBe(uid);
   const expected = allowed ? [{ title: `Draft ${n}` }] : [];
   if (allowed) {
     expect(response.headers.get("cache-control")).toContain("no-store");
@@ -99,7 +100,7 @@ async function compare(n: number, allowed: boolean) {
     expect(body.campaigns).toEqual(expected);
   } else {
     expect(Object.keys(body)).toEqual(["error"]);
-    expect(touched).toEqual(["profiles", "brand_partner_verification_requests"]);
+    expect(touched).toEqual(deniedBeforeVerification ? ["profiles"] : ["profiles", "brand_partner_verification_requests"]);
   }
   await db.exec(`set test.uid='${uid}'; set role authenticated;`);
   const result = await db.query("select title from brand_campaign_drafts");
@@ -226,3 +227,20 @@ it("revokes campaign access when the active profile switches to mentor during a 
   await compare(1, true);
   await writePair(true);
 });
+
+it.each([
+  ...Object.keys(PLAYBOOK_ROLES), "brand_partner", " BRand-Partner ", "", null,
+])("agrees on reads and writes with active profile mode %j", async mode => {
+  // A null mode falls back to the persisted role. An explicit mode wins,
+  // including unrecognized values that signup might otherwise normalize.
+  const allowed = mode === null || mode === "brand-partner";
+  await db.query("update profiles set role='brand-partner',profile_mode=$1 where id=$2", [mode, id(1)]);
+  try {
+    await compare(1, allowed, !allowed);
+    await writePair(allowed);
+    await compare(2, true);
+  } finally {
+    await db.exec("reset role");
+    await db.query("update profiles set profile_mode='brand-partner',role=null where id=$1", [id(1)]);
+  }
+}, 15000);

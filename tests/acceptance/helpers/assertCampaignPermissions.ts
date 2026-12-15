@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { assertLocalSyntheticAuthTarget } from "./assertLocalSyntheticAuthTarget.mjs";
 
 // Only the disposable stack receives fictional reviewer data. No policy is disabled.
@@ -86,6 +87,26 @@ export async function assertCampaignPermissions(
       await read(allowed);
     };
     await write(true);
+    // Hold approvals and the returning session fixed. Only vary the active mode.
+    const original = (await admin.from("profiles").select("profile_mode")
+      .eq("id",actor).single().throwOnError()).data.profile_mode;
+    const setMode = async (profile_mode: string | null) => {
+      const result = await admin.from("profiles").update({profile_mode})
+        .eq("id",actor).select("profile_mode").single().throwOnError();
+      expect(result.data.profile_mode).toBe(profile_mode);
+    };
+    try {
+      for (const mode of [...Object.keys(PLAYBOOK_ROLES), "brand_partner", " BRand-Partner "]) {
+        if (mode === "brand-partner") continue;
+        await setMode(mode);
+        await write(false);
+        console.log("[campaign-mode] denied read and write", JSON.stringify(mode));
+      }
+    } finally {
+      await setMode(original);
+    }
+    await write(true);
+    console.log("[campaign-mode] restored read and write");
     const before = await stored();
     expect((await page.request.post(route,{data:{...payload,partnerId:randomUUID()}})).status()).toBe(400);
     expect((await db.from(drafts).insert({...row,brand_user_id:reviewerId})).error?.code).toBe("42501");
