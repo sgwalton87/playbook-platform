@@ -1,5 +1,7 @@
 # Workshop accounts | Release procedure
 
+15 December 2026 · Admin operations · [Responsive route inventory](../design/CANONICAL_ROUTE_MAP.md)
+
 **Default state** — Disabled. Merging installs no credentials, operators or schedule. Review the entire release diff from the running production revision. A successful build does not authorize a migration, live provider calls, external email or an invoice.
 
 ## Independent review
@@ -20,7 +22,7 @@
 
 ## Verification and rollback
 
-Run `npm test -- tests/unit/bill tests/fixtures/rollout tests/unit/email`, `node tests/fixtures/rollout/finance-browser.mjs /tmp/workshop-evidence` with CHROMIUM set to a local executable, `npm run lint`, `npm run pbos:audit` and `npm run build`. The browser harness intercepts requests and substitutes a local test identity, PostgreSQL database, mail capture and BILL responses. Verify actual auth, routing and permissions separately before rollout.
+Run `npm test -- tests/unit/design tests/unit/bill tests/fixtures/rollout tests/unit/email`, `node tests/fixtures/rollout/finance-browser.mjs /tmp/workshop-evidence` with CHROMIUM set to a local executable, `npm run lint`, `npm run pbos:audit` and `npm run build`. The browser harness intercepts requests and substitutes a local test identity, PostgreSQL database, mail capture and BILL responses. With all settings absent, expect both APIs to return 403 with private caching disabled, a 404 from the guest page and a not-found view in the admin shell. Next.js may stream that view with HTTP 200. Verify actual auth, routing and permissions separately before rollout.
 
 To halt, stop the scheduler, disable writes, mail, readback and the register, hide the admin link and restore the known-good deployment. Revoke function execution and operator access if needed. Preserve the schema, pending actions and audit history. Reconcile any provider-side action before retrying. A code rollback cannot undo an invoice or recall email. Use a reviewed forward migration for data correction.
 
