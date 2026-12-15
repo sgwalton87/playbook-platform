@@ -1,4 +1,6 @@
-import {workshops} from './workshops-ui.mjs';
+import {notes} from './notes.mjs';
+import {library,showMail} from './letters.mjs';
+import {workshops,stopPolling} from './workshops-ui.mjs';
 import {cycle} from './cycle.mjs';
 const demo=cycle(),route='BILL';
 import {rehearsalQueue,blockers} from './partnerships.mjs';
@@ -8,7 +10,7 @@ import {scope} from './reports.mjs';
 import {delivery} from './delivery.mjs';
 import {events,brief,leave,watchBrief} from './events.mjs';
 import {life} from './life.mjs';
-import {download} from './pdf.mjs';
+import {download,saveFile} from './pdf.mjs';
 import {staffAnswer,sources} from './help.mjs';
 const doc=document,main=doc.querySelector('main'),q=rehearsalQueue(),report=delivery();
 const money=c=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2}).format(c/100);
@@ -16,12 +18,12 @@ const btn=(id,text)=>'<button id="'+id+'">'+text+'</button>';
 const row=(k,v)=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>';
 const options=['My queue','Agreement','Launch checks','Finance','Reports','Staff help'];
 if(window.practiceLife===true)options.push('Life Lab');
-let tab=window.openWorkshops?-2:window.openLife?6:-1,prepay=false,revoked=false,chart=true,selected=0,admin=false;
+let tab=location.pathname.endsWith("Workshops.html")?-2:location.pathname.endsWith("Life-Lab.html")&&window.practiceLife?6:location.pathname.endsWith("Emails.html")?-4:-1,prepay=false,revoked=false,chart=true,selected=0,admin=false;
 doc.querySelector('nav').innerHTML=options.map((title,i)=>btn('tab'+i,title)).join('');
 const overview=doc.createElement('button');
 overview.id='tab-1';overview.textContent='Overview';
 doc.querySelector('nav').prepend(overview);
-doc.querySelector('nav').insertAdjacentHTML('beforeend',btn('tab-2','Community workshops')+btn('tab-3','Events'));
+doc.querySelector('nav').insertAdjacentHTML('beforeend',btn('tab-2','Community workshops')+btn('tab-3','Events')+btn('tab-4','Email library'));
 function invoiceCard(inv,po){
  if(!inv)return '';
  const terms=inv.terms.replace(/^net(\d+)$/,'Net $1');
@@ -37,13 +39,18 @@ function trail(history){
 }
 function action(){
  const t=demo.next();
+ if(t&&['partial','settle','reverse'].includes(t.id)){
+  const inv=demo.read().invoice,reverse=t.id==='reverse';
+  return '<section class="task"><strong>Manual practice only · BILL disconnected</strong><p>Signed sample '+money(inv.gross)+' less pilot credit '+money(inv.credit)+' less receipts '+money(inv.paid)+' = '+money(inv.amount-inv.paid)+' due. A credit is not a payment.</p><label>'+(reverse?'Reversal':'Payment')+' in USD <input id="gross" inputmode="decimal"></label>'+(reverse?'':'<label> Processing fee in USD (optional) <input id="charge" inputmode="decimal"></label>')+'<br>'+btn('do-'+t.id,reverse?'Record practice reversal':'Record practice payment')+'<p id="payError" role="alert"></p></section>'
+ }
  return t?'<section class="task"><small>Next · '+t.owner+'</small><br>'+btn('do-'+t.id,t.label)+
  (t.id==='reply'?btn('do-stop','Simulate opt-out'):'')+'</section>':
  '<p class="hold">'+(demo.read().stopped?'Campus opted out. Follow-up stopped.':'Controller review required. Reconcile the reversal before closing the month.')+'</p>'
 }
 let proof=null;
 function render(){
- leave();
+ leave();stopPolling();
+ doc.getElementById("tab-4").setAttribute("aria-pressed",String(tab===-4));
  doc.getElementById('tab-3').setAttribute('aria-pressed',String(tab===-3));
 
  const {po,invoice:inv,journal,history,signed,completed,total}=demo.read();
@@ -54,6 +61,7 @@ function render(){
  let h='';
  const {rows:results,status}=report.read(!revoked);
  doc.getElementById('tab-2').setAttribute('aria-pressed',String(tab===-2));if(tab===-2)return workshops(main);
+ if(tab===-4)return library(main);
  if(tab===-3&&!revoked)return events(main);
  if(tab===-3){main.textContent='Access denied';return}
  if(tab===-1){
@@ -66,9 +74,9 @@ function render(){
  const list=[...q.rows.values()].filter(x=>x.owner);
  const current=list[selected];
  h='<h1>California outreach</h1><p>Bay territory · '+list.length+' assigned · '+[...q.rows.values()].filter(item=>item.stop).length+' suppressed · '+q.issues.size+' to verify</p><label>Review district <select id="district">'+list.map((x,i)=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+x.name+'</option>').join('')+'</select></label>'+
- row('Owner',current.owner)+row('Backup',current.backup)+row('Source checked',current.sourceDate)+row('Stage',current.stop?'Do not contact':current.stage)+row('Next action',current.next||'Follow-up stopped')+row('Due',current.due||'None')+
+ '<section class="invoice"><small>Fictional district · '+current.id+'</small><h2>'+current.name+'</h2>'+row('Program focus',current.focus)+row('Audience',current.audience)+row('Proposed workshop',current.workshop)+'</section>'+row('Owner',current.owner)+row('Backup',current.backup)+row('Source checked',current.sourceDate)+row('Stage',current.stop?'Do not contact':current.stage)+row('Next action',current.next||'Follow-up stopped')+row('Due',current.due||'None')+
  (current.stop?(q.canUndo(current.id)?btn('undoStop','Undo simulated opt-out'):''):btn('stop','Simulate opt-out'))+
- q.history.filter(x=>x.id===current.id).map(x=>row(x.outcome,x.at)).join('')+'<h2>Draft for review</h2><p>'+(current.stop?'Suppressed. No message may be sent.':'Could we schedule a short conversation about your college access priorities and how your team measures student participation?')+'</p><button disabled>Sending disabled</button>'
+ q.history.filter(x=>x.id===current.id).map(x=>row(x.outcome,x.at)).join('')+'<h2>Draft for review</h2><div id="districtMail">'+(current.stop?'Suppressed. No message may be sent.':'')+'</div><button disabled>Sending disabled</button>'
  }else if(tab===1){
  h='<h1>'+agreement.quote.campus+'</h1><p>Annual campus agreement · '+agreement.quote.id+' · Revision '+agreement.quote.rev+'</p>'+row('Legal seller',agreement.quote.seller)+row('Payer',agreement.quote.campus)+row('Scope',agreement.quote.scope)+row('Annual price',money(agreement.quote.total))+row('Verified pilot credit',money(agreement.quote.credit))+row('Amount due',money(agreement.quote.due))+row('Campus signature',signed?'Officer A · simulated':'Pending')+row('Seller signature',signed?'Officer B · simulated':'Pending')+(!signed?action():'')+'<button disabled>Signature requests disabled</button>'
  }else if(tab===2){
@@ -79,7 +87,7 @@ function render(){
  h='<h1>Invoice rehearsal</h1><p><strong>Playbook Series Inc.</strong> · Nonprofit only</p><p>Full access reported. This rehearsal uses simulated BILL data. The credential is on hold pending a narrower scope.</p>'+btn('checkAccount','Test a mismatched account')+'<p id="accountResult" role="status"></p><p>Fictional matched-entity example. No provider connection or funds movement.</p>'+row('Provider route',route)+row('Reference',inv?.ref||'Awaiting draft')+row('Status',inv?.state||'Not issued')+
  row('Outstanding',inv?.providerId?money(inv.amount-inv.paid):'Not issued')+row('Net deposit',money(inv?.net||0))+row('Fees',money(inv?.fees||0))+
  invoiceCard(inv,po)+(inv?.state==='draft'?'<p>'+handoff(inv).steps.join(' → ')+'</p>':'')+action()+
- journal.map(j=>row(j.receipt,'Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')+(inv?.providerId?'<h2>Month-end review</h2>'+closeReview(inv,journal,null).issues.map(issue=>row('Open',issue)).join('')+'<p>A second reviewer must match each receipt, fee and net deposit to the statement.</p>':'')+trail(history)
+ journal.map(j=>row(j.receipt+' · Manual practice','Applied '+money(-j.receivable)+' · Bank '+money(j.bank)+' · Fee '+money(j.fee)+' · A/R '+money(j.receivable))).join('')+(inv?.providerId?'<h2>Month-end review</h2>'+closeReview(inv,journal,null).issues.map(issue=>row('Open',issue)).join('')+'<p>A second reviewer must match each receipt, fee and net deposit to the statement.</p>':'')+trail(history)
  }else if(tab===4){
  h='<small>Internal draft · Fictional records</small><h1>Pilot outcomes</h1><p>'+scope.award+' · Revision '+report.revision+' · Cutoff '+scope.cutoff+'</p>'+btn('revoke',revoked?'Restore test access':'Simulate revoked access');
  if(!revoked){
@@ -87,10 +95,10 @@ function render(){
     btn('missing','Remove evidence')+btn('correct','Confirm completion')+btn('restore','Restore original record')+'</section>';
  }
  if(!revoked){
-  h+='<section class="invoice"><h2>Supporting evidence</h2><p>Attach a fictional sign-in sheet or a redacted Zoom screenshot. Stored in this tab until reload. Changing evidence reopens review. Attendance alone never changes completion numbers.</p><input type="file" id="proof" aria-label="Attach practice evidence" style="max-width:100%" accept=".pdf,.png,.jpg,.jpeg"><p id="fileStatus"></p>'+(proof?btn('openProof','Download attached file')+btn('clearProof','Remove attachment'):'')+'</section>';
+  h+='<section class="invoice"><h2>Supporting evidence</h2><p>Attach a fictional sign-in sheet or a redacted Zoom screenshot. Stored in this tab until reload. Changing evidence reopens review. Attendance alone never changes completion numbers.</p><input type="file" id="proof" aria-label="Attach practice evidence" style="max-width:100%" accept=".pdf,.png,.jpg,.jpeg"><p id="fileStatus"></p>'+(proof?btn('openProof','Preview attached file')+btn('clearProof','Remove attachment'):'')+'</section>';
  }
  if(results){
-  h+='<div class="task">'+(report.read(true).stamp.action==='Sample loaded'?'Previously reviewed example · Loaded ':'Reviewed by practice reviewer B · ')+report.read(true).stamp.at+'<br>Internal report ready. External release is disabled.</div>'+btn('reportPdf','Download report (PDF)')+btn('chart',chart?'Show table':'Show chart');
+  h+='<div class="task">'+(report.read(true).stamp.action==='Sample loaded'?'Previously reviewed example · Loaded ':'Reviewed by practice reviewer B · ')+new Date(report.read(true).stamp.at).toLocaleString()+'<br>Internal report ready. External release is disabled.</div>'+btn('reportPdf','Preview report (PDF)')+btn('chart',chart?'Show table':'Show chart');
   const format=([,,,k,n,den,pct])=>[k,n+(den===null?'':den===0?' · Rate unavailable':' / '+den+' · '+Number(pct.toFixed(2))+'%')];
   h+=chart?results.map(r=>row(...format(r))+'<meter aria-label="'+r[3]+'" min="0" max="'+results[0][4]+'" value="'+r[4]+'"></meter>').join(''):
    '<table class="report"><caption>Pilot participation</caption><thead><tr><th>Stage</th><th>Count and rate</th></tr></thead><tbody>'+results.map(r=>'<tr><th scope="row">'+r[3]+'</th><td>'+format(r)[1]+'</td></tr>').join('')+'</tbody></table>';
@@ -105,6 +113,12 @@ function render(){
  return life(main)
  }
  main.innerHTML=h;
+ if(tab===0){
+  const district=[...q.rows.values()].filter(x=>x.owner)[selected];
+  if(!district.stop)showMail(doc.getElementById('districtMail'),'district.intro',district);
+  if(!revoked)notes(main,'district:'+district.id,district.name)
+ }
+ if(!revoked&&[-1,1,2,3].includes(tab))notes(main,'campus:'+agreement.quote.campus,agreement.quote.campus);
  if(tab===5&&!revoked)watchBrief(main);
  const input=doc.getElementById('proof');
  if(input){
@@ -125,7 +139,7 @@ doc.addEventListener('change',e=>{if(e.target.id==='district'){selected=Number(e
 doc.addEventListener('click',e=>{
  if(e.target.tagName!=='BUTTON')return;
  const id=e.target.id;
- if(!id.startsWith('tab')&&[-2,-3,6].includes(tab))return;
+ if(!id.startsWith('tab')&&[-2,-3,-4,6].includes(tab))return;
  if(id==='checkAccount'){
   const result=doc.getElementById('accountResult');
   try{
@@ -141,7 +155,13 @@ doc.addEventListener('click',e=>{
  const district=[...q.rows.values()].filter(x=>x.owner)[selected];
  if(id==='stop')q.touch(district.id,district.owner,'opt out',new Date().toISOString());
  if(id==='undoStop')q.undo(district.id,district.owner,new Date().toISOString());
- if(id.startsWith('do-'))demo.act(id.slice(3));
+ if(id.startsWith('do-')){
+  try{demo.act(id.slice(3),doc.querySelector('#gross')?.value,doc.querySelector('#charge')?.value)}
+  catch(error){
+   const msg=doc.querySelector('#payError');if(!msg)throw error;
+   msg.textContent='Check the amount, fee and available balance. Nothing posted.';return
+  }
+ }
  if(id==='terms')prepay=!prepay;
  if(id==='revoke'){revoked=!revoked;if(revoked&&proof){proof=null;report.attach()}}
  if(!revoked){
@@ -151,7 +171,7 @@ doc.addEventListener('click',e=>{
   if(id==='approve')report.approve();
  }
  if(!revoked&&proof&&id==='openProof'){
-  const link=doc.createElement('a');link.href=URL.createObjectURL(proof);link.download=proof.name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);return
+  const attached=proof;saveFile(e.target,attached,attached.name,()=>!revoked&&proof===attached);return
  }
  if(!revoked&&id==='clearProof'){proof=null;report.attach()}
  if(id==='chart')chart=!chart;

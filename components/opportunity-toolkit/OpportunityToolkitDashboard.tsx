@@ -1,5 +1,6 @@
 "use client";
 
+import SectionPdf from "@/components/playbook-record/SectionPdf";
 import { useState } from "react";
 
 import {
@@ -155,15 +156,6 @@ function ResumeDraft() {
     setSections(reordered);
   }
 
-  function download() {
-    const url = URL.createObjectURL(new Blob([draft], { type: "text/plain;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "resume-draft.txt";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
   return (
     <section aria-labelledby="draft-heading" style={{ background: "#fff", borderRadius: 20, padding: 20, color: "#071a35", margin: "20px 0" }}>
       <h2 id="draft-heading">Build your résumé</h2>
@@ -203,8 +195,7 @@ function ResumeDraft() {
             <h3 style={{ margin: 0 }}>Your draft</h3>
             <p role="status">{visible.length ? visible[0].title + " appears first because it is the highest included section with text. Move the most relevant evidence up." : "Add details to an included section to begin."}</p>
             <p role="status">{visible.some(section => /[0-9]/.test(section.text)) ? 'Please verify numbers in your draft.' : 'This is a draft.'}</p>
-            <button type="button" disabled={!visible.length} onClick={download}
-              style={{ ...draftButton, background: visible.length ? "#071a35" : "#475569", color: "white" }}>Download text draft</button>
+            <SectionPdf label="Preview résumé" draftTitle="My résumé" summary={draft} disabled={!visible.length}/>
           </div>
           <article aria-label="Résumé preview" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", padding: 12 }}>{draft}</article>
         </div>

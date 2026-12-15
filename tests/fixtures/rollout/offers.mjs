@@ -2,25 +2,13 @@ import {requireCheck,sign} from './partnerships.mjs';
 import {books} from './finance.mjs';
 import {profile,event} from './cases.mjs';
 
-export const usd=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
-export function cents(input){
- const value=String(input).trim();
- requireCheck(/^\d+(\.\d{1,2})?$/.test(value),'Enter a positive dollar amount with up to two decimal places.');
- const [whole,fraction='']=value.split('.');
- const amount=Number(whole+fraction.padEnd(2,'0'));
- requireCheck(Number.isSafeInteger(amount)&&amount>0,'Check the amount.');
- return amount
-}
+import {renderTemplate} from '../../../lib/email/render-template.mjs';
+import {cents,price,usd} from './pricing.mjs';
+export {cents,price,usd};
 const clean=value=>{
  requireCheck(typeof value==='string'&&value.trim()&&!/[\r\n]/.test(value),'Enter the organization and workshop.');
  return value.trim().replace(/\s+/g,' ')
 };
-export function price(kind,amount,count){
- requireCheck(['rate','honorarium'].includes(kind),'Select an offer type.');
- const unit=cents(amount),total=kind==='rate'?unit*count:unit;
- requireCheck(Number.isSafeInteger(total),'Check the workshop total.');
- return {kind,unit,total}
-}
 export function offerBook(clock=()=>new Date()){
  const records=new Map(),ledger=books(),messages=new Map();
  let through;
@@ -48,16 +36,21 @@ export function offerBook(clock=()=>new Date()){
  }
  function propose(id,kind,amount){
   const r=get(id,'Invited');
-  Object.assign(r,price(kind,amount,r.count),{state:'Pending',submitted:clock().toISOString()})
+  Object.assign(r,price(kind,amount,r.count),{state:'Pending',submitted:clock().toISOString()});
+  messages.set(id+'-received',renderTemplate('workshop.received',partner(id)).text)
  }
  function decide(id,decision){
   const r=get(id,'Pending');
   requireCheck(['Approved','Declined'].includes(decision),'Choose approve or decline.');
-  const amount=usd(r.total)+(r.kind==='rate'?' total at '+usd(r.unit)+' per workshop':' total honorarium');
-  const response=decision==='Approved'?`We accept your proposed ${amount}. We’ll follow up with an agreement to confirm the booking. No payment is due now.`:
-    `We’re unable to accept your proposed ${amount} for this event. We appreciate your invitation and hope to work together in the future.`;
-  messages.set(id+'-decision',`Hello ${r.org},\n\nThank you for inviting Playbook Series Inc. to lead “${r.title}” starting ${r.date}. ${response}\n\nPlaybook Series Inc.`);
+
+  messages.set(id+'-decision',renderTemplate('workshop.'+decision.toLowerCase(),partner(id)).text);
   Object.assign(r,{state:decision,decision,decided:clock().toISOString()})
+ }
+ function complete(id){
+  const r=get(id);
+  requireCheck(r.invoice&&!r.delivered,'Check the signed workshop and prior completion.');
+  r.delivered=clock().toISOString();
+  messages.set(id+'-thanks',renderTemplate('workshop.completed',partner(id)).text)
  }
  function draft(id){
   const r=get(id,'Approved');
@@ -82,9 +75,9 @@ export function offerBook(clock=()=>new Date()){
  }
  function list(){
   return [...records.values()].map(({invoice,...r})=>structuredClone({...r,paid:invoice?.paid??0,ref:invoice?.ref,
-    invitation:messages.get(r.id+'-invite'),reply:messages.get(r.id+'-decision')}))
+    receipt:messages.get(r.id+'-received'),thanks:messages.get(r.id+'-thanks'),invitation:messages.get(r.id+'-invite'),reply:messages.get(r.id+'-decision')}))
  }
- return {invite,partner,propose,decide,draft,issue,receive,list}
+ return {invite,partner,propose,decide,complete,draft,issue,receive,list}
 }
 export function summary(rows){
  const groups=new Map();
@@ -101,4 +94,4 @@ export function summary(rows){
  return [...groups.values()]
 }
 
-export const invitation=entry=>`Hello ${entry.org},\n\nPlaybook Series Inc. would love to lead “${entry.title}” starting ${entry.date} (${entry.count} workshop${entry.count===1?'':'s'}). What fee per workshop or total honorarium would your organization like to propose? Please submit one amount in USD. We’ll reply with a decision. Dates and booking are subject to a signed agreement.\n\nPlaybook Series Inc.`;
+export const invitation=entry=>renderTemplate('workshop.invited',entry).text;

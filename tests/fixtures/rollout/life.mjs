@@ -1,6 +1,6 @@
 import {buildCompassFromScholarData} from '../../../lib/scholar-data/scholarApplicationData.ts';
 import {inferCompassGoals} from '../../../lib/compass/GoalEngine.ts';
-import {download} from './pdf.mjs';
+import {download,clearFile} from './pdf.mjs';
 import {usd} from './offers.mjs';
 
 const presets=[
@@ -65,13 +65,15 @@ export function life(main){
  '<div id="spend"></div><div id="ticker"></div><section class="pair">'+buckets.map(([name,...items])=>'<div class="path"><h3>'+name+'</h3>'+items.map(item=>'<label class="expense">'+item[0]+num('e'+expenses.indexOf(item),item[1])+'</label>').join('')+'</div>').join('')+'</section>'+
  '<h3>Make room for my extras</h3>'+expenses.slice(-3).map(([name,v],i)=>'<div class="expense"><label>Extra '+(i+1)+text('x'+i,name,['Team dues','Pet care','Art supplies'][i])+'</label><label>Monthly $'+num('e'+(expenses.length-3+i),v)+'</label></div>').join('')+
  '<label>Try a one-time surprise this month<select id="shock">'+options(situations.map(([n,v])=>n+(v?' · '+cash(-v*100):'')),shock)+'</select></label>'+
- '<section class="task"><h2>What would I choose?</h2><div id="tip"></div><label>My choice<select id="pick">'+options(['Still exploring','Path A','Path B'],choice)+'</select></label><label>My next step<textarea id="reflect" maxlength="400" placeholder="Who could help me check these costs?">'+esc(reflection)+'</textarea></label><button id="lifePdf">Download my comparison (PDF)</button></section></div>';
+ '<section class="task"><h2>What would I choose?</h2><div id="tip"></div><label>My choice<select id="pick">'+options(['Still exploring','Path A','Path B'],choice)+'</select></label><label>My next step<textarea id="reflect" maxlength="400" placeholder="Who could help me check these costs?">'+esc(reflection)+'</textarea></label><button id="lifePdf">Preview my comparison (PDF)</button></section></div>';
  const get=id=>main.querySelector('#'+id);
  function update(){
   const plan=buildCompassFromScholarData({courses:[{name:course}],goals:paths.map(p=>({title:p.values[0]}))});
   get('goal').textContent=inferCompassGoals({courses:plan.courses.map(c=>({name:c.title}))})[0];
   get('yearLabel').textContent=year;
   const valid=plan.goals.length===2&&[...main.querySelectorAll('input[type=number]')].every(el=>el.validity.valid&&el.valueAsNumber<=Number.MAX_SAFE_INTEGER/100000)&&paths.every(p=>p.values[0].trim());
+  clearFile(get('lifePdf'));
+  const version=Symbol();get('lifePdf').version=version;
   get('lifePdf').disabled=!valid;
   if(!valid){get('outcome').textContent='Check both career names and use nonnegative amounts with up to two decimal places. Training months must be whole numbers.';get('ticker').textContent='';get('spend').textContent='';get('tip').textContent='';return}
   const base=sum(expenses),extra=situations[shock][1]*100;
@@ -95,7 +97,7 @@ export function life(main){
    {newPage:true,title:'My monthly plan   /   '+cash(base),lines:[...buckets.map(([name,...items])=>name+'   /   '+cash(sum(items))+'\n'+items.filter(x=>+x[1]).map(([k,v])=>k+' '+cash(cents(v))).join('   /   ')),
     ...expenses.slice(-3).filter(x=>+x[1]).map(([name,v])=>(name||'Extra')+'   '+cash(cents(v)))]},
    {title:'My next step',lines:[situations[shock][0]+'   '+cash(-extra),get('pick').selectedOptions[0].text+(choice?' · '+plan.goals[choice-1].title:''),reflection||'Still exploring']}
-  ],'Practice projection   /   USD   /   No interest or raises assumed');
+  ],'Practice projection   /   USD   /   No interest or raises assumed',()=>get('lifePdf')?.version===version);
  }
  main.querySelector('.lab').oninput=e=>{
   const el=e.target,k=el.dataset.field,v=el.value;

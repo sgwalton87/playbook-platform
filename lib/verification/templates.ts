@@ -41,7 +41,7 @@ export function buildVerificationEmail(input: { outcome: ReviewOutcome; organiza
  const destination = approved ? "/brand-partner-os" : "/brand-partner-os/organization";
  const url = `https://app.playbookseriesinc.org/login?next=${encodeURIComponent(destination)}`;
  const action = approved ? "Open your Brand Partner dashboard" : "Review and update your profile";
- const footer = "For questions or reconsideration, contact onboarding@playbookseriesinc.org. Keep supporting files in your private upload area; do not email sensitive documents. This link requires sign-in and does not grant access by itself.";
+ const footer = "For help or reconsideration, send your reference number to onboarding@playbookseriesinc.org. Sign in to upload documents privately. Please keep sensitive files out of email.";
  const safeOrg = escapeHtml(input.organizationName);
  const safeMessage = escapeHtml(input.publicMessage);
  const logo = "https://app.playbookseriesinc.org/brand/playbook-logo.png";

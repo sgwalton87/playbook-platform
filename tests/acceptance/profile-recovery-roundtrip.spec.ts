@@ -395,9 +395,11 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
       expect(await stored()).toBe(text);
       await page.reload();
       await expect(draft).toHaveValue(text);
+      page.getByRole("button", {name:"Preview saved summary (PDF)"}).click();
       const [download] = await Promise.all([
-        page.waitForEvent("download"), page.getByRole("button", {name:"Download saved summary (PDF)"}).click(),
+        page.waitForEvent("download"), page.locator("dialog a[download]").click(),
       ]);
+      await page.locator("dialog").getByText("Close",{exact:true}).click();
       const {execFileSync}=await import("node:child_process");
       const extract=(path:string)=>execFileSync("pdftotext",[path,"-"],{encoding:"utf8"}).replace(/\s+/g," ");
       expect(download.suggestedFilename()).toBe("playbook-summary.pdf");
@@ -441,9 +443,11 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
           await expect(panel.getByText("102 of 102 match")).toBeVisible();
           await panel.getByRole("searchbox").fill("project");
           await expect(panel.getByText("101 of 102 match")).toBeVisible();
+          panel.getByRole("button",{name:/Preview 101 achievements/}).click();
           const [file] = await Promise.all([
-            page.waitForEvent("download"), panel.getByRole("button",{name:/Download 101 achievements/}).click(),
+            page.waitForEvent("download"), page.locator("dialog a[download]").click(),
           ]);
+          await page.locator("dialog").getByText("Close",{exact:true}).click();
           expect(file.suggestedFilename()).toBe("playbook-achievements.pdf");
           const contents=extract(await file.path());
           const titles=contents.match(/Project \d+/g)??[];

@@ -5,6 +5,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { AG_SUBJECT_NAMES, AG_REQUIREMENTS } from "@/lib/agCourses";
 import { PlaybookCard, PlaybookHero, PlaybookMetric, PlaybookPage } from "@/components/ui/PlaybookPage";
 import styles from "./Transcript.module.css";
+import SectionPdf from "@/components/playbook-record/SectionPdf";
+import RecordDownload from "@/components/playbook-record/RecordDownload";
 import TranscriptUploadCard from "@/components/transcript/TranscriptUploadCard";
 import {
   buildScholarRecord,
@@ -21,6 +23,7 @@ export default function TranscriptPage() {
   const [loading, setLoading] = useState(true);
 
   const [failed, setFailed] = useState(false);
+  const [owner,setOwner]=useState("");
   const generation = useRef(0);
   const loadTranscript = useCallback(async () => {
     const attempt = ++generation.current;
@@ -50,6 +53,7 @@ export default function TranscriptPage() {
       setProfile(p);
       const record = buildScholarRecord({ profile: p, agProgress: ag || [], certificates: certs, activities: acts || [] });
       setScholarRecord(record);
+      setOwner(u.user.id);
       setAgProgress(record.academics.agProgress.map((a)=>({
         subject: a.subject,
         years_completed: a.yearsCompleted,
@@ -96,13 +100,25 @@ export default function TranscriptPage() {
     ["ACT score", academic?.act.composite],
   ] as const;
 
+  const transcript=[
+    {title:"Student",lines:[details.filter(Boolean).join(" · ")||"Name not recorded"]},
+    {title:"Academic overview",lines:scores.map(([name,value])=>name+"   /   "+(value??"Not reported"))},
+    {title:"A-G requirements",lines:Object.entries(AG_REQUIREMENTS).map(([key,required])=>{
+      const row=agProgress.find(entry=>entry.subject===key);
+      return [key+" · "+AG_SUBJECT_NAMES[key],(row?.years_completed??"—")+" of "+required+" years",
+        ...(row?.courses_taken??[]),row?.current_course?row.current_course+" (in progress)":""
+      ].filter(Boolean).join("   /   ");
+    })},
+    {title:"Credentials",lines:certificates.map(c=>[c.certificate_name||c.course_slug,c.issued_at?.slice(0,10)].filter(Boolean).join("   /   "))},
+    {title:"Activities",lines:activities.map(a=>[a.name,a.type,a.organization,a.hours==null?"":a.hours+" hours"].filter(Boolean).join("   /   "))}
+  ].filter(section=>section.lines.length);
   return (
     <PlaybookPage>
       <div className={styles.page} data-testid="transcript-journey" data-visual-canon="PGTR-001">
         <PlaybookHero eyebrow="My academic record" title="Transcript" subtitle={details.filter(Boolean).join(" · ")}>
           {!failed && !loading && <div className={styles.actions}>
-            <button type="button" onClick={() => window.print()}>Print / Save PDF</button>
-            <a href="/api/record/learning" download>Download A–G progress, credentials and badges (JSON)</a>
+            <SectionPdf label="Preview transcript" transcript={transcript}/>
+            {owner && <RecordDownload owner={owner} learning/>}
           </div>}
         </PlaybookHero>
         <div className={styles.content}>

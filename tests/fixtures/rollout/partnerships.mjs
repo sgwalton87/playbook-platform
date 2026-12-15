@@ -36,12 +36,27 @@ export function queue(){
  }
  return {preview,assign,touch,rows,issues,history,undo,canUndo:id=>undoable.has(id)};
 }
+const programs=[
+ ['College planning','high school juniors','College Roadmap','compare two routes after high school and identify one admissions question for a counselor'],
+ ['Financial aid','seniors and caregivers','Cash for College','organize the documents they may need and identify where to get application help'],
+ ['Everyday budgeting','students and families','Family Money Night','build a monthly spending plan and choose one savings goal'],
+ ['Career exploration','high school students','Life Lab','compare college and work using take-home pay, training costs and monthly expenses'],
+ ['Community safety','student leaders','Safe Communities','practice responding to bullying and identify a trusted adult'],
+ ['Dual enrollment','students and caregivers','College Credit in High School','prepare questions for a counselor about eligibility, deadlines and course fit']
+];
 export const sampleRows=Array.from({length:23},(_,i)=>({
  id:'CA-TEST-'+String(i+1).padStart(3,'0'),key:'source-'+i,name:'Cypress district '+(i+1),areas:['Bay','North'],fit:24-i,
- verified:i!==22,stop:i===21,sourceDate:'2026-12-01'
+ verified:i!==22,stop:i===21,sourceDate:'2026-12-'+String(1+i%14).padStart(2,'0'),
+ focus:programs[i%programs.length][0],audience:programs[i%programs.length][1],
+ workshop:programs[i%programs.length][2],goal:programs[i%programs.length][3]
 }));
 export function rehearsalQueue(){
  const q=queue();q.preview([...sampleRows,...sampleRows]);q.assign('Bay','Territory lead','Backup');
+ for(const [i,item] of [...q.rows.values()].entries()){
+  if(!item.owner)continue;
+  item.next='Review introduction · '+item.workshop;
+  item.due='2027-01-'+String(8+i).padStart(2,'0')
+ }
  q.touch(sampleRows[0].id,'Territory lead','draft','2026-12-15');
  return q
 }
