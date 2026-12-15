@@ -10,21 +10,19 @@ import {chromium} from 'playwright';
 const root=mkdtempSync(join(tmpdir(),'rooms-')),out=process.argv[2]||root;
 const rows=new Map();
 const storage=createServer(async(req,res)=>{
- const url=new URL(req.url,'http://localhost');
  let body='';for await(const c of req)body+=c;
- const obj=body?JSON.parse(body):{};
- const eq=k=>url.searchParams.get(k)?.slice(3);
- const row=rows.get(eq('id'))||[...rows.values()].find(r=>r.code_digest===eq('code_digest'));
+ const {operation,item}=JSON.parse(body);
+ const row=rows.get(item.id)||[...rows.values()].find(r=>r.code_digest===item.code_digest);
  let data=null;
- if(req.method==='POST')rows.set(obj.id,obj);
- else if(req.method==='GET')data=row;
- else if(row&&row.revision===Number(eq('revision'))){
-  if(req.method==='PATCH')Object.assign(row,obj);
-  if(req.method==='DELETE')rows.delete(row.id);
-  data={id:row.id};
+ if(operation==='create'){rows.set(item.id,item);data=true}
+ else if(operation==='read')data=row;
+ else if(row&&row.revision===item.revision){
+  if(operation==='save')Object.assign(row,{revision:row.revision+1,payload:item.payload});
+  if(operation==='close')rows.delete(row.id);
+  data=true;
  }
  res.setHeader('Content-Type','application/json');
- res.end(JSON.stringify(req.headers.accept?.includes('object')?data:data?[data]:[]));
+ res.end(JSON.stringify({data}));
 });
 await new Promise(r=>storage.listen(0,'127.0.0.1',r));
 const port=String(32000+Math.floor(Math.random()*12000));const origin='http://127.0.0.1:'+port;
@@ -36,8 +34,8 @@ write('next.config.mjs','export default {devIndicators:false,webpack(c){c.cache=
 write('lib/supabase/server.ts',`import {cookies} from 'next/headers';
 export async function requireUser(){
 const id=(await cookies()).get('pilot')?.value;
-return {user:id?{id}:null,supabase:{from:t=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:t==='profiles'?{role:id.startsWith('host')?'admin':'scholar',onboarding_completed:true,is_active:true}:{slug:'college-application-playbook'}})};return q}}}}`);
-const server=spawn(process.execPath,[resolve('node_modules/next/dist/bin/next'),'dev','--webpack','--hostname','127.0.0.1','--port',port],{cwd:root,stdio:'inherit',detached:true,env:{HOME:root,PATH:process.env.PATH,NEXT_TELEMETRY_DISABLED:'1',NEXT_PUBLIC_MONEY_LAB_ENABLED:'enabled',SUPABASE_SERVICE_ROLE_KEY:'fictional',NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:'+storage.address().port}});
+return {user:id?{id}:null,supabase:{rpc:async(name,body)=>(await fetch(process.env.TEST_DB,{method:'POST',body:JSON.stringify(body)})).json(),from:t=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:t==='profiles'?{role:id.startsWith('host')?'admin':'scholar',onboarding_completed:true,is_active:true}:{slug:'college-application-playbook'}})};return q}}}}`);
+const server=spawn(process.execPath,[resolve('node_modules/next/dist/bin/next'),'dev','--webpack','--hostname','127.0.0.1','--port',port],{cwd:root,stdio:'inherit',detached:true,env:{HOME:root,PATH:process.env.PATH,NEXT_TELEMETRY_DISABLED:'1',NEXT_PUBLIC_MONEY_LAB_ENABLED:'enabled',MONEY_LAB_ROOM_SECRET:'a'.repeat(64),TEST_DB:'http://127.0.0.1:'+storage.address().port}});
 let browser;
 try{
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error('Local Next failed');try{if((await fetch(origin+'/money-lab')).status===403)break}catch{}await wait(200)}
@@ -61,8 +59,11 @@ try{
  assert.equal((await other.request.get(origin+'/api/workshop',{headers:{'x-workshop':room}})).status(),403);
  const read=async p=>(await p.request.get(origin+'/api/workshop',{headers:{'x-workshop':room}})).json();
  const me=await read(a);assert.notEqual(me.person.variant,(await read(b)).person.variant);
- await a.reload();await click(a,'Resume workshop');await a.locator('#activity').waitFor();assert.equal((await read(a)).person.variant,me.person.variant);
- for(const p of [h,a,b])await p.locator('#activity').selectOption('Bingo');
+ await a.reload();await click(a,'Resume workshop');await a.locator('#panel').waitFor();assert.deepEqual((await read(a)).person.layout,me.person.layout);
+ await h.locator('#activity').selectOption('Bingo');
+ await a.locator('button[data-op=mark]').first().waitFor();
+ assert.notDeepEqual((await read(a)).person.layout,(await read(b)).person.layout);
+ assert.equal(await a.locator('#activity').count(),0);
  await h.getByText('Choose a clue',{exact:true}).click();
  await h.locator('[data-op=call][data-n="3"]').click();
  await Promise.all([a,b].map(async p=>{
@@ -71,6 +72,26 @@ try{
  }));
  assert.equal((await read(h)).counts.bingo,2);
  await a.screenshot({path:join(out,'joined.png'),fullPage:true});
+ await h.locator('#activity').selectOption('Team Quiz');
+ await h.locator('.keyGrid').waitFor();
+ assert.equal(await h.locator('.keyGrid span').count(),25);
+ assert.equal((await a.request.get(origin+'/money-lab/content.mjs').then(r=>r.text())).includes('What is net price?'),false);
+ await h.screenshot({path:join(out,'host-key.png'),fullPage:true});
+ await click(h,'College Money for 300');
+ await a.locator('.quiz .selected').waitFor();
+ assert.equal(await a.getByText('What is net price?',{exact:false}).count(),0);
+ assert.equal((await read(a)).answer,null);
+ assert.equal(await a.locator('[data-op=right]').count(),0);
+ await a.screenshot({path:join(out,'green.png'),fullPage:true});
+ await click(h,'Correct +300');
+ await a.locator('.solution').waitFor();await wait(400);
+ assert.equal((await read(a)).answer,'What is net price?');
+ assert.deepEqual((await read(b)).board.scores,[300,0]);
+ await a.screenshot({path:join(out,'graded.png'),fullPage:true});
+ await click(h,'Return to board');
+ await click(h,'College Money for 200');await click(h,'Incorrect −200');
+ await b.getByText('Comets · Incorrect -200 points').waitFor();
+ assert.deepEqual((await read(a)).board.scores,[100,0]);
  await click(h,'Pause');await h.locator('#tools summary').click();h.once('dialog',d=>d.accept());await click(h,'Close session');
  await h.getByText('Workshop closed',{exact:false}).first().waitFor();assert.equal(rows.size,0);
  console.log('PASS two simultaneous joins, independent Bingo marks, replay, narration, outside denial and close');

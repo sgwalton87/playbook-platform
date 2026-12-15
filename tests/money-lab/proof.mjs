@@ -28,7 +28,7 @@ try{
  await p.setViewportSize({width:1120,height:800});
  await p.locator('#activity').selectOption('Team Quiz');
  await p.screenshot({path:join(out,'offline-board.png'),fullPage:true});
- await click('College Money for 300');await click('Open buzzers');await click('Comets buzzed');await click('Incorrect −');await click('Orbits buzzed');await click('Correct +');await click('Return to board');
+ await click('College Money for 300');await click('Open buzzers');await click('Comets buzzed');await click('Incorrect −300');await click('Return to board');await click('College Money for 100');await click('Correct +100');await click('Return to board');
  await p.locator('#tools summary').click();await click('Display mode');assert.equal(await p.getByText('Participation ·',{exact:false}).isVisible(),false);await click('Exit display');
  await p.pdf({path:join(out,'print-kit.pdf'),format:'Letter',margin:{top:'0.55in',bottom:'0.55in',left:'0.55in',right:'0.55in'}});
  await p.setViewportSize({width:360,height:800});
@@ -75,5 +75,5 @@ try{
  await p.locator('[data-op="teach"]').click();
  await p.locator('dialog[open] #topic').waitFor();
  assert.deepEqual(errors,[]);
- console.log('PASS 24 spoken lessons, host and learner teaching options, participation, penny chart, offline run, rebound, manual score, display mode, print, 360px player card, solo, QR decode');
+ console.log('PASS 24 spoken lessons, host and learner teaching options, participation, penny chart, offline run, automatic scoring, display mode, print, 360px player card, solo, QR decode');
 }finally{await browser.close()}

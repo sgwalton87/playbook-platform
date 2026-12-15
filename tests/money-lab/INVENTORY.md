@@ -11,7 +11,7 @@ Sources are the 20-slide OSA workshop and 11-page student workbook supplied via 
 |5|2|Debit, borrowing and credit habits|Use your deposit versus borrow and repay|
 |6|2|Saving and doubling time|20 × 12 = 240 and 72 / 5 ≈ 14.4 years|
 |7|11|Penny growth, day one starts with one cent|Day 28 crosses a million, day 31 is 10,737,418.24|
-|8|4|Play it • term recognition|Five printable cards and spoken clues, explain a winning term|
+|8|4|Play it • term recognition|60 unique printable cards and spoken clues, explain a winning term|
 |9|5|Team quiz • five categories and five values|Original Playbook clues, solutions and print key|
 |10, 11|3|Compare gift aid and net price|7,000 vs 10,000 before jobs and loans|
 |12, 13|3, 8|Claim it • identify the right aid process|FAFSA or CADAA and year confirmed privately|
@@ -22,4 +22,4 @@ Sources are the 20-slide OSA workshop and 11-page student workbook supplied via 
 
 The catalog in resources.mjs uses official provider pages, verified on 15 December 2026, with current cycle limits and provider fallbacks. Only provider sites take application details. The Berkeley page lists both an open period and hidden closed states. Confirm the live cycle on the provider site. English language and fallback approval remain pending.
 
-The saved release evidence for f92887f shows the course video only. The repository seed places financial-aid and college-savings in positions 3 and 4 of college-application-playbook. The authenticated course route associates progress with the signed-in learner. Live module and enrollment state remain unverified under the no-live-data boundary. No change to canonical progress, enrollment, XP or credentials. The test roster substitutes for the community event and RSVP authority in isolation because event access alone does not grant workshop host access.
+The saved release evidence for f92887f shows the course video only. The repository seed places financial-aid and college-savings in positions 3 and 4 of college-application-playbook. The authenticated course route associates progress with the signed-in learner. Live module and enrollment state remain unverified under the no-live-data boundary. No change to canonical progress, enrollment, XP or credentials. The local test uses synthetic signed-in roles and a storage double. Workshop hosting is reserved for platform operators.

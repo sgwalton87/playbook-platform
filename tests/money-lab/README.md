@@ -10,12 +10,12 @@ The SQL test uses disposable PGlite. The final command runs real Next routes wit
 
 Open generated offline.html in a browser for single-device practice. Start workshop, then open the Lesson run sheet. Use Next activity to pace the room. Player roles are simulations on the same device. The demo stores fictional practice in local browser storage when available. Use Reset both demos to clear it. Do not use for real participant information or competitive grading.
 
-* Team Quiz — Comets choose a category and value aloud. Open that tile, read it and open buzzers. On one computer select the first team to signal. In the multi-browser test the server locks the first valid buzz. Ask for a response as a question. Correct adds points and gives that team the next pick. Incorrect deducts points and reopens for the other team. Pass carries no penalty. Return to the board after the reveal. Adjust in 100-point increments if needed.
-* Bingo — call a clue and switch to a player to mark the matching term. Use Call Bingo after five in a line. Return to Host and ask for an explanation before confirming. Print the five card pages for participants. Keep the remaining key and lesson pages with the host.
+* Team Quiz — Comets choose a category and value aloud. Select that tile and grade the choosing team directly, or open buzzers before grading. On one computer select the first team to signal. In the multi-browser test the server locks the first valid buzz. Ask for a response as a question. Correct adds points and gives that team the next pick. Incorrect deducts the tile value and gives the other team the next pick. Both decisions reveal the answer. Return to the board after the reveal. Adjust in 100-point increments if needed.
+* Bingo — call a clue and switch to a player to mark the matching term. Use Call Bingo after five in a line. Return to Host and ask for an explanation before confirming. Print the first 60 card pages for participants. Keep the remaining key and lesson pages with the host.
 * Display mode hides facilitator controls. Exit to make changes. This is a single-screen view. Pause to reset games or close a room. Use Solo practice when the group is unavailable.
 * Open cash.html independently for provider links. Never project an account page. Only the generic CalKIDS start page is encoded. Verify dates and QR destination before distributing.
 
-This ungraded fixture ships the answer key in the browser. Do not use as an assessment. Do not copy the test cookie adapter into the production app.
+Offline practice files include the answer key. In a signed-in workshop the server limits the key to the host and releases only the graded answer to learners. Do not use as an assessment. Do not copy the test cookie adapter into the production app.
 
 ## Student practice and facilitator controls
 

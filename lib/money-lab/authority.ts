@@ -13,5 +13,5 @@ export async function workshopActor() {
   if (!profile.data || profile.data.is_active === false || !course.data) return null;
   const host=isPlatformOperatorRole(profile.data.role);
   if (!host) await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
-  return {host,id:user.id};
+  return {host,id:user.id,supabase};
 }
