@@ -50,3 +50,29 @@ it("discards the compact title if a refresh denies access", async () => {
   await act(async () => { fireEvent.focus(window); });
   expect(screen.queryByTitle(/Fixture Scholar/)).toBeNull();
 });
+
+it("waits for a superseded save before reading the active Scholar again", async () => {
+  const nextScholar = { ...scholar, relationship_id: "r2", display_name: "Second Fixture" };
+  const post = Promise.withResolvers<Response>();
+  const read = Promise.withResolvers<Response>();
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ active: scholar, available: [scholar, nextScholar] }))
+    .mockReturnValueOnce(post.promise)
+    .mockReturnValueOnce(read.promise);
+  vi.stubGlobal("fetch", request);
+
+  render(<ActiveScholarContextSelector />);
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "r2" } });
+  fireEvent.focus(window);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+
+  await act(async () => post.resolve(Response.json({ active: nextScholar })));
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request).toHaveBeenLastCalledWith("/api/support-context", { cache: "no-store" });
+
+  await act(async () => read.resolve(Response.json({ active: nextScholar, available: [nextScholar] })));
+  expect(screen.getByRole("combobox")).toHaveProperty("value", "r2");
+  expect(screen.queryByText(/Fixture Scholar/)).toBeNull();
+});
