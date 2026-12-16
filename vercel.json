@@ -9,7 +9,11 @@
       "agent/pbos-release-worker": false,
       "agent/pbos-queue-*": false,
       "main": false,
-      "fix/trusted-local-scholar-qa": false
+      "fix/trusted-local-scholar-qa": false,
+      "test/community-partner-notification-receipt-contract-20261117": false,
+      "security/nextjs-patch-candidate-evidence-20261117": false,
+      "security/nextjs-16-4-6-reviewed-candidate-20261117": false,
+      "security/next-eslint-audit-evidence-20261117": false
     }
   }
 }
