@@ -37,7 +37,13 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ sl
   }
 }
 
-function saveError(error: { code: string; message: string }) {
+function saveError(slug: string, moduleKey: string, error: { code: string; message: string }) {
+  if (error.code === "P0039") {
+    const feedback = slug === "money-in-the-game" && moduleKey === "budget"
+      ? "Complete Money 101 for Athletes first, then return to Build Your First Budget and try again."
+      : "Complete the prerequisite lessons listed in the course before trying again.";
+    return privateResponse({ error: feedback }, { status: 400 });
+  }
   if (error.code === "42501") return privateResponse({ error: "Sign in with a learner account and finish setup before saving work." }, { status: 403 });
   if (error.code === "P0002") return privateResponse({ error: "This lesson is unavailable. Refresh the course list." }, { status: 404 });
   if (error.code === "22023") {
@@ -75,7 +81,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
         interaction_payload: body.interactionResponses ?? {},
         checkpoint_index: checkpointIndex,
       });
-      if (result.error) return saveError(result.error);
+      if (result.error) return saveError(slug, moduleKey, result.error);
       return privateResponse({ ok: true, assessment: result.data?.[0] || null });
     }
 
@@ -85,7 +91,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       requested_module_key: moduleKey,
       reflection_text: reflection,
     });
-    if (result.error) return saveError(result.error);
+    if (result.error) return saveError(slug, moduleKey, result.error);
 
     const outcome = result.data?.[0] || null;
     return privateResponse({ ok: true, outcome });

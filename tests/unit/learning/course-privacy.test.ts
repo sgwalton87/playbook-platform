@@ -31,6 +31,7 @@ it.each([
   ["P0002", "missing private row", 404, "unavailable"],
   ["22023", "A meaningful reflection of at least 20 characters is required.", 400, "20 characters"],
   ["22023", "Pass the knowledge checkpoint before completing this module.", 400, "checkpoint"],
+  ["P0039", "private prerequisite details", 400, "Complete the prerequisite lessons"],
   ["XX000", "private.staff internal failure", 400, "could not be saved"],
 ] as const)("returns learner-safe feedback for %s", async (code,message,status,feedback) => {
   login.mockResolvedValueOnce({user:{id:"owner"},supabase:{rpc:async()=>({error:{code,message}})}});
@@ -40,4 +41,25 @@ it.each([
   const body=await response.text();
   expect(body).toContain(feedback);
   expect(body).not.toContain(message);
+});
+
+it.each([
+  ["save-work", "submit_learning_module_work"],
+  ["complete", "complete_learning_module"],
+])("explains the budget prerequisite on %s without returning diagnostics", async (action, command) => {
+  const rpc = vi.fn().mockResolvedValue({ error: { code: "P0039", message: "internal details" } });
+  login.mockResolvedValueOnce({ user: { id: "learner" }, supabase: { rpc } });
+  const slug = "money-in-the-game";
+  const response = await save(new NextRequest("https://example.invalid/api/learning/courses/" + slug, {
+    method: "POST", body: JSON.stringify({ action, moduleKey: "budget" }),
+  }), { params: Promise.resolve({ slug }) });
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith(command, expect.objectContaining({
+    requested_course_slug: slug, requested_module_key: "budget",
+  }));
+  expect(response.status).toBe(400);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({
+    error: "Complete Money 101 for Athletes first, then return to Build Your First Budget and try again.",
+  });
 });
