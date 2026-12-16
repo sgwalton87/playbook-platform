@@ -28,11 +28,14 @@ describe("Community Partner notice claims", () => {
   it("does not send or finalize a second notice when the outbox declines a duplicate", async () => {
     for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"]) vi.stubEnv(key, "synthetic");
     const id = "a".repeat(36);
+    send.mockResolvedValue({ accepted: ["fixture@example.invalid"], messageId: "fixture" });
+    const claims = ["first-claim", null];
     const rpc = vi.fn(async (name: string) => {
       if (name === "get_own_community_verification_documents") {
         return { data: [{ name: `${id}/organization-${id}.pdf` }] };
       }
-      if (name === "claim_own_community_verification_notice") return { data: null };
+      if (name === "claim_own_community_verification_notice") return { data: claims.shift() };
+      if (name === "finish_own_community_verification_notice") return { data: true };
       throw new Error("Unexpected RPC");
     });
     const query = {
@@ -41,6 +44,14 @@ describe("Community Partner notice claims", () => {
       single: async () => ({ data: { id } }),
     };
     authenticate.mockResolvedValue({ user: { id }, supabase: { from: () => query, rpc } });
+    const first = await POST();
+    expect(first.status).toBe(202);
+    expect(await first.json()).toMatchObject({ reviewNotification: "sent" });
+    expect(send).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith("finish_own_community_verification_notice", expect.objectContaining({
+      requested_id: id, requested_claim: "first-claim", requested_status: "sent",
+    }));
+    vi.clearAllMocks();
     const response = await POST();
     expect(response.status).toBe(202);
     expect(await response.json()).toMatchObject({ reviewNotification: "unchanged" });
