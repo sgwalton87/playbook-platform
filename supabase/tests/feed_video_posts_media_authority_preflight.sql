@@ -29,6 +29,7 @@ begin
   from pg_policies
   where schemaname='storage'
     and tablename='objects'
+    and not (policyname='story_assets_upload_boundary' and permissive='RESTRICTIVE' and cmd='INSERT')
     and (coalesce(qual,'') ilike '%feed-videos%' or coalesce(with_check,'') ilike '%feed-videos%');
   if policy_count<>2 then
     raise exception 'feed-videos must expose exactly two canonical object policies; got %.', policy_count;
@@ -37,7 +38,7 @@ begin
   if not exists (
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
-      and policyname='feed_videos_public_read' and cmd='SELECT'
+      and permissive='PERMISSIVE' and policyname='feed_videos_public_read' and cmd='SELECT'
       and roles='{public}'
       and qual ilike '%feed-videos%'
   ) then
@@ -47,7 +48,7 @@ begin
   if not exists (
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
-      and policyname='feed_videos_owner_upload' and cmd='INSERT'
+      and permissive='PERMISSIVE' and policyname='feed_videos_owner_upload' and cmd='INSERT'
       and roles='{authenticated}'
       and with_check ilike '%auth.uid%'
       and with_check ilike '%feed%'

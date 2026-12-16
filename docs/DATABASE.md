@@ -3,6 +3,14 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Story access and withdrawal · December 16, 2026
+
+The [withdrawal migration](../supabase/migrations/20261216214000_feed_withdrawal.sql) adds restrictive row-level security to authenticated feed reads. Existing grants still apply. Owners retain their existing access. Other signed-in readers need a visible public post and no block in either direction. Anonymous readers retain access to intentionally public, visible posts.
+
+New uploads use private `story-images` (JPEG, PNG, WebP up to 10 MiB) and `story-videos` (MP4, WebM, QuickTime up to 50 MiB). Only authenticated clients can insert under their own `<account UUID>/feed/<post UUID>`. Clients cannot read, sign or replace these objects directly. The server-only reader checks viewer access, visibility, moderation and the exact post reference before each full or partial response. It disables caching and never returns a storage URL.
+
+The restrictive INSERT policy denies new uploads to `feed-videos` and the feed namespace in `photos`, while preserving owner gallery uploads. It grants no access. Existing public URLs remain a migration risk. Follow the [withdrawal checklist](STORY_WITHDRAWAL.md) before release and keep private buckets closed during rollback.
+
 ## Network actions · December 14, 2026
 
 The [network dashboard](ARCHITECTURE.md) uses the existing invitation manager. Its pending view reads only the authenticated learner’s pending support invitations in pages of 20, without invitation codes or tokens. Responses are private and uncached. Withdrawal still uses `withdraw_own_support_invitation`. The existing support request endpoint checks workspace ownership and active task permission on submission. No migration, grant or policy change is needed.
@@ -19,7 +27,7 @@ Apply `20261214220000_revise_achievement.sql` after reviewed creation. The signe
 Owned by Playbook OS Engineering. Database changes that affect privacy, RLS, or production operations require platform review.
 
 ## Last Updated
-July 23, 2026
+December 16, 2026
 
 ## Related Documents
 - Architecture: [ARCHITECTURE.md](./ARCHITECTURE.md)
@@ -355,20 +363,3 @@ The money_lab_store function requires a signed-in caller and a separate server-o
 Migration `20261215120000_workshop_finance.sql` adds an unexposed `workshop_finance` schema for the nonprofit. RLS is enabled with no client policies or table grants. The only API is `public.workshop_finance_command(text,text,jsonb)`, a security definer function with a fixed search path. The server presents a high-entropy capability checked against a SHA-256 digest in the singleton gate. Staff operations also check the session user against operators and the active admin/founder profile on every call. Guest, queue and scheduled operations trust the server capability. Keep that key out of logs, client bundles, SQL history and traces. Never expose the schema through PostgREST.
 
 Partners own dated bookings and append-only notes. Unique contact, booking, signed reference and provider invoice constraints prevent exact duplicates. Each booking owns queue entries keyed by event and payment allocations keyed by provider ID. Notes, allocations and oldest invoice checks have lookup indexes. Row locks serialize submissions, decisions, invoice reservations and mail claims. Changes to historical payments hold reconciliation. No student joins, bank account values, OAuth credentials or signed files belong in these tables. The initial migration provisions no access. See [release procedure](releases/workshop-finance.md) for activation and rollback.
-
-### Private connection categories · 16 December 2026
-
-Playbook Engineering owns [private category storage](PRIVATE_CONNECTION_CATEGORIES.md).
-[Migration 20261216203000](../supabase/migrations/20261216203000_private_connection_categories.sql)
-keeps labels and the current revision in `private.connection_categories`, keyed by
-the owner's `user_connections.id`. The reverse connection has a different ID.
-`private.connection_category_receipts` stores request fingerprints and resulting
-revisions. Its composite primary key is `(connection_id, request_id)`. Both primary
-keys supply indexes for the connection lookup. Deleting that connection cascades
-to labels and receipts. A later connection starts empty.
-
-Row-level security is enabled on both tables with no direct client access.
-Authenticated callers use `get_connection_categories` and
-`save_connection_categories`. The private function locks the owner's row,
-requires a mutual connection and denies either direction of blocking before
-reading labels or replaying a receipt. Labels grant no support or sharing rights.

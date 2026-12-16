@@ -23,7 +23,8 @@ describe("public Scholar Record projection", () => {
     expect(publicFeed).toContain('rpc("get_public_member_identities"');
     expect(feed).not.toContain('.from("profiles").select("id,first_name,last_name,full_name,username,role,avatar_url").in(');
     expect(publicFeed).not.toContain('.from("profiles")');
-    expect(feed).toContain('const path = `${userId}/${folder}/');
+    expect(feed).toContain("uploadStoryMedia(userId, id,");
+    expect(read("lib/supabase/story-upload.ts")).toContain('owner + "/feed/" + id');
   });
 
   it("keeps the multi-role public identity projection bounded to public presentation fields", () => {
