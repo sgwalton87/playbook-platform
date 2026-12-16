@@ -23,6 +23,11 @@ describe("Feed Timeline Visibility", () => {
     expect(feedPage).toContain('post.visibility === "private" ? " · Only me"');
   });
 
+  it("starts new stories privately, including after a publication", () => {
+    expect(feedPage).toContain('useState<TimelineVisibility>("private")');
+    expect(feedPage).toMatch(/setBody\(""\);[^\n]+setVisibility\("private"\)/);
+  });
+
   it("fails closed for private media rather than misrepresenting public Storage as private", () => {
     expect(feedPage).toContain('disabled={visibility === "private"}');
     expect(feedPage).toContain('Only me stories are text-only');
