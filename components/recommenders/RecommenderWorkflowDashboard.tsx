@@ -76,6 +76,17 @@ export default function RecommenderWorkflowDashboard() {
         subtitle="Create portfolio packets, request recommendation letters, share brag sheets, and prepare printable application materials."
       />
 
+      <details>
+        <summary>Optional recommendation letter checklist</summary>
+        <p>
+          These reminders do not verify evidence, record consent, or change your request.
+          Your checks reset on reload.
+        </p>
+        <p><label><input type="checkbox" /> Preview each evidence reference.</label></p>
+        <p><label><input type="checkbox" /> Link to the source instead of copying private information.</label></p>
+        <p><label><input type="checkbox" /> Check that each reference is accurate and permitted to share.</label></p>
+      </details>
+
       <PlaybookMetrics>
         <PlaybookMetric label="Request Status" value={sentRequest.status.replaceAll("_", " ")} />
         <PlaybookMetric label="Evidence Items" value={String(request.evidence.length)} />
