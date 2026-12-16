@@ -21,7 +21,13 @@ describe("onboarding and profile persistence audit contracts", () => {
   });
 
   it("requires a confirmed profile row before reporting save success", () => {
-    expect(profileSource).toContain('.select("id").maybeSingle()');
+    const command = readFileSync("lib/onboarding/profileCommand.ts", "utf8");
+    expect(command).toContain('supabase.rpc("confirm_profile_changes"');
+    expect(command).toContain("data.saved!==true");
+    expect(profileSource).toContain("await edit.submit()");
+    expect(profileSource).toContain('.select("onboarding_data,editor_revision,first_name,last_name,full_name").eq("id", profile.id).maybeSingle()');
+    expect(profileSource).toContain("persisted.editor_revision !== data.revision");
+    expect(profileSource).toContain("stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(updatedAnswers)");
     expect(profileEntrySource).toContain('export { default } from "./role/page"');
     expect(profileSource).toContain("if (error || !data)");
     expect(profileSource).toContain('role="alert"');

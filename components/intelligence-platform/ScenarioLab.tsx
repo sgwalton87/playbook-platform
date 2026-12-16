@@ -44,6 +44,7 @@ export default function ScenarioLab() {
       </div>
 
       <ImpactPreview impact={impact} changes={scenario.changes} />
+<details><summary>Scenario Lab Scholarship Estimate</summary><p>The estimate shown for {scenario.title} is based on the current engine parameters and does not guarantee a scholarship award. This is not financial advice. For the most accurate and up-to-date information, please check with the financial aid office.</p><p>The estimated scholarship impact for {scenario.title} is {impact.scholarshipImpact}. This amount is a simulation and may vary based on additional factors not considered in the current model.</p></details>
       <ExplanationPanel explanation={explanation} />
     </section>
   );

@@ -60,6 +60,7 @@ function mapTarget(row: TargetRow): RecruitingTarget {
 export default function RecruitingPage() {
   const router = useRouter();
   const [ownerId, setOwnerId] = useState<string | null>(null);
+  const [collectionQuery, setCollectionQuery] = useState("");
   const [targets, setTargets] = useState<RecruitingTarget[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -165,6 +166,14 @@ export default function RecruitingPage() {
     return <PlaybookPage><div data-testid="recruiting-command-center" style={loadingState}>Connecting your private recruiting record…</div></PlaybookPage>;
   }
 
+  const term = collectionQuery.trim().toLowerCase();
+  const visibleEntries = term ? rankedTargets.filter((row) =>
+    (row.schoolName ?? '').toLowerCase().includes(term) ||
+    (row.athleticProgram ?? '').toLowerCase().includes(term) ||
+    (row.division ?? '').toLowerCase().includes(term) ||
+    (row.coachName ?? '').toLowerCase().includes(term)
+  ) : rankedTargets;
+
   return (
     <PlaybookPage>
       <div data-testid="recruiting-command-center" data-visual-canon="PGRC-001">
@@ -222,6 +231,17 @@ export default function RecruitingPage() {
               <span style={recordTruth}>{targets.length === 0 ? "No verified activity yet" : `${targets.length} private record${targets.length === 1 ? "" : "s"}`}</span>
             </div>
 
+            {rankedTargets.length > 0 && (
+        <section aria-label="Filter recruiting targets" style={{ maxWidth: 1180, margin: "16px auto", padding: 16, borderRadius: 16, background: "#fff", color: "#0f172a" }}>
+          <label style={{ display: "block", fontWeight: 700 }}>
+            Search Targets
+            <input type="search" value={collectionQuery} onChange={(e) => setCollectionQuery(e.target.value)}
+              placeholder="School, Program, Division, Coach" style={{ display: "block", boxSizing: "border-box", width: "100%", margin: "8px 0", padding: 12, fontSize: 16, borderRadius: 10, border: "1px solid #64748b", color: "#0f172a", background: "#fff" }} />
+          </label>
+          <span role="status">{visibleEntries.length ? visibleEntries.length + " of " + rankedTargets.length + " recruiting targets" : "No matching recruiting targets. Try another search."}</span>
+          {collectionQuery && <button type="button" onClick={() => setCollectionQuery("")} style={{ marginLeft: 12, padding: 10, cursor: "pointer", borderRadius: 8, background: "#17365d", color: "#fff" }}>Clear search</button>}
+        </section>
+      )}
             {rankedTargets.length === 0 ? (
               <div style={emptyState}>
                 <h3 style={{ marginTop: 0 }}>Start with one real target.</h3>
@@ -229,7 +249,7 @@ export default function RecruitingPage() {
               </div>
             ) : (
               <div style={targetList}>
-                {rankedTargets.map((target) => (
+                {visibleEntries.map((target) => (
                   <article key={target.id} style={targetCard}>
                     <div style={targetHeader}>
                       <div>

@@ -1,7 +1,7 @@
 import { createTimelineEvent } from "@/lib/repositories/timelineRepository";
 
 export async function handleAchievementCreatedForTimeline(payload: LegacyValue) {
-  if (!payload?.recordId || !payload?.achievementId || !payload?.title) return;
+  if (payload?.timelineSaved || !payload?.recordId || !payload?.achievementId || !payload?.title) return;
 
   return createTimelineEvent({
     recordId: payload.recordId,

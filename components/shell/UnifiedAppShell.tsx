@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { LEARNER_ROLES } from "@/lib/auth/learner-authority";
 import { usePathname, useRouter } from "next/navigation";
 import { shouldUseAppShell } from "@/lib/app-shell";
-import { getNavigationForRole } from "@/lib/core-journey/navigation";
+import { FOUNDER_NAV } from "@/lib/core-journey/navigation";
 import { getRoleNavigation, type NavItem } from "@/lib/navigation";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import ProfileAvatar from "@/components/ProfileAvatar";
@@ -36,7 +37,7 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
       const { data: u } = await supabase.auth.getUser();
       if (!u.user || !active) return;
       const [profileResult, contextResult] = await Promise.all([
-        supabase.from("profiles").select("id,full_name,first_name,last_name,username,avatar_url,role,profile_mode").eq("id", u.user.id).maybeSingle(),
+        supabase.from("profiles").select("id,full_name,first_name,last_name,username,avatar_url,role,profile_mode,is_admin,is_active").eq("id", u.user.id).maybeSingle(),
         fetch("/api/shell/context", { cache: "no-store" }),
       ]);
       if (!active) return;
@@ -52,11 +53,11 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
     return () => { active = false; };
   }, [pathname]);
 
-  const roleNav = useMemo(() => getRoleNavigation(profile?.profile_mode, profile?.role), [profile?.profile_mode, profile?.role]);
+  const roleNav = useMemo(() => getRoleNavigation(profile?.profile_mode, profile?.role, profile?.is_admin === true && profile?.is_active === true), [profile?.profile_mode, profile?.role, profile?.is_admin, profile?.is_active]);
   const founderNav = useMemo(() => {
-    if (!isPlatformOperatorRole(profile?.role)) return [];
-    return getNavigationForRole(profile?.role).founder;
-  }, [profile?.role]);
+    if (!(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true))) return [];
+    return FOUNDER_NAV;
+  }, [profile?.role, profile?.is_admin, profile?.is_active]);
 
   if (!shouldUseAppShell(pathname || "/")) return <>{children}</>;
   if (AUTH_FULLSCREEN_ROUTES.some((route) => pathname === route || pathname.startsWith(route + "/"))) return <>{children}</>;
@@ -90,8 +91,10 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
         <div style={contextHeading}><span>Live context</span><span aria-label={contextReady ? "Live context current" : "Loading live context"}>{contextReady ? "●" : "…"}</span></div>
         <div style={contextGrid}>
           <ContextLink href="/notifications" label="Attention" value={attentionTotal} emphasis={attentionTotal > 0} />
-          <ContextLink href="/transcript" label="Evidence" value={context.evidenceCount} />
-          <ContextLink href={isPlatformOperatorRole(profile?.role) ? "/admin" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
+          {journeyRole && (LEARNER_ROLES.some(role=>role===journeyRole)
+            ? <ContextLink href="/transcript" label="Evidence" value={context.evidenceCount} />
+            : <Link href="/record/issuer" style={contextTile}>Issuer assignments</Link>)}
+          <ContextLink href={isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true) ? "/admin" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
           <ContextLink href="/support-network" label="Support team" value={context.activeSupportCount} />
         </div>
       </section>}
@@ -106,6 +109,7 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
         <Link href={roleNav.home} className="playbook-brand" style={{ marginBottom: 0 }}><PlaybookLogo size={48} priority /><span><strong>Playbook</strong><small>{roleNav.label}</small></span></Link>
         <Link href="/notifications" aria-label={`${attentionTotal} items need attention`} style={mobileAttention}>{attentionTotal > 0 ? attentionTotal : "✓"}</Link>
         <ProfileAvatar src={profile?.avatar_url} name={displayName} size={38} />
+        {(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true)) && <Link href="/admin" style={{ color: "#fff", fontSize: 12, fontWeight: 800, textDecoration: "underline" }}>Reviews</Link>}
         <button type="button" onClick={handleSignOut} className="playbook-signout" disabled={signingOut} aria-describedby={signOutError ? "sign-out-error" : undefined}>{signingOut ? "Signing out…" : "Sign out"}</button>
       </header>
       {signOutError && <p id="sign-out-error" role="alert" aria-live="polite" className="playbook-signout-error">{signOutError}</p>}

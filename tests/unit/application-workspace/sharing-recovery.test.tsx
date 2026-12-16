@@ -54,3 +54,38 @@ it("requires explicit consent and sends the version only when sharing", async ()
   fireEvent.click(button);
   await waitFor(() => expect(rpc).toHaveBeenCalledWith("share_marketplace_application", { requested_workspace_id: "owned-workspace", requested_consent_version: "marketplace-applicant-share-v1" }));
 });
+
+it("ends the loading state on a denied read and recovers with read-only requests", async () => {
+  setup();
+  const fetchMock = vi.mocked(fetch);
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Workspace access denied." }), { status: 403 }));
+  rpc.mockResolvedValue({ data: [], error: null });
+
+  render(<Dashboard />);
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Loading your application workspaces…")).toBeNull();
+  expect(screen.queryByText(/No application workspace yet/)).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading workspaces" }));
+  await screen.findByText("My scholarship");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+    ["/api/application-workspaces", "GET"],
+    ["/api/application-workspaces", "GET"],
+  ]);
+});
+
+it("offers a retry for a missing workspace list and accepts a genuinely empty list", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({}) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ workspaces: [] }) });
+  vi.stubGlobal("fetch", fetchMock);
+  rpc.mockResolvedValue({ data: [], error: null });
+
+  render(<Dashboard />);
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/No application workspace yet/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading workspaces" }));
+  await screen.findByText(/No application workspace yet/);
+  expect(screen.queryByRole("alert")).toBeNull();
+});

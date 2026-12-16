@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CourseCover } from "@/components/learning/CourseMedia";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
@@ -55,7 +55,7 @@ export default function CoursesPage(){
   const visiblePublished=published.filter(course=>(pillar==="all"||course.pillar===pillar)&&(!needle||`${course.title} ${course.description} ${course.pillar}`.toLowerCase().includes(needle)));
 
   return <PlaybookPage>
-    <PlaybookHero eyebrow="Playbook Learning" title="Build skills that become durable evidence" subtitle="Courses are loaded from the canonical learning catalog. Module progress, reflections, rewards, badges, and credentials persist to your Playbook record instead of living in page constants." />
+    <PlaybookHero eyebrow="Playbook Learning" title="What do you want to learn?" subtitle="Pick a course, try a short challenge and complete lessons at your own pace. Come back here to see your progress." />
     <PlaybookMetrics>
       <PlaybookMetric label="Available courses" value={loading?"…":String(published.length)}/>
       <PlaybookMetric label="In progress" value={loading?"…":String(inProgress.length)}/>
@@ -65,7 +65,7 @@ export default function CoursesPage(){
 
     {error&&<div role="alert" style={alert}>{error} <button type="button" onClick={()=>void refreshCatalog()}>Retry</button></div>}
 
-    {loading?<div style={state}>Loading canonical learning catalog…</div>:<>
+    {loading?<div style={state}>Finding your courses…</div>:<>
       <section style={actions} aria-label="Learning actions">
         {nextCourse?<Link href={`/courses/${nextCourse.slug}`} style={primaryLink}>{inProgress.length?"Continue learning":"Start learning"} →</Link>:<span style={muted}>All published courses completed.</span>}
         <Link href="/certificates" style={secondaryLink}>Credentials</Link>
@@ -86,13 +86,13 @@ export default function CoursesPage(){
         <span role="status" aria-live="polite" style={muted}>{visiblePublished.length} course{visiblePublished.length===1?"":"s"} found</span>
       </section>
 
-      <section style={sectionHeader}><p style={eyebrow}>Published curriculum</p><h2 style={heading}>Your learning library</h2><p style={muted}>Every completion below is tied to durable module evidence and idempotent reward issuance.</p></section>
+      <section style={sectionHeader}><p style={eyebrow}>Explore courses</p><h2 style={heading}>Your learning library</h2><p style={muted}>Choose Start course to begin or Continue to pick up where you left off.</p></section>
 
       {visiblePublished.length===0?<div style={state}>No published courses match your search.</div>:<PlaybookGrid min={310}>
         {visiblePublished.map(course=>{
           const percent=course.moduleCount?Math.round(course.completedModules/course.moduleCount*100):0;
           return <PlaybookCard key={course.slug} eyebrow={course.pillar} title={course.title}>
-            {course.image_url&&<div style={media}><Image unoptimized fill src={course.image_url} alt="" style={{objectFit:"cover"}}/></div>}
+            <CourseCover key={course.slug} slug={course.slug} />
             <p style={copy}>{course.description}</p>
             <div style={progressTrack}><div style={{...progressFill,width:`${percent}%`}}/></div>
             <div style={progressMeta}><span>{course.completedModules}/{course.moduleCount} modules</span><strong>{percent}%</strong></div>
@@ -102,7 +102,7 @@ export default function CoursesPage(){
         })}
       </PlaybookGrid>}
 
-      {comingSoon.length>0&&<><section style={sectionHeader}><p style={eyebrow}>Curriculum pipeline</p><h2 style={heading}>Coming next</h2></section><PlaybookGrid min={300}>{comingSoon.map(course=><PlaybookCard key={course.slug} eyebrow={course.pillar} title={course.title}><p style={copy}>{course.description}</p><PlaybookPill>Coming soon</PlaybookPill></PlaybookCard>)}</PlaybookGrid></>}
+      {comingSoon.length>0&&<><section style={sectionHeader}><p style={eyebrow}>More courses</p><h2 style={heading}>Coming next</h2></section><PlaybookGrid min={300}>{comingSoon.map(course=><PlaybookCard key={course.slug} eyebrow={course.pillar} title={course.title}><p style={copy}>{course.description}</p><PlaybookPill>Coming soon</PlaybookPill></PlaybookCard>)}</PlaybookGrid></>}
     </>}
   </PlaybookPage>;
 }
@@ -120,7 +120,6 @@ const eyebrow:React.CSSProperties={margin:0,color:"#EA580C",fontSize:11,fontWeig
 const heading:React.CSSProperties={margin:"7px 0",color:"#0F172A",fontSize:"clamp(28px,4vw,42px)"};
 const muted:React.CSSProperties={color:"#64748B",lineHeight:1.6};
 const copy:React.CSSProperties={color:"#475569",lineHeight:1.6};
-const media:React.CSSProperties={position:"relative",minHeight:190,marginBottom:16,borderRadius:18,overflow:"hidden",background:"#E2E8F0"};
 const progressTrack:React.CSSProperties={height:7,borderRadius:999,background:"#E2E8F0",overflow:"hidden"};
 const progressFill:React.CSSProperties={height:"100%",borderRadius:999,background:"#F97316"};
 const progressMeta:React.CSSProperties={display:"flex",justifyContent:"space-between",gap:10,marginTop:7,color:"#64748B",fontSize:12};

@@ -1,4 +1,6 @@
 "use client";
+import { useRef } from "react";
+import { prepareEdit, type PendingEdit } from "@/lib/onboarding/profileCommand";
 import { stableProfileSnapshot } from "@/lib/onboarding/stableSnapshot";
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -37,6 +39,7 @@ const lbl:React.CSSProperties={fontFamily:"'Space Mono',monospace",fontSize:10,l
 
 export default function AdvancedScholarProfilePage() {
   const router = useRouter();
+  const pendingEdit = useRef<PendingEdit | null>(null);
   const [profile, setProfile] = useState<LegacyValue>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -145,7 +148,7 @@ export default function AdvancedScholarProfilePage() {
   },[router]);
 
   const uploadAvatar = async (file: File) => {
-    if(!profile?.id)return;
+    if(!profile?.id || saving)return;
     setUploading(true);
     setSaveError(null);
     try {
@@ -171,7 +174,7 @@ export default function AdvancedScholarProfilePage() {
   };
 
   const save = async () => {
-    if(!profile?.id)return;
+    if(!profile?.id || saving)return;
     setSaving(true);
     setSaved(false);
     setSaveError(null);
@@ -188,6 +191,10 @@ export default function AdvancedScholarProfilePage() {
     const mergedOnboarding = reconcileProfileSave(profile.onboarding_data, profileUpdates);
     // This sensitive answer is stored in the private onboarding snapshot; no profiles.race column exists.
     mergedOnboarding.race = race || null;
+    const edit = prepareEdit(pendingEdit.current,profile.id,profile.editor_revision ?? null,"advanced",{
+      ...profileUpdates,
+      onboarding_data: mergedOnboarding,
+    });
     const { data: latest, error: freshnessError } = await supabase.from("profiles")
       .select("onboarding_data").eq("id", profile.id).maybeSingle();
     if (freshnessError || !latest) {
@@ -195,28 +202,27 @@ export default function AdvancedScholarProfilePage() {
       setSaveError("Unable to check for newer changes. Reload before saving.");
       return;
     }
-    if (stableProfileSnapshot(latest.onboarding_data) !== stableProfileSnapshot(profile.onboarding_data)) {
+    if (!edit.retry && stableProfileSnapshot(latest.onboarding_data) !== stableProfileSnapshot(profile.onboarding_data)) {
       setSaving(false);
       setSaveError("Your profile was updated elsewhere. Reload to review those changes before saving.");
       return;
     }
-    const { data: updated, error } = await supabase.from("profiles").update({
-      ...profileUpdates,
-      onboarding_data: mergedOnboarding,
-    }).eq("id",profile.id).select("id").maybeSingle();
+    pendingEdit.current = edit.pending;
+    const { data: updated, error } = await edit.submit();
     if(error || !updated){
       setSaving(false);
       setSaveError(error?.message || "Your profile changes could not be saved.");
       return;
     }
     const { data: persisted, error: verifyError } = await supabase.from("profiles")
-      .select("onboarding_data").eq("id",profile.id).maybeSingle();
+      .select("onboarding_data,editor_revision").eq("id",profile.id).maybeSingle();
     setSaving(false);
-    if(verifyError || !persisted || stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(mergedOnboarding)){
+    if(verifyError || !persisted || persisted.editor_revision !== updated.revision || stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(mergedOnboarding)){
       setSaveError("The save could not be verified against your Playbook record. Please reload and check before leaving.");
       return;
     }
-    setProfile((prev: LegacyValue) => ({ ...prev, ...profileUpdates, onboarding_data: mergedOnboarding }));
+    pendingEdit.current = null;
+    setProfile((prev: LegacyValue) => ({ ...prev, ...profileUpdates, editor_revision: updated.revision, onboarding_data: mergedOnboarding }));
     setSaved(true);setTimeout(()=>setSaved(false),3000);
   };
 

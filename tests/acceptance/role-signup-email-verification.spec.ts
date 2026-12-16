@@ -1,3 +1,5 @@
+import { assertRecordPermissions } from "./helpers/assertRecordPermissions";
+import { assertCareerExport } from "./helpers/assertCareerExport";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -5,6 +7,7 @@ import { expect, test } from "@playwright/test";
 import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
 import { USER_PATHWAYS } from "@/lib/auth/userPathways";
 import { getOnboardingSteps } from "@/lib/onboarding/engine";
+import { assertLearningSources } from "./helpers/assertLearningSources";
 import { assertProfileWidgets } from "./helpers/assertProfileWidgets";
 import { fillOnboardingField } from "./helpers/fillOnboardingFields";
 import type { OnboardingData } from "@/lib/onboarding/types";
@@ -260,6 +263,7 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
       await expect(page).toHaveURL(destination);
       await page.goto("/profile");
       await expect(firstName).toHaveValue("Returned");
+      await test.step("Compare learning sources, saves and downloads", () => assertLearningSources(page, admin, role, userId));
       if (fullFields) {
         const returned = await admin.from("profiles").select("onboarding_data").eq("id", userId).single();
         expect(returned.error).toBeNull();
@@ -268,6 +272,8 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
         await assertProfileWidgets(page, role, { ...expectedAnswers, first_name: "Returned" });
         console.log(`[full-field-confirmation] Verified ${role}: ${Object.keys(expectedAnswers).length} configured fields survived profile edit and return login`);
       }
+      if (role === "scholar") await test.step("Verify Career Paths download after return login", () => assertCareerExport(page));
+      await test.step("Compare Record routes to row security", () => assertRecordPermissions(page, admin, role, userId));
       console.log(`[role-confirmation] Verified ${role}`);
     }
   } finally {

@@ -13,14 +13,18 @@ describe("transcript status continuity", () => {
   it("keeps the academic record readable on mobile and preserves WCAG label contrast", () => {
     const source = readFileSync(join(process.cwd(), "app/transcript/page.tsx"), "utf8");
 
-    expect(source).toContain("@media(max-width:900px)");
-    expect(source).toContain("transcript-sidebar");
-    expect(source).toContain('className="transcript-table"');
-    expect(source).toContain('color:"rgba(248,247,244,.72)"');
-    // #92400E on #FFF7ED is the current high-contrast in-progress label pair.
-    expect(source).toContain('color:"#92400E"');
+    const css = readFileSync(join(process.cwd(), "app/transcript/Transcript.module.css"), "utf8");
+    for (const component of ["PlaybookPage", "PlaybookHero", "PlaybookMetric", "PlaybookCard"]) {
+      expect(source).toContain("<" + component);
+    }
+    expect(source).not.toContain("transcript-sidebar");
     expect(source).toContain('aria-label="A-G education requirements"');
     expect(source).toContain("tabIndex={0}");
-    expect(source).toContain('color:"#475569"');
+    expect(css).toContain("overflow-x: auto");
+    expect(css).toContain("content: attr(data-label)");
+    expect(source).toContain('data-label="Status"');
+    expect(css).toContain("@media print");
+    expect(css).toContain("color: #92400e; background: #fff7ed");
+    expect(css).toContain("color: #475569");
   });
 });

@@ -29,7 +29,7 @@ export function buildAcademicIntelligenceReport(courses: AcademicCourse[] = []):
     transcript.transcriptComplete && "Transcript data detected.",
     gpa > 0 && `GPA calculated at ${gpa}.`,
     ag.agProgress >= 70 && "Strong A-G progress.",
-    graduation.graduationProgress >= 70 && "Strong graduation progress.",
+    graduation.graduationProgress !== null && graduation.graduationProgress >= 70 && "Strong graduation progress.",
   ].filter(Boolean) as string[];
 
   const gaps = [

@@ -1,3 +1,5 @@
+import {add, coins, experience} from "@/lib/amounts";
+
 export type RewardEventType =
   | "course.completed"
   | "module.completed"
@@ -68,11 +70,12 @@ export function buildCoinLedgerEntry(input: {
 }
 
 export function calculateRewardBalance(entries: Array<{ coins: number; xp: number }>) {
-  return entries.reduce(
-    (totals, entry) => ({
-      coins: totals.coins + entry.coins,
-      xp: totals.xp + entry.xp,
-    }),
-    { coins: 0, xp: 0 }
-  );
+  let balance = coins(0);
+  let points = experience(0);
+  for (const entry of entries) {
+    balance = add(balance, coins(entry.coins));
+    points = add(points, experience(entry.xp));
+  }
+  // Keep the existing API response contract.
+  return { coins: balance.value, xp: points.value };
 }

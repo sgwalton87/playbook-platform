@@ -1,7 +1,142 @@
 "use client";
 
+import { useState } from "react";
+
+import SectionPdf from "@/components/playbook-record/SectionPdf";
 import FirstJourney from "@/components/journey/FirstJourney";
 
 export default function JourneyPage() {
-  return <FirstJourney />;
+  return (
+    <>
+      <CareerComparison />
+      <FirstJourney />
+    </>
+  );
 }
+
+const careerQuestions = ["What drives you to pursue your career goals?","How can you gather information to make informed career decisions?","What is a small, actionable step you can take towards your career goals?"];
+const careerFields = ["Career path", "Why it interests me", "Evidence to gather", "First step"];
+
+function CareerComparison() {
+  const [paths, setPaths] = useState(() => [["", "", "", ""], ["", "", "", ""]]);
+  const [history, setHistory] = useState<string[][]>([]);
+  const [cursor, setCursor] = useState(-1);
+  const current = history[cursor];
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
+  const [showExport, setShowExport] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
+  const evidencePlan = current && (current[2].trim().length > 0)
+    ? "Evidence gathering is planned."
+    : "The student needs to add an evidence gathering step.";
+  const goalNotice = "Career aspiration · No verified skill claimed. " + evidencePlan;
+  const goalText = current ? "Career exploration draft\n" + goalNotice + "\n\n" + current
+    .map((value, i) => value && careerFields[i] + "\n" + value).filter(Boolean).join("\n\n") : "";
+  const names = paths.map((path) => path[0].trim().toLowerCase());
+  const duplicate = Boolean(names[0]) && names[0] === names[1];
+  const ready = Boolean(names[0] && names[1] && !duplicate);
+
+  function displayGoal(position: number) {
+    setCursor(position);
+    setShowExport(false);
+    setCopyStatus("");
+    requestAnimationFrame(() => {
+      const heading = document.getElementById("current-goal");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "center" });
+    });
+  }
+
+  function choose(path: string[]) {
+    if (!ready) return;
+    const next = [path.map((value) => value.trim())];
+    setHistory(history.slice(0, cursor + 1).concat(next));
+    displayGoal(cursor + 1);
+  }
+
+  async function copyGoal() {
+    const field = document.getElementById("goal-text") as HTMLTextAreaElement | null;
+    if (!field) return;
+    field.focus();
+    field.select();
+    try {
+      await navigator.clipboard.writeText(field.value);
+      if (field.isConnected) setCopyStatus("Goal copied.");
+    } catch {
+      if (field.isConnected) setCopyStatus("Text selected. Press ⌘C on Mac or Ctrl+C on Windows, or use Copy on your device.");
+    }
+  }
+
+  return (
+    <details style={{ maxWidth: 1000, margin: "8px auto", color: "#071a35", background: "#eef4fb", borderRadius: 12 }}>
+      <summary id="career-heading" style={{ padding: "12px 16px", fontSize: 16, cursor: "pointer", fontWeight: 650 }}>
+        Compare career paths <small style={{ fontWeight: 400 }}> · Optional</small>
+      </summary>
+      <section aria-label="Compare career paths" style={{ padding: "0 16px 16px" }}>
+        <datalist id="career-options">
+          {["Athletic trainer", "Coach", "Designer", "Engineer", "Entrepreneur", "Nurse", "Professional basketball player", "Software developer", "Stylist", "Teacher"].map(name => <option key={name} value={name} />)}
+        </datalist>
+        <p>Pick two different careers from the lists or type your own. Select <strong>Add to my goals</strong> under either one to add it to the list below and make it your current goal.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 16 }}>
+          {paths.map((path, index) => (
+            <fieldset key={index} style={{ minWidth: 0, margin: 0, padding: 16, background: "#fff", border: "1px solid #cbd5e1", borderRadius: 16 }}>
+              <legend style={{ background: "#071a35", color: "#fff", borderRadius: 10, padding: "6px 12px" }}>Option {index + 1}</legend>
+              {careerFields.map((label, field) => (
+                <label key={label} style={{ display: "block", fontWeight: 650, marginBottom: 14 }}>
+                  {label}
+                  {field > 0 && <small style={{ display: "block", fontWeight: 400, color: "#475569" }}>{careerQuestions[field - 1]}</small>}
+                  <input list={field === 0 ? "career-options" : undefined} value={path[field]} autoComplete="off" maxLength={field ? 240 : 80}
+                    aria-label={label + " " + (index + 1)}
+                    style={{ display: "block", boxSizing: "border-box", width: "100%", minHeight: 44, padding: 10, marginTop: 6, font: "inherit", fontWeight: 400, color: "#071a35", background: "white", borderRadius: 10, border: "1px solid #64748b" }}
+                    onChange={(event) => setPaths(paths.map((row, r) => r !== index ? row : row.map((value, c) => c === field ? event.target.value : value)))} />
+                </label>
+              ))}
+              <button type="button" aria-label={"Add option " + (index + 1) + " to my goals"} aria-describedby="goal-guidance"
+                style={{ ...careerButton, width: "100%", background: ready ? "#9a3412" : "#475569", color: "white" }}
+                disabled={!ready} onClick={() => choose(path)}>Add to my goals ↓</button>
+            </fieldset>
+          ))}
+        </div>
+        <p id="goal-guidance">{ready ? "Add either option to see it below. Edit a path and add it again to keep a new version." : "Enter a different name in each Career path field to enable both buttons. The other fields are optional."}</p>
+        {duplicate && <p role="alert">Enter two different career paths.</p>}
+        <div style={{ background: "#fff7ed", padding: 16, marginTop: 18, borderRadius: 16, overflowWrap: "anywhere" }}>
+          <h3 id="current-goal" tabIndex={-1} style={{ margin: 0 }}>My goals</h3>
+          {history.length > 0 && (
+            <ol aria-label="Goal history" style={{ paddingLeft: 24 }}>
+              {history.map((entry, i) => (
+                <li key={i} aria-current={i === cursor ? "true" : undefined}>
+                  {entry[0]}{i === cursor ? " (current)" : i > cursor ? " (undone)" : ""}
+                </li>
+              ))}
+            </ol>
+          )}
+          <p role="status">{current ? "Current choice: " + current[0] : "No goals yet. Use Add to my goals above."}</p>
+          {current && <p data-career-evidence="draft">{goalNotice}</p>}
+          {current && current.slice(1).map((value, i) => value && <p key={i}><strong>{careerFields[i + 1]}</strong> — {value}</p>)}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button type="button" style={careerButton} disabled={cursor < 0} onClick={() => displayGoal(cursor - 1)}>Undo choice</button>
+            <button type="button" style={careerButton} disabled={cursor + 1 >= history.length} onClick={() => displayGoal(cursor + 1)}>Redo choice</button>
+            {current && <SectionPdf label="Preview goal" draftTitle="My career goal" summary={goalText}/>}
+            {current && !embedded && <button type="button" style={careerButton} aria-expanded={showExport}
+              onClick={() => setShowExport(!showExport)}>{showExport ? "Hide goal text" : "Show text to copy"}</button>}
+          </div>
+          {current && embedded && (
+            <p>This embedded preview can block downloads. Copy your goal here. To save a PDF, open the page in your browser.</p>
+          )}
+          {current && (showExport || embedded) && (
+            <div style={{ marginTop: 14 }}>
+
+              <textarea id="goal-text" aria-label="Current goal text" readOnly value={goalText} rows={8}
+                onFocus={(event) => event.currentTarget.select()}
+                style={{ width: "100%", padding: 12, boxSizing: "border-box", font: "inherit", borderRadius: 10, background: "#fff", color: "#071a35" }} />
+              <button type="button" style={careerButton} onClick={copyGoal}>Copy goal text</button>
+              <p role="status">{copyStatus}</p>
+            </div>
+          )}
+          <p>Only the current goal is exported. Adding a goal after undo replaces later choices. Reloading clears this list. Nothing is saved to your Scholar Record.</p>
+        </div>
+      </section>
+    </details>
+  );
+}
+
+const careerButton: React.CSSProperties = { padding: "8px 14px", minHeight: 44, fontWeight: 650, borderRadius: 12, border: "1px solid #64748b", cursor: "pointer" };

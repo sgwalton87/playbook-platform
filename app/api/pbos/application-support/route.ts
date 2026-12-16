@@ -1,4 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { pbosRoleForLearner } from "@/lib/pbos/learner-role";
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
+import { NextRequest } from "next/server";
+import { privateResponse } from "@/lib/pbos/private-response";
 import { requireUser } from "@/lib/supabase/server";
 import { ApplicationSupportRequestService, SUPPORT_CATEGORIES, type SupportCategory } from "@/lib/pbos/application-support-request";
 import { PlaybookConnector } from "@/pbos/connector/playbook-connector";
@@ -10,40 +14,44 @@ function required(name: string): string { const value = process.env[name]; if (!
 export async function GET() {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
     const [workspaces, relationships] = await Promise.all([
       supabase.from("application_workspaces").select("id,opportunity_name,status,deadline").eq("scholar_id", user.id).order("created_at", { ascending: false }),
       supabase.from("support_relationships").select("id,supporter_id,supporter_email,supporter_name,relationship,status,permissions")
-        .eq("scholar_id", user.id).eq("status", "active").contains("permissions", ["support_tasks"])
+        .eq("scholar_id", user.id).eq("status", "active").is("ended_at", null).contains("permissions", JSON.stringify(["support_tasks"]))
     ]);
     if (workspaces.error) throw new Error(workspaces.error.message);
     if (relationships.error) throw new Error(relationships.error.message);
-    return NextResponse.json({ workspaces: workspaces.data ?? [], relationships: relationships.data ?? [],
-      categories: SUPPORT_CATEGORIES });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Support request context failed." }, { status: 500 });
+    return privateResponse({ workspaces: workspaces.data ?? [], relationships: relationships.data ?? [],
+      writesAvailable: hasJourneyConfiguration("PBOS_SUPPORT_REQUEST_APPROVAL_ID"), categories: SUPPORT_CATEGORIES });
+  } catch {
+    return privateResponse({ error: "Support request context failed." }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
     const body = await request.json() as { workspaceId?: unknown; relationshipId?: unknown; category?: unknown;
       summary?: unknown; requestId?: unknown };
     const workspaceId = String(body.workspaceId ?? ""); const relationshipId = String(body.relationshipId ?? "");
     const category = String(body.category ?? "") as SupportCategory; const summary = String(body.summary ?? "");
     const requestId = String(body.requestId ?? "");
-    if (!requestId.trim()) return NextResponse.json({ error: "A support request id is required." }, { status: 400 });
+    if (!requestId.trim()) return privateResponse({ error: "A support request id is required." }, { status: 400 });
     const workspace = await supabase.from("application_workspaces").select("id,scholar_id").eq("id", workspaceId)
       .eq("scholar_id", user.id).maybeSingle();
     if (workspace.error) throw new Error(workspace.error.message);
-    if (!workspace.data) return NextResponse.json({ error: "Application workspace not found for this Scholar." }, { status: 404 });
+    if (!workspace.data) return privateResponse({ error: "Application workspace not found for this Scholar." }, { status: 404 });
     const relationship = await supabase.from("support_relationships")
       .select("id,scholar_id,supporter_id,supporter_email,status,permissions").eq("id", relationshipId)
-      .eq("scholar_id", user.id).eq("status", "active").maybeSingle();
+      .eq("scholar_id", user.id).eq("status", "active").is("ended_at", null).contains("permissions", JSON.stringify(["support_tasks"])).maybeSingle();
     if (relationship.error) throw new Error(relationship.error.message);
-    if (!relationship.data) return NextResponse.json({ error: "Authorized support relationship not found." }, { status: 403 });
+    if (!relationship.data) return privateResponse({ error: "Authorized support relationship not found." }, { status: 403 });
+    const learner = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true }).catch(() => null);
+    if (!learner) return privateResponse({ error: "A completed learner profile is required." }, { status: 403 });
+    const role = pbosRoleForLearner(learner);
+    if (!hasJourneyConfiguration("PBOS_SUPPORT_REQUEST_APPROVAL_ID")) return privateResponse({ error: "Sending support requests is temporarily unavailable. Please try again later." }, { status: 503 });
     const client = new PlaybookPbosRuntimeClient(new SignedPlaybookPbosTransport(required("PBOS_API_URL"), {
       organizationId: required("PBOS_ORGANIZATION_ID"), connectorId: required("PBOS_CONNECTOR_ID"),
       keyId: required("PBOS_CONNECTOR_KEY_ID"), secretBase64: required("PBOS_CONNECTOR_SECRET_BASE64")
@@ -64,7 +72,7 @@ export async function POST(request: NextRequest) {
         if (updated.error) throw new Error(updated.error.message);
       }
     }, {
-      registerIdentity: userId => connector.registerIdentity(userId, "SCHOLAR"),
+      registerIdentity: (userId, role) => connector.registerIdentity(userId, role),
       async publishRequest(identity, input) {
         const response = await client.send("PUBLISH_LIFECYCLE_EVENT", { connectorId: "PLAYBOOK-CONNECTOR-001",
           domainRegistrationId: "PLAYBOOK-SCHOLAR-REGISTRATION-001", identityMappingId: identity.mappingId,
@@ -75,14 +83,14 @@ export async function POST(request: NextRequest) {
         if (!response.success) throw new Error(response.error.message); return response.provenance;
       }
     });
-    const output = await service.request({ actorId: user.id, scholarId: user.id, workspaceId,
+    const output = await service.request({ role, actorId: user.id, scholarId: user.id, workspaceId,
       relationship: { relationshipId: relationship.data.id as string, scholarId: relationship.data.scholar_id as string,
         supporterId: relationship.data.supporter_id as string | null, supporterEmail: relationship.data.supporter_email as string,
         status: relationship.data.status as string, permissions: relationship.data.permissions as string[] },
       category, summary, approvalId: required("PBOS_SUPPORT_REQUEST_APPROVAL_ID"),
       idempotencyKey: user.id + ":" + requestId });
-    return NextResponse.json({ ok: true, request: output }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Support request failed." }, { status: 500 });
+    return privateResponse({ ok: true, request: output }, { status: 201 });
+  } catch {
+    return privateResponse({ error: "Support request failed." }, { status: 500 });
   }
 }
