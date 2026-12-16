@@ -105,7 +105,7 @@ end $$;
 
 do $$
 begin
-  if exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and cmd='INSERT' and ('anon'=any(roles) or 'public'=any(roles)) and coalesce(with_check,'') ilike '%photos%') then
+  if exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and cmd='INSERT' and permissive='PERMISSIVE' and ('anon'=any(roles) or 'public'=any(roles)) and coalesce(with_check,'') ilike '%photos%') then
     raise exception 'photos bucket still permits anonymous/public uploads';
   end if;
   if not exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='photos_owner_upload' and 'authenticated'=any(roles) and coalesce(with_check,'') ilike '%auth.uid()%' and coalesce(with_check,'') ilike '%foldername%') then

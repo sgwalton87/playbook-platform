@@ -41,9 +41,10 @@ begin
   where schemaname='storage'
     and tablename='objects'
     and cmd='INSERT'
+    and not (policyname='story_assets_upload_boundary' and permissive='RESTRICTIVE' and cmd='INSERT')
     and coalesce(with_check,'') ilike '%photos%';
   if upload_policy_count<>1 then
-    raise exception 'photos must expose exactly one INSERT policy; got %.', upload_policy_count;
+    raise exception 'photos must expose exactly one INSERT grant; got %.', upload_policy_count;
   end if;
 
   select roles,with_check into upload_roles,upload_check
@@ -51,10 +52,12 @@ begin
   where schemaname='storage'
     and tablename='objects'
     and cmd='INSERT'
+    and not (policyname='story_assets_upload_boundary' and permissive='RESTRICTIVE' and cmd='INSERT')
+    and permissive='PERMISSIVE' and policyname='photos_owner_upload'
     and coalesce(with_check,'') ilike '%photos%'
   limit 1;
 
-  if upload_roles<>array['authenticated'::name] then
+  if upload_roles is distinct from array['authenticated'::name] then
     raise exception 'photos upload policy must be authenticated-only.';
   end if;
   if upload_check !~ 'auth.uid' or upload_check !~ 'foldername' or upload_check !~ 'feed' or upload_check !~ 'gallery' then
@@ -75,5 +78,39 @@ begin
   end if;
 end;
 $$;
+
+-- A restrictive policy can only narrow grants. Require it and exercise
+-- effective INSERT permissions, including a successful gallery control.
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies where schemaname='storage' and tablename='objects'
+      and policyname='story_assets_upload_boundary' and permissive='RESTRICTIVE'
+      and cmd='INSERT' and roles @> array['anon','authenticated']::name[]
+  ) then
+    raise exception 'Missing story upload restriction';
+  end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
+do $$
+declare
+  path text := auth.uid()::text || '/feed/' || gen_random_uuid()::text;
+  bucket text;
+begin
+  insert into storage.objects(bucket_id,name) values
+    ('photos',auth.uid()::text || '/gallery/control.jpg'),
+    ('story-images',path), ('story-videos',path);
+  foreach bucket in array array['photos','feed-videos','story-images','story-videos'] loop
+    begin
+      insert into storage.objects(bucket_id,name)
+      values (bucket,case when bucket like 'story-%' then gen_random_uuid()::text || '/feed/' || gen_random_uuid()::text else path end);
+      raise exception 'Unexpected upload allowed in %',bucket;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+end $$;
+reset role;
 
 rollback;

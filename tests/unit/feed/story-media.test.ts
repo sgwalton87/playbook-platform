@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/social/media/[id]/route";
 
+vi.mock("server-only", () => ({}));
 const { row } = vi.hoisted(() => ({row: vi.fn()}));
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: async () => ({
@@ -36,4 +37,17 @@ it.each(["image","video"])("rechecks each %s read before accessing private stora
   expect((await get()).status).toBe(404);
   expect(storage).toHaveBeenCalledTimes(1);
   expect(storage.mock.calls[0][0].pathname).toBe("/storage/v1/object/authenticated/story-"+kind+"s/"+owner+"/feed/"+id);
+});
+
+it("never reads storage for a mismatched object or invalid range", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic");
+  const storage = vi.fn();
+  vi.stubGlobal("fetch", storage);
+  const post = { user_id: owner, media_type: "image", image_url: url };
+  row.mockResolvedValueOnce({ data: { ...post, image_url: url + "-other" } })
+    .mockResolvedValueOnce({ data: post });
+  expect((await get()).status).toBe(404);
+  expect((await get("bytes=1-2,4-6")).status).toBe(404);
+  expect(storage).not.toHaveBeenCalled();
 });
