@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
+import { privateResponse } from "@/lib/pbos/private-response";
 import { requireUser } from "@/lib/supabase/server";
 
 export async function GET() {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
 
     const [courses, modules, progress, credentials] = await Promise.all([
       supabase.from("learning_courses").select("slug,title,description,pillar,image_url,status,xp_per_module,coins_per_module,course_xp_bonus,course_coin_bonus,certificate_name,sort_order").in("status", ["published", "coming_soon"]).order("sort_order"),
@@ -37,8 +37,8 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ ok: true, courses: catalog });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Learning catalog could not be loaded." }, { status: 400 });
+    return privateResponse({ ok: true, courses: catalog });
+  } catch {
+    return privateResponse({ error: "Learning catalog could not be loaded." }, { status: 400 });
   }
 }

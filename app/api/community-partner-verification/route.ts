@@ -16,11 +16,13 @@ export async function GET() {
       return NextResponse.json({ error: "Community Partner verification is restricted to Community Partner accounts." }, { status: 403 });
     }
     const request = await supabase.from("community_partner_verification_requests")
-      .select("id,organization_name,organization_type,official_email,organization_website,community_services,service_area,status,service_scope_status,submitted_at,reviewed_at,review_notes")
+      .select("id,organization_name,organization_type,official_email,organization_website,community_services,service_area,status,service_scope_status,created_at,submitted_at,reviewed_at,review_notes,updated_at")
       .eq("partner_user_id", user.id).maybeSingle();
     if (request.error) throw new Error(request.error.message);
     const receipt = request.data ? await supabase.rpc("get_own_community_verification_notification_status") : null;
-    const notification = receipt && !receipt.error ? (receipt.data?.[0] ?? null) : null;
+    const latest = receipt && !receipt.error ? receipt.data?.[0] : null;
+    const notification = latest && request.data && Date.parse(latest.updated_at) >= Date.parse(request.data.submitted_at)
+      ? latest : null;
     return NextResponse.json({ ok: true, onboardingCompleted: Boolean(profile.data.onboarding_completed), request: request.data ?? null, notification: notification ? { status: notification.status, updatedAt: notification.updated_at } : null });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Community Partner verification could not be loaded." }, { status: 400 });
@@ -68,7 +70,7 @@ export async function POST() {
         const receipt = await sendPlaybookEmail({
           to: playbookEmails.onboarding,
           subject: "Playbook Community Partner verification submitted",
-          text: "A Community Partner verification request is pending human review. Open the governed Admin Review Center at https://app.playbookseriesinc.org/admin to examine the request and private evidence. Do not forward sensitive evidence by email.",
+          text: "A Community Partner verification request needs your review. Sign in at https://app.playbookseriesinc.org/admin to compare the organization’s details with the submitted evidence and record your decision. Do not forward sensitive evidence by email.",
           fromType: "onboarding",
           replyToType: "onboarding",
           messageId: `<community-verification-${result.data.id}@playbookseriesinc.org>`,
@@ -109,4 +111,26 @@ export async function POST() {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Community Partner verification could not be submitted." }, { status: 400 });
   }
+}
+
+// Corrections re-enter the existing admin queue. Never replay a prior email receipt.
+export async function PUT(request: Request) {
+  const { user, supabase } = await requireUser();
+  if (!user) return NextResponse.json({}, { status: 401 });
+  const id = request.headers.get("x-verification-request");
+  const revision = request.headers.get("x-verification-revision");
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id) || !revision || !Number.isFinite(Date.parse(revision))) {
+    return NextResponse.json({error:"Reload your application and try again."}, {status:400});
+  }
+  const { data, error } = await supabase.rpc("resubmit_community_documents", {
+    requested_id: id, expected_revision: revision,
+  });
+  if (error?.code === "23514") {
+    return NextResponse.json({ error:"Choose a new supporting document uploaded after the last review." }, {status:422});
+  }
+  if (error || data !== true) {
+    return NextResponse.json({ error:"We could not return this application to review. Reload to check its status." },
+      {status:error?.code === "42501" ? 403 : error?.code === "P0001" ? 409 : 503});
+  }
+  return NextResponse.json({ok:true, activationState:"pending_verification"}, {status:202});
 }

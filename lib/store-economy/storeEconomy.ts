@@ -1,3 +1,5 @@
+import { coins, subtract } from "@/lib/amounts";
+
 export type StoreProductCategory =
   | "athletic_training"
   | "apparel"
@@ -38,7 +40,10 @@ export function buildRedemptionTransaction(input: {
   coinPrice: number;
   currentBalance: number;
 }) {
-  if (input.currentBalance < input.coinPrice) {
+  const price = coins(input.coinPrice);
+  const balance = coins(input.currentBalance);
+  if (price.value < 0) throw new RangeError("Invalid coin price.");
+  if (balance.value < price.value) {
     return {
       ok: false,
       reason: "Insufficient coin balance.",
@@ -51,7 +56,7 @@ export function buildRedemptionTransaction(input: {
     scholarId: input.scholarId,
     productId: input.productId,
     coinsSpent: input.coinPrice,
-    balanceAfter: input.currentBalance - input.coinPrice,
+    balanceAfter: subtract(balance, price).value,
     fulfillmentStatus: "pending" as FulfillmentStatus,
   };
 }

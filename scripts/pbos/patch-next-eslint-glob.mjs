@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 const require = createRequire(import.meta.url);
 const pluginRoot = dirname(require.resolve('@next/eslint-plugin-next/package.json'));
 const plugin = JSON.parse(readFileSync(join(pluginRoot, 'package.json'), 'utf8'));
-if (plugin.version !== '16.4.2') throw new Error('Review ESLint glob compatibility before upgrading Next');
+if (plugin.version !== '16.4.6') throw new Error('Review ESLint glob compatibility before upgrading Next');
 const file = join(pluginRoot, 'dist/utils/get-root-dirs.js');
 const source = readFileSync(file, 'utf8');
 const originalHash = '886677432990a735e5ebdfb345ff1cbd40e264f9947a8432eeeb254b3a926bde';

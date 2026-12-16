@@ -1,30 +1,31 @@
+import {add, dollars, subtract, usdCents} from "@/lib/amounts";
+
 export type FinancialEntry = {
   id: string;
   type: "income" | "expense" | "saving" | "tax_reserve";
   amount: number;
+  currency?: "USD";
   category: string;
 };
 
 export function summarizeAthleteFinances(
   entries: FinancialEntry[]
 ) {
-  const total = (type: FinancialEntry["type"]) =>
-    entries
-      .filter((entry) => entry.type === type)
-      .reduce((sum, entry) => sum + entry.amount, 0);
-
-  const income = total("income");
-  const expenses = total("expense");
-  const saving = total("saving");
-  const taxReserve = total("tax_reserve");
-
+  const totals = { income: usdCents(0), expense: usdCents(0), saving: usdCents(0), tax_reserve: usdCents(0) };
+  for (const entry of entries) {
+    if ((entry.currency !== undefined && entry.currency !== "USD") || !Object.hasOwn(totals, entry.type)) {
+      throw new TypeError("Expected an athlete finance entry in US dollars.");
+    }
+    totals[entry.type] = add(totals[entry.type], dollars(entry.amount));
+  }
+  const available = subtract(subtract(subtract(totals.income, totals.expense), totals.saving), totals.tax_reserve);
   return {
-    income,
-    expenses,
-    saving,
-    taxReserve,
-    availableAfterTrackedAllocations:
-      income - expenses - saving - taxReserve,
+    currency: "USD" as const,
+    income: totals.income.value / 100,
+    expenses: totals.expense.value / 100,
+    saving: totals.saving.value / 100,
+    taxReserve: totals.tax_reserve.value / 100,
+    availableAfterTrackedAllocations: available.value / 100,
   };
 }
 

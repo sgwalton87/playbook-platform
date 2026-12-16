@@ -12,15 +12,9 @@ export async function handleAchievementCreatedForTrust(payload: LegacyValue) {
 
   if (error) throw error;
   const count = achievements?.length || 0;
-  const trustScore = Math.min(100, count * 10);
-
-  const trustLevel =
-    trustScore >= 90 ? "impact" :
-    trustScore >= 75 ? "outcome" :
-    trustScore >= 60 ? "verification" :
-    trustScore >= 40 ? "evidence" :
-    trustScore >= 20 ? "achievement" :
-    "activity";
+  // Self-reported volume cannot establish evidence, verification or outcomes.
+  const trustScore = Math.min(30, count * 10);
+  const trustLevel = count ? "achievement" : "activity";
 
   return createTrustReport({
     recordId: payload.recordId,
@@ -33,10 +27,7 @@ export async function handleAchievementCreatedForTrust(payload: LegacyValue) {
         points: trustScore,
       },
     ],
-    missing:
-      trustScore < 60
-        ? ["Add evidence and request verification to strengthen trust."]
-        : [],
+    missing: ["Add evidence and request independent verification."],
     profileId: payload.profileId,
   });
 }

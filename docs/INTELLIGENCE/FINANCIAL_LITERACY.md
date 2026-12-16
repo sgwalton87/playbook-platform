@@ -48,3 +48,11 @@ There is no evidenced cross-population curriculum graph, competency model, asses
 ## Future Vision
 Adaptive educational pathways may recommend the next lesson from demonstrated competencies. They must avoid product recommendations, credit/investment decisions, or claims of guaranteed outcomes, and should encourage qualified human guidance.
 
+
+## FIN-03 | Currency and rewards · 15 December 2026
+
+Engineering owns the [unit checks](../../lib/amounts.ts). The athlete summary accepts its existing dollar inputs and calculates in integer cents. Unknown currencies, fractional cents and unsafe totals fail closed. Existing unlabelled athlete entries retain the USD convention. Workshop balances use invoice cents only. Coins and experience points come from separate fields in the reward ledger. Each amount carries its own unit while computing totals, and incompatible additions and subtractions are rejected.
+
+The reward store displays Playbook coins and XP separately and keeps unavailable balances unknown. Example screens are labelled and link to the account store. The [invoice summary](../../app/admin/workshop-finance/PaymentTotals.tsx) identifies US dollars and separates pending funds. Existing database commands retain authority for redemption. No exchange, banking connection, student finance access or schema change is introduced. External numeric contracts still depend on correct units at ingestion. These checks cannot identify a mislabelled number.
+
+Run the [unit separation tests](../../tests/unit/economy/units.test.tsx), existing reward, athlete, store and finance tests and the workshop browser rehearsal using synthetic data. Review currency labels with assistive technology before release. Revert the change to roll back the presentation and types. Preserve financial and redemption history.

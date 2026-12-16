@@ -1,0 +1,53 @@
+.cover, .example video {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 18px;
+  background: radial-gradient(circle, #ffb45c 0 16%, #153958 16% 30%, #0a203a 30%);
+}
+.example video { aspect-ratio: 4 / 3; }
+.cover { margin-bottom: 16px; }
+.example {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 24px;
+  background: white;
+  padding: clamp(16px, 3vw, 32px);
+  margin: 0 auto 22px;
+  max-width: 1180px;
+  border-radius: 22px;
+  color: #0a203a;
+  line-height: 1.5;
+}
+.example > div { min-width: 0; }
+.example summary { padding: 12px 0; cursor: pointer; font-weight: 650; }
+.example strong { color: #9d390e; }
+.example h2 { font-size: clamp(19px, 2vw, 26px); line-height: 1.2; margin: 10px 0 18px; }
+.example button, .recall button {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #52647b;
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  color: inherit;
+  background: white;
+  border-radius: 14px;
+  padding: 12px;
+  cursor: pointer;
+  margin-top: 10px;
+}
+.example button[aria-pressed="true"], .recall button[aria-pressed="true"] { background: #0a203a; color: white; }
+.example p { background: #fff2df; padding: 14px; border-radius: 12px; }
+.example :focus-visible { outline: 3px solid #205ad1; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .example p { animation: reveal .24s ease-out; }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(5px); } }
+.recall { background: #fff3e3; color: #0a203a; border-radius: 16px; padding: 14px; }
+.recall summary { font-weight: 700; cursor: pointer; padding: 6px 0; }
+.recall [role="status"]:not(:empty) { margin-top: 14px; }
+.recall :focus-visible { outline: 3px solid #205ad1; outline-offset: 3px; }

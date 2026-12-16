@@ -6,7 +6,7 @@ export function buildAcademicRecommendations({
   courses,
 }: {
   agMissing: string[];
-  creditsRemaining: number;
+  creditsRemaining: number | null;
   courses: AcademicCourse[];
 }) {
   const recommendations: string[] = [];
@@ -22,7 +22,10 @@ export function buildAcademicRecommendations({
     nextActions.push("Review next semester course plan.");
   }
 
-  if (creditsRemaining > 0) {
+  if (creditsRemaining === null && courses.length) {
+    recommendations.push("Check missing course credits before estimating graduation progress.");
+    nextActions.push("Review credits on your transcript.");
+  } else if (creditsRemaining !== null && creditsRemaining > 0) {
     recommendations.push("Track graduation credits each term.");
     nextActions.push("Confirm credits with counselor or academic advisor.");
   }

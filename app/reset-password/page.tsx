@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import {
@@ -32,7 +32,7 @@ export default function ResetPasswordPage() {
 function ResetPasswordContent() {
   const params = useSearchParams();
   const hasRecoveryParameters =
-    params.has("code") || params.has("token_hash") || params.get("type") === "recovery";
+    params.has("error") || params.has("error_code") || params.has("code") || params.has("token_hash") || params.get("type") === "recovery";
   const [state, setState] = useState<RecoveryState>(hasRecoveryParameters ? "verifying" : "request");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,38 +43,57 @@ function ResetPasswordContent() {
   const [captchaKey, setCaptchaKey] = useState(0);
   const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY || (process.env.NODE_ENV === "development" ? HCAPTCHA_DEVELOPMENT_SITE_KEY : undefined);
 
+  const sending = useRef(false);
+  const recoveryUser = useRef<string | null>(null);
+
+  function invalidateRecovery() {
+    recoveryUser.current = null;
+    setPassword("");
+    setConfirmation("");
+    setStatus(PASSWORD_RESET_LINK_ERROR);
+    setState("request");
+  }
+
   useEffect(() => {
     let active = true;
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
-      if (active && event === "PASSWORD_RECOVERY") {
-        setStatus("");
-        setState("update");
+    let exchangedUser: string | undefined;
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "PASSWORD_RECOVERY") exchangedUser = session?.user.id;
+      if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && session?.user.id !== recoveryUser.current)) {
+        exchangedUser = undefined;
+        if (recoveryUser.current) invalidateRecovery();
       }
     });
 
     async function establishRecoverySession() {
-      if (!hasRecoveryParameters) return;
-
-      const tokenHash = params.get("token_hash");
+      if (!active || !hasRecoveryParameters) return;
+      const hash = params.get("token_hash");
       const code = params.get("code");
-      const result = tokenHash
-        ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" })
-        : code
-          ? await supabase.auth.exchangeCodeForSession(code)
-          : { error: new Error("Missing recovery credential") };
-
-      if (!active) return;
-      if (result.error) {
-        setStatus(PASSWORD_RESET_LINK_ERROR);
-        setState("request");
+      if (params.has("error") || params.has("error_code") ||
+          params.getAll("code").length + params.getAll("token_hash").length !== 1 ||
+          (params.has("type") && params.get("type") !== "recovery") || (!hash && !code)) {
+        invalidateRecovery();
         return;
       }
-
+      const result = hash
+        ? await supabase.auth.verifyOtp({ token_hash: hash, type: "recovery" })
+        : await supabase.auth.exchangeCodeForSession(code!);
+      if (!active) return;
+      const id = result.data.session?.user.id;
+      if (result.error || !id || (!hash && exchangedUser !== id)) {
+        invalidateRecovery();
+        return;
+      }
+      recoveryUser.current = id;
       setStatus("");
       setState("update");
     }
 
-    void establishRecoverySession();
+    // A development effect replay must not consume the one-time code twice.
+    queueMicrotask(() => void establishRecoverySession().catch(() => {
+      if (active) invalidateRecovery();
+    }));
     return () => {
       active = false;
       listener.subscription.unsubscribe();
@@ -83,10 +102,12 @@ function ResetPasswordContent() {
 
   async function requestReset(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (sending.current) return;
     if (!sitekey || !captchaToken) {
       setStatus("Complete the security check before requesting a reset link.");
       return;
     }
+    sending.current = true;
     setLoading(true);
     setStatus("");
 
@@ -96,11 +117,13 @@ function ResetPasswordContent() {
         captchaToken,
       });
       setStatus(error ? PASSWORD_RESET_REQUEST_ERROR : PASSWORD_RESET_REQUEST_MESSAGE);
-      setCaptchaToken(null);
-      setCaptchaKey(k => k + 1);
     } catch {
       setStatus(PASSWORD_RESET_REQUEST_ERROR);
     } finally {
+      // The provider may have consumed the challenge before a connection failed.
+      setCaptchaToken(null);
+      setCaptchaKey(k => k + 1);
+      sending.current = false;
       setLoading(false);
     }
   }
@@ -116,12 +139,18 @@ function ResetPasswordContent() {
 
     setLoading(true);
     try {
+      const identity = await supabase.auth.getUser();
+      if (identity.error || !recoveryUser.current || identity.data.user?.id !== recoveryUser.current) {
+        invalidateRecovery();
+        return;
+      }
       const { error } = await supabase.auth.updateUser({ password });
       if (error) {
         setStatus(PASSWORD_RESET_UPDATE_ERROR);
         return;
       }
 
+      recoveryUser.current = null;
       await supabase.auth.signOut({ scope: "local" });
       setPassword("");
       setConfirmation("");
@@ -176,8 +205,18 @@ function ResetPasswordContent() {
                 />
               </label>
               <div aria-label="Security check">
-                {sitekey ? <HCaptcha key={captchaKey} sitekey={sitekey} onVerify={setCaptchaToken} onExpire={() => setCaptchaToken(null)} onError={() => setCaptchaToken(null)} /> : <p role="alert">Security check unavailable.</p>}
+                {sitekey ? <HCaptcha key={captchaKey} sitekey={sitekey} onVerify={setCaptchaToken} onExpire={() => {
+                  setCaptchaToken(null);
+                  setStatus("The security check expired. Complete it again to continue.");
+                }} onError={() => {
+                  setCaptchaToken(null);
+                  setStatus("The security check couldn’t load. Reload the check to try again.");
+                }} /> : <p role="alert">Security check unavailable.</p>}
               </div>
+              {sitekey && !loading && !captchaToken && status && <button type="button" onClick={()=>{
+                setStatus("");
+                setCaptchaKey(k=>k+1);
+              }}>Reload security check</button>}
               {status && <div className="password-reset-notice" role="status" aria-live="polite">{status}</div>}
               <button type="submit" disabled={loading || !sitekey || !captchaToken} aria-busy={loading}>
                 {loading ? "Sending…" : "Send reset link"}

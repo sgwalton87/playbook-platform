@@ -7,12 +7,12 @@ export type AcademicAssessment = { total?: string | null; composite?: string | n
 export interface CanonicalAgProgress {
   subject: string;
   name: string;
-  yearsCompleted: number;
+  yearsCompleted: number | null;
   yearsRequired: number;
   inProgress: boolean;
   coursesTaken: string[];
   currentCourse: string | null;
-  met: boolean;
+  met: boolean | null;
   updatedAt: string | null;
 }
 
@@ -21,7 +21,7 @@ export interface CanonicalCourse {
   name: string | null;
   subject: string | null;
   grade: string | null;
-  credits: number;
+  credits: number | null;
   term: string | null;
   schoolYear: string | null;
   level: string | null;
@@ -50,6 +50,9 @@ export interface ScholarRecordInput {
 }
 
 export interface ScholarRecord {
+  schemaVersion: 1;
+  sources: ReturnType<typeof import("./source-record").sourceRecord>;
+  sourceCourses: { sourceId: string | null; name: string | null; credits: number | null }[];
   id: string;
   rawProfile: LegacyValue;
   identity: {
@@ -73,7 +76,7 @@ export interface ScholarRecord {
     weightedGpa?: string | null;
     unweightedGpa?: string | null;
     classRank?: string | null;
-    creditsEarned: number;
+    creditsEarned: number | null;
     dreamSchool?: string | null;
     intendedMajor?: string | null;
     sat: AcademicAssessment;
@@ -83,7 +86,7 @@ export interface ScholarRecord {
     dualEnrollment: LegacyValue[];
     academicHonors: LegacyValue[];
     agProgress: CanonicalAgProgress[];
-    agSummary: { subjectsMet: number; subjectCount: number; totalCompleted: number; totalRequired: number; percent: number };
+    agSummary: { subjectsMet: number; subjectCount: number; totalCompleted: number | null; totalRequired: number; percent: number | null; subjectsReported: number };
     currentCourses: CanonicalCourse[];
     courseHistory: CanonicalCourse[];
     semesterHistory: LegacyValue[];

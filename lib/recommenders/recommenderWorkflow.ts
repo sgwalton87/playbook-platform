@@ -54,10 +54,10 @@ export function buildRecommenderEmail(input: {
 
 ${input.scholarName} requested a recommendation letter for ${input.opportunityName}.
 
-Open the request:
+Review the opportunity and deadline before you decide. If you can help, use the private link to submit your letter.
 ${input.requestUrl}
 
-Playbook includes the scholar's brag sheet and verified evidence to help you write a strong letter.
+A specific example of the scholar’s work helps readers understand their strengths. Please keep the link private and submit the letter in Playbook rather than by email.
 
 - Playbook`,
   };

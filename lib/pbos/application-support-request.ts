@@ -1,3 +1,4 @@
+import type { PbosLearnerRole } from "./learner-role";
 import type { PlaybookIdentityMapping } from "../../pbos/connector/contracts";
 import { authorizePlaybookFoundation } from "./foundation";
 
@@ -20,15 +21,15 @@ export interface ApplicationSupportRepository {
 }
 
 export interface ApplicationSupportRuntime {
-  registerIdentity(userId: string): Promise<PlaybookIdentityMapping>;
+  registerIdentity(userId: string, role: PbosLearnerRole): Promise<PlaybookIdentityMapping>;
   publishRequest(identity: PlaybookIdentityMapping, input: { requestId: string; workspaceId: string;
     relationshipId: string; category: SupportCategory; correlationId: string }): Promise<readonly string[]>;
 }
 
-export function authorizeSupportRelationship(input: { actorId: string; scholarId: string; approvalId: string;
+export function authorizeSupportRelationship(input: { role: PbosLearnerRole; actorId: string; scholarId: string; approvalId: string;
   relationship: SupportRelationshipEvidence }) {
   const owner = authorizePlaybookFoundation({ userId: input.actorId, ownerId: input.scholarId,
-    role: "SCHOLAR", approvalId: input.approvalId });
+    role: input.role, approvalId: input.approvalId });
   const relationship = input.relationship;
   if (relationship.scholarId !== input.scholarId || relationship.status !== "active" ||
       !relationship.permissions.includes("support_tasks") || (!relationship.supporterId && !relationship.supporterEmail.trim())) {
@@ -41,14 +42,14 @@ export function authorizeSupportRelationship(input: { actorId: string; scholarId
 export class ApplicationSupportRequestService {
   constructor(private readonly repository: ApplicationSupportRepository, private readonly runtime: ApplicationSupportRuntime) {}
 
-  async request(input: { actorId: string; scholarId: string; workspaceId: string; relationship: SupportRelationshipEvidence;
+  async request(input: { role: PbosLearnerRole; actorId: string; scholarId: string; workspaceId: string; relationship: SupportRelationshipEvidence;
     category: SupportCategory; summary: string; approvalId: string; idempotencyKey: string }) {
     if (!input.workspaceId.trim() || !input.idempotencyKey.trim()) throw new Error("Workspace and idempotency evidence are required.");
     if (!(SUPPORT_CATEGORIES as readonly string[]).includes(input.category)) throw new Error("Support category is invalid.");
     const summary = input.summary.trim();
     if (summary.length < 3 || summary.length > 500) throw new Error("Support request must be between 3 and 500 characters.");
     const authority = authorizeSupportRelationship(input);
-    const identity = await this.runtime.registerIdentity(input.actorId);
+    const identity = await this.runtime.registerIdentity(input.actorId, input.role);
     const baseProvenance = [...authority.provenance, identity.pbosIdentity.provenance];
     const saved = await this.repository.createRequest({ scholarId: input.scholarId, workspaceId: input.workspaceId,
       relationshipId: authority.relationshipId, category: input.category, summary,
