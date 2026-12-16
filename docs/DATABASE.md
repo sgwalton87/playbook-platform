@@ -355,3 +355,20 @@ The money_lab_store function requires a signed-in caller and a separate server-o
 Migration `20261215120000_workshop_finance.sql` adds an unexposed `workshop_finance` schema for the nonprofit. RLS is enabled with no client policies or table grants. The only API is `public.workshop_finance_command(text,text,jsonb)`, a security definer function with a fixed search path. The server presents a high-entropy capability checked against a SHA-256 digest in the singleton gate. Staff operations also check the session user against operators and the active admin/founder profile on every call. Guest, queue and scheduled operations trust the server capability. Keep that key out of logs, client bundles, SQL history and traces. Never expose the schema through PostgREST.
 
 Partners own dated bookings and append-only notes. Unique contact, booking, signed reference and provider invoice constraints prevent exact duplicates. Each booking owns queue entries keyed by event and payment allocations keyed by provider ID. Notes, allocations and oldest invoice checks have lookup indexes. Row locks serialize submissions, decisions, invoice reservations and mail claims. Changes to historical payments hold reconciliation. No student joins, bank account values, OAuth credentials or signed files belong in these tables. The initial migration provisions no access. See [release procedure](releases/workshop-finance.md) for activation and rollback.
+
+### Private connection categories · 16 December 2026
+
+Playbook Engineering owns [private category storage](PRIVATE_CONNECTION_CATEGORIES.md).
+[Migration 20261216203000](../supabase/migrations/20261216203000_private_connection_categories.sql)
+keeps labels and the current revision in `private.connection_categories`, keyed by
+the owner's `user_connections.id`. The reverse connection has a different ID.
+`private.connection_category_receipts` stores request fingerprints and resulting
+revisions. Its composite primary key is `(connection_id, request_id)`. Both primary
+keys supply indexes for the connection lookup. Deleting that connection cascades
+to labels and receipts. A later connection starts empty.
+
+Row-level security is enabled on both tables with no direct client access.
+Authenticated callers use `get_connection_categories` and
+`save_connection_categories`. The private function locks the owner's row,
+requires a mutual connection and denies either direction of blocking before
+reading labels or replaying a receipt. Labels grant no support or sharing rights.
