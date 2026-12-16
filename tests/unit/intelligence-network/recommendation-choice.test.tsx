@@ -1,0 +1,30 @@
+import React from "react";
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import RecommendationChoice from "@/components/recommendations/RecommendationChoice";
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
+it("edits, defers, accepts, undoes and dismisses without submitting a fact",()=>{
+  const send=vi.fn();
+  vi.stubGlobal("fetch",send);
+  render(<RecommendationChoice title="Plan" text="Ask a mentor" demo/>);
+  click("Edit");
+  const edit=screen.getByRole("textbox");
+  fireEvent.change(edit,{target:{value:" "}});
+  expect(screen.getByText("Accept")).toHaveProperty("disabled",true);
+  fireEvent.change(edit,{target:{value:"Ask about tutoring"}});
+  click("Defer");click("Accept");
+  expect(screen.getByText(/Your wording/).textContent).toContain("tutoring");
+  expect(screen.getByText("Accept").getAttribute("aria-pressed")).toBe("true");
+  click("Accept");
+  expect(screen.getByRole("status").textContent).toBe("No choice selected.");
+  click("Dismiss");
+  expect(screen.queryByText(/Your wording/)).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+it("clears decisions when source actions change",()=>{
+  const {rerender}=render(<RecommendationChoice title="Plan" text="Ask a mentor"/>);
+  click("Accept");
+  rerender(<RecommendationChoice title="Plan" text="Ask a counselor"/>);
+  expect(screen.getByText("Accept").getAttribute("aria-pressed")).toBe("false");
+});

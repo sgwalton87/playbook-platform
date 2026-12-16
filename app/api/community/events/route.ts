@@ -7,7 +7,12 @@ export async function GET() {
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     const result = await supabase.rpc("get_community_events");
     if (result.error) throw new Error(result.error.message);
-    return NextResponse.json({ ok: true, events: result.data || [] });
+    return NextResponse.json({ ok: true, events: (result.data || []).map((row: { capacity: number | null; going_count: number }) => ({
+      ...row,
+      hasAvailability: (row.capacity === null || (Number.isSafeInteger(row.capacity) && row.capacity >= 0)) &&
+          Number.isSafeInteger(row.going_count) && row.going_count >= 0 &&
+          (row.capacity === null || row.going_count < row.capacity),
+    })) });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Events could not be loaded." }, { status: 400 });
   }

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import {
   buildCoinLedgerEntry,
   buildRewardEvent,
@@ -37,11 +39,9 @@ export default function RewardEconomyDashboard() {
 
   return (
     <PlaybookPage>
-      <PlaybookHero
-        eyebrow="Beta 3.4 Sprint II"
-        title="Persistent Coin Ledger + Reward Events"
-        subtitle="Playbook now has a platform-wide reward event model for courses, evidence, goals, messaging, applications, portfolios, recommendations, athlete readiness, and store redemptions."
-      />
+      <PlaybookHero eyebrow="Practice example" title="How rewards work"
+        subtitle="These examples use fictional activity. Coins are for Playbook rewards. XP measures progress. Neither has cash value." />
+      <p><Link href="/store">See my actual rewards</Link></p>
 
       <PlaybookMetrics>
         <PlaybookMetric label="Coins" value={String(balance.coins)} />

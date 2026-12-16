@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CourseExample, LessonRecall } from "@/components/learning/CourseMedia";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -135,8 +135,8 @@ export default function CoursePage(){
       if(!response.ok) throw new Error(result.error||"Module could not be completed.");
       const outcome=result.outcome;
       setMessage(outcome?.course_completed
-        ?`Course complete. +${outcome.xp_awarded||0} XP and +${outcome.coins_awarded||0} coins were issued idempotently.`
-        :`Module complete. +${outcome?.xp_awarded||0} XP and +${outcome?.coins_awarded||0} coins were issued.`);
+        ?`Course complete. +${outcome.xp_awarded||0} XP and +${outcome.coins_awarded||0} coins earned.`
+        :`Module complete. +${outcome?.xp_awarded||0} XP and +${outcome?.coins_awarded||0} coins earned.`);
       await load();
     }catch(cause){
       setError(cause instanceof Error?cause.message:"Module could not be completed.");
@@ -150,11 +150,11 @@ export default function CoursePage(){
   const percent=requiredCount?Math.round(completedCount/requiredCount*100):0;
   const totalMinutes=useMemo(()=>modules.reduce((total,item)=>total+item.duration_minutes,0),[modules]);
 
-  if(loading) return <PlaybookPage><div style={state}>Loading canonical course…</div></PlaybookPage>;
+  if(loading) return <PlaybookPage><div style={state}>Opening your course…</div></PlaybookPage>;
   if(!course) return <PlaybookPage><PlaybookCard eyebrow="Learning" title="Course not found"><Link href="/courses">Return to Courses</Link></PlaybookCard></PlaybookPage>;
 
   return <PlaybookPage>
-    <PlaybookHero eyebrow={`${course.pillar} · Canonical Learning`} title={course.title} subtitle={course.description}/>
+    <PlaybookHero eyebrow={`${course.pillar} · Playbook Learning`} title={course.title} subtitle={course.description}/>
     <PlaybookMetrics>
       <PlaybookMetric label="Progress" value={`${percent}%`}/>
       <PlaybookMetric label="Modules" value={`${completedCount}/${requiredCount}`}/>
@@ -164,17 +164,18 @@ export default function CoursePage(){
 
     <div role="status" aria-live="polite" style={status}>{message}</div>
     {error&&<div role="alert" style={alert}>{error}</div>}
-    {course.image_url&&<div style={heroMedia}><Image unoptimized fill src={course.image_url} alt="" style={{objectFit:"cover"}}/></div>}
+    {course.slug==="college-application-playbook" && process.env.NEXT_PUBLIC_MONEY_LAB_ENABLED==="enabled" && <Link href="/money-lab" prefetch={false} target="_blank" rel="noopener">Open Money Lab workshop (new tab)</Link>}
+    <CourseExample key={course.slug} slug={course.slug} />
 
     {credential&&<PlaybookCard eyebrow="Credential issued" title={credential.credential_name}>
-      <p style={copy}>Issued {new Date(credential.issued_at).toLocaleDateString()}. This credential is backed by durable completion evidence.</p>
-      <div style={buttonRow}><Link href="/certificates" style={primaryLink}>Open credential vault</Link><Link href="/badges" style={secondaryLink}>View badges</Link></div>
+      <p style={copy}>Issued {new Date(credential.issued_at).toLocaleDateString()}. You earned this by completing the course.</p>
+      <div style={buttonRow}><Link href="/certificates" style={primaryLink}>View my certificates</Link><Link href="/badges" style={secondaryLink}>View badges</Link></div>
     </PlaybookCard>}
 
     <section style={sectionHeader}>
       <p style={eyebrow}>Course modules</p>
-      <h2 style={heading}>Learn → practice → prove → reflect</h2>
-      <p style={copy}>Leadership-quality modules preserve objectives, applied work, interactions, knowledge checks, and durable completion evidence.</p>
+      <h2 style={heading}>Your lessons</h2>
+      <p style={copy}>Open a lesson to get started. Follow its directions, then select Complete module to save your progress.</p>
     </section>
 
     <PlaybookGrid min={360}>{modules.map(item=>{
@@ -199,6 +200,7 @@ export default function CoursePage(){
           </section>}
 
           <section><h3 style={miniHeading}>Lesson</h3><p style={lessonCopy}>{item.content}</p></section>
+          <LessonRecall lesson={item} lessons={modules} />
 
           {item.activity&&<section style={workBlock}>
             <h3 style={miniHeading}>{item.activity.title||"Applied activity"}</h3>
@@ -252,7 +254,6 @@ export default function CoursePage(){
 const state:React.CSSProperties={maxWidth:1180,margin:"0 auto",padding:30,borderRadius:20,background:"#FFFFFF",color:"#64748B"};
 const status:React.CSSProperties={maxWidth:1180,margin:"0 auto 14px",color:"#334155"};
 const alert:React.CSSProperties={maxWidth:1180,margin:"0 auto 14px",padding:13,borderRadius:12,background:"#FEF2F2",border:"1px solid #FCA5A5",color:"#991B1B"};
-const heroMedia:React.CSSProperties={position:"relative",maxWidth:1180,minHeight:280,margin:"0 auto 22px",borderRadius:"28px 8px 28px 8px",overflow:"hidden",background:"#E2E8F0"};
 const sectionHeader:React.CSSProperties={maxWidth:1180,margin:"30px auto 16px"};
 const eyebrow:React.CSSProperties={margin:0,color:"#EA580C",fontSize:11,fontWeight:950,letterSpacing:".14em",textTransform:"uppercase"};
 const heading:React.CSSProperties={margin:"7px 0",color:"#0F172A",fontSize:"clamp(28px,4vw,42px)"};

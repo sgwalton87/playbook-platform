@@ -1,3 +1,6 @@
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { pbosRoleForLearner } from "@/lib/pbos/learner-role";
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
@@ -21,7 +24,7 @@ function runtime() {
   }));
   const connector = new PlaybookConnector(client);
   return {
-    registerIdentity: (userId: string) => connector.registerIdentity(userId, "SCHOLAR"),
+    registerIdentity: connector.registerIdentity.bind(connector),
     async publish(identity: PlaybookIdentityMapping, payload: Readonly<Record<string, unknown>>, correlationId: string) {
       const response = await client.send("PUBLISH_LIFECYCLE_EVENT", { connectorId: "PLAYBOOK-CONNECTOR-001",
         domainRegistrationId: "PLAYBOOK-SCHOLAR-REGISTRATION-001", identityMappingId: identity.mappingId,
@@ -98,6 +101,12 @@ async function signalsForOwner(supabase: Awaited<ReturnType<typeof requireUser>>
     opportunities: completed.map(row => String(row.current_course ?? "")) };
 }
 
+// Production certification on PBOS-CORE #344 covers Scholar Athletes only.
+async function guidanceWriter(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], userId: string) {
+  const learner = await requireLearnerAuthority(supabase, userId, { requireOnboarding: true }).catch(() => null);
+  return process.env.VERCEL_ENV === "production" && learner !== "scholar-athlete" ? null : learner;
+}
+
 export async function GET() {
   try {
     const { supabase, user } = await requireUser();
@@ -105,7 +114,7 @@ export async function GET() {
     const result = await supabase.from("pbos_opportunity_recommendations").select("*").eq("owner_id", user.id)
       .order("score", { ascending: false });
     if (result.error) throw new Error(result.error.message);
-    return NextResponse.json({ matches: (result.data ?? []).map(row => serialize(row as Record<string, unknown>)) });
+    return NextResponse.json({ writesAvailable: hasJourneyConfiguration("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID") && Boolean(await guidanceWriter(supabase, user.id)), matches: (result.data ?? []).map(row => serialize(row as Record<string, unknown>)) });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Opportunity loading failed." }, { status: 500 });
   }
@@ -115,8 +124,12 @@ export async function POST() {
   try {
     const { supabase, user } = await requireUser();
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    const learner = await guidanceWriter(supabase, user.id);
+    if (!learner) return NextResponse.json({ error: "Guidance updates are unavailable for this profile." }, { status: 403 });
+    const role = pbosRoleForLearner(learner);
+    if (!hasJourneyConfiguration("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Readiness guidance updates are temporarily unavailable. You can still browse published opportunities." }, { status: 503 });
     const service = new OpportunityJourneyService(repository(supabase), runtime());
-    const result = await service.discover({ actorId: user.id, ownerId: user.id,
+    const result = await service.discover({ role, actorId: user.id, ownerId: user.id,
       approvalId: required("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID"), signals: await signalsForOwner(supabase, user.id) });
     return NextResponse.json({ matches: result.matches, signalFingerprint: result.signalFingerprint });
   } catch (error) {
@@ -133,8 +146,12 @@ export async function PATCH(request: NextRequest) {
     if (!(decision === "SAVED" || decision === "DISMISSED")) {
       return NextResponse.json({ error: "Decision must be SAVED or DISMISSED." }, { status: 400 });
     }
+    const learner = await guidanceWriter(supabase, user.id);
+    if (!learner) return NextResponse.json({ error: "Guidance updates are unavailable for this profile." }, { status: 403 });
+    const role = pbosRoleForLearner(learner);
+    if (!hasJourneyConfiguration("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Readiness guidance updates are temporarily unavailable. You can still browse published opportunities." }, { status: 503 });
     const service = new OpportunityJourneyService(repository(supabase), runtime());
-    const match = await service.decide({ actorId: user.id, ownerId: user.id,
+    const match = await service.decide({ role, actorId: user.id, ownerId: user.id,
       approvalId: required("PBOS_OPPORTUNITY_JOURNEY_APPROVAL_ID"), matchId: String(body.matchId ?? ""),
       decision, requestId: String(body.requestId ?? randomUUID()) });
     return NextResponse.json({ match });

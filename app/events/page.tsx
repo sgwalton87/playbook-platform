@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { PlaybookButton, PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
 
 type CommunityEvent = {
+  hasAvailability?: boolean;
+
   id: string;
   title: string;
   description: string;
@@ -105,6 +107,11 @@ export default function EventsPage() {
   const myEvents = events.filter((event) => event.my_rsvp && event.my_rsvp !== "cancelled");
   const confirmed = events.filter((event) => event.my_rsvp === "going");
 
+
+  const [availabilityOnly, setAvailabilityOnly] = useState(false);
+  const availableNow = visible.filter((entry) => entry.hasAvailability === true);
+  const shownEntries = availabilityOnly ? availableNow : visible;
+
   return (
     <PlaybookPage>
       <PlaybookHero eyebrow="Playbook Community" title="Events that move your record forward" subtitle="Discover workshops, Summits, labs, civic experiences, networking, and community gatherings. RSVP state, capacity, arrival evidence, verified attendance, and earned rewards remain distinct governed records.">
@@ -130,11 +137,22 @@ export default function EventsPage() {
         {FILTERS.map((value) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} style={filter === value ? activePillar : filterButton}>{value}</button>)}
       </section>
 
+
+      {(events.length > 0 || availabilityOnly) && (
+        <section aria-label="Availability" style={{ maxWidth: 1180, margin: "12px auto", padding: 16, background: "#fff", borderRadius: 16, color: "#142440" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 700, cursor: "pointer" }}>
+            <input type="checkbox" checked={availabilityOnly} onChange={(e) => setAvailabilityOnly(e.target.checked)} style={{ width: 20, height: 20 }} />
+            Only show events with spare capacity
+          </label>
+          <p style={{ margin: "8px 0", fontSize: 14 }}>Based on current capacity. Availability may change.</p>
+          <span role="status">{availabilityOnly && !shownEntries.length ? "No matches in this view. Clear the checkbox to see all results." : shownEntries.length + " of " + visible.length + " events shown"}</span>
+        </section>
+      )}
       {!loading && visible.length === 0 ? (
         <PlaybookCard eyebrow="Community calendar" title="Nothing matches this view"><p style={copy}>Try another filter. Playbook does not fabricate events or Summits to fill an empty state.</p></PlaybookCard>
       ) : (
         <PlaybookGrid min={340}>
-          {visible.map((event) => {
+          {shownEntries.map((event) => {
             const seatsLeft = event.capacity == null ? null : Math.max(event.capacity - event.going_count, 0);
             const full = seatsLeft === 0 && event.my_rsvp !== "going";
             return (

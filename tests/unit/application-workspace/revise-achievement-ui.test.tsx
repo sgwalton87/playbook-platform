@@ -1,0 +1,32 @@
+import React from "react";
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import ReviseAchievement from "@/components/playbook-record/ReviseAchievement";
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+const item={sourceId:"a",title:"Art",description:null,category:"creative",savedAt:null,revision:"now"};
+it("requires confirmation, preserves the retry key and reloads after success",async()=>{
+  const reload=vi.fn();
+  const send=vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(Response.json({saved:true}));
+  vi.stubGlobal("fetch",send);
+  render(<ReviseAchievement item={item} owner="me" reload={reload}/>);
+  fireEvent.click(screen.getByText("Edit achievement"));
+  fireEvent.change(screen.getByLabelText("Achievement title"),{target:{value:"Music"}});
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Confirm edits"));
+  fireEvent.click(await screen.findByText("Retry"));
+  await vi.waitFor(()=>expect(reload).toHaveBeenCalledOnce());
+  expect(send.mock.calls[1][1].body).toEqual(send.mock.calls[0][1].body);
+  expect(JSON.parse(send.mock.calls[1][1].body)).toMatchObject({consent:true,title:"Music",revision:"now"});
+});
+it("allows cancel and stops a stale removal",async()=>{
+  const send=vi.fn().mockResolvedValue(new Response(null,{status:409}));
+  vi.stubGlobal("fetch",send);
+  render(<ReviseAchievement item={item} owner="me" reload={vi.fn()}/>);
+  fireEvent.click(screen.getByText("Remove achievement"));
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Remove achievement"));
+  fireEvent.click(screen.getByText("Confirm removal"));
+  expect(await screen.findByText("Reload list")).toBeTruthy();
+  expect(screen.queryByText("Retry")).toBeNull();
+});

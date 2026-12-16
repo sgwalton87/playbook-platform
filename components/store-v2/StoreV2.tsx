@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { canRedeem, connectNILPromotion, getStoreItems } from "@/lib/store-v2";
 import { getCoinBalance } from "@/lib/gamification";
 import { PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
@@ -15,7 +17,9 @@ export default function StoreV2() {
 
   return (
     <PlaybookPage>
-      <PlaybookHero eyebrow="Playbook Store v2" title="Redeem earned coins for real upward mobility." subtitle="Brand-partner products, athletic tools, training gear, apparel, learning resources, and future NIL-connected campaigns." />
+      <PlaybookHero eyebrow="Practice example" title="Explore example rewards"
+        subtitle="These examples use fictional activity. Coins are for Playbook rewards. XP measures progress. Neither has cash value." />
+      <p><Link href="/store">See my actual rewards</Link></p>
       <PlaybookMetrics>
         <PlaybookMetric label="Coin Balance" value={String(balance)} />
         <PlaybookMetric label="Store Items" value={String(items.length)} />

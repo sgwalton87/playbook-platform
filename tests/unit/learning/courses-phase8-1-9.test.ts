@@ -51,7 +51,8 @@ describe("Phase 8 Courses 1-9",()=>{
     const page=read("app/courses/[slug]/page.tsx");
     expect(page).not.toContain("addReward(");
     expect(page).toContain("Course complete.");
-    expect(page).toContain("Open credential vault");
+    expect(page).toContain("View my certificates");
+    expect(page).toContain('href="/certificates"');
     const library=read("app/courses/page.tsx");
     expect(library).toContain('href="/certificates"');
     expect(library).toContain('href="/badges"');

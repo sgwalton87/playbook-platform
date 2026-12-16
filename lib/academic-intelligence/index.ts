@@ -7,6 +7,7 @@ export * from "./graduation/graduationIntelligence";
 export * from "./readiness/readinessIntelligence";
 export * from "./recommendations/recommendationIntelligence";
 
+import { academicNumber, countsAsCompleted, courseCredits } from "../scholar/academic-values";
 import { buildAcademicIntelligenceReport } from "./academicIntelligenceEngine";
 
 export function classifyCourseSubject(courseName: string) {
@@ -42,9 +43,9 @@ export function buildAcademicIntelligence(courses: LegacyValue[] = []) {
       id: course.id || `course-${index}`,
       name: course.name || "Unnamed Course",
       subject,
-      credits: Number(course.credits || 0),
+      credits: academicNumber(course.credits ?? course.credit),
       grade: course.grade,
-      completed: course.completed ?? course.passed ?? true,
+      completed: countsAsCompleted(course),
       agCategory: course.agCategory || subjectToAG(subject),
     };
   });
@@ -54,7 +55,7 @@ export function buildAcademicIntelligence(courses: LegacyValue[] = []) {
   return {
     ...report,
     courses: normalized,
-    totalCredits: normalized.reduce((sum, course) => sum + Number(course.credits || 0), 0),
+    totalCredits: courseCredits(normalized),
     passedCredits: report.creditsEarned,
     missingSignals: report.gaps,
   };
