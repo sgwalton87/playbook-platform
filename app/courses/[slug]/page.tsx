@@ -66,7 +66,15 @@ export default function CoursePage(){
       }
       return next;
     });
-    setMessage(result.credential?"Course complete. Credential issued.":"Course progress is current.");
+    if (!result.credential) {
+      setMessage("Course progress is current.");
+    } else if (items.length === 0) {
+      setMessage("You earned this credential. No required lessons are listed.");
+    } else if (items.some(item => !item.progress)) {
+      setMessage("You earned this credential. The current course has unfinished lessons.");
+    } else {
+      setMessage("Course complete. Credential issued.");
+    }
   }
 
   async function load(){
