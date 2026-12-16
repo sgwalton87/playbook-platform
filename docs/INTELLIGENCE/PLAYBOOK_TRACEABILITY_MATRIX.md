@@ -56,6 +56,10 @@ The matrix traces **58 requirements across the cross-cutting architecture and ei
 | CSR-05 | Explicit proposed-write commands with actor/source/consent/idempotency                       | Missing  | CRUD services/routes exist                                                | No shared command contract.                                            |
 | CSR-06 | Correction/deletion/revocation/portability lifecycle                                         | Partial  | soft-delete fields, visibility, portfolio shares                          | End-to-end correction, revocation and export governance not evidenced. |
 
+### CSR-06 · Portfolio link withdrawal · December 14, 2026
+
+The public route is limited to the generated 64-character lowercase hexadecimal link. Its authoritative resolver checks active status, NIL scope, expiry and owner-selected fields. The viewer clears data on hide and checks again on focus or restoration. Expiry clears an open view. Revocation takes effect on the next resolution. Previously downloaded copies cannot be recalled.
+
 ## Compass
 
 | ID     | Requirement                                                              | Status   | Evidence                                                     | Missing boundary / conclusion                              |
@@ -142,3 +146,11 @@ The matrix traces **58 requirements across the cross-cutting architecture and ei
 - Traceability coverage: **58 / 58 (100%)** have an evidence path or an explicit “no implementation found” result.
 
 This is requirement coverage, not production-readiness coverage. Runtime Supabase state, RLS behavior, external data sources, accessibility, fairness, and human safety gates remain outside source-only certification.
+
+### CSR-04 · Academic values · December 14, 2026
+
+Scholar Record, portfolio intelligence and transcript summaries distinguish missing credits from a reported zero. Any missing credit in the included courses leaves the aggregate unknown. The dashboard withholds the overall A–G percentage until all seven subjects report progress. This change does not backfill source rows or certify transcript accuracy.
+
+### CSR-04 · Earned credit and course history
+
+Keep the original course rows and source IDs in history. Explicitly incomplete, failed, planned, withdrawn and in-progress courses cannot add earned credit. Record, portfolio transcript and academic calculations use the same completion check. Legacy transcript rows without completion flags keep their existing credit interpretation. An explicit profile or academic summary total takes priority for the Record. A reported zero remains zero. Without any completed coursework or a supplied total, earned credit remains unknown.

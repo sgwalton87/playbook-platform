@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - ".github/workflows/nextjs-security-patch-candidate.yml"
+      - "scripts/pbos/candidate-audit.mjs"
+      - "tests/unit/candidate-audit.test.ts"
   workflow_dispatch:
 
 permissions:
@@ -37,14 +39,19 @@ jobs:
         shell: bash
         run: |
           mkdir -p security-candidate
-          npm audit --json > security-candidate/baseline-audit.json || true
+          status=0
+          npm audit --json --audit-level=low > security-candidate/baseline-audit.json || status=$?
+          node scripts/pbos/candidate-audit.mjs security-candidate/baseline-audit.json "$status"
       - name: Prepare only Next.js 16.4.6 patch candidate locally
         run: npm install --package-lock-only --ignore-scripts --save-exact --no-audit next@16.4.6
       - name: Reinstall from patched candidate lock
         run: npm ci
       - name: Capture candidate security audit (report findings, do not suppress production gate)
         shell: bash
-        run: npm audit --json > security-candidate/candidate-audit.json || true
+        run: |
+          status=0
+          npm audit --json --audit-level=low > security-candidate/candidate-audit.json || status=$?
+          node scripts/pbos/candidate-audit.mjs security-candidate/candidate-audit.json "$status"
       - name: Assert Next.js advisory no longer reported
         shell: bash
         run: |
@@ -64,7 +71,7 @@ jobs:
           };
           fs.writeFileSync("security-candidate/summary.json", JSON.stringify(summary, null, 2) + "\n");
           console.log(summary);
-          if (nextAfter) process.exitCode = 1;
+          if (nextAfter || summary.after.high || summary.after.critical) process.exitCode = 1;
           NODE
       - name: Lint candidate
         run: npm run lint

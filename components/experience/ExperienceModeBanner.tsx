@@ -10,6 +10,11 @@ export default function ExperienceModeBanner() {
   const pathname = usePathname();
   const mode = getExperienceMode(pathname || "/");
 
+  if (pathname === "/application-workspaces") return <div style={banner}>
+    <strong>Application workspace</strong>
+    <span style={text}>This page uses your saved applications. You can review a support request before sending it.</span>
+  </div>;
+
   if (mode === "active") return null;
 
   return (

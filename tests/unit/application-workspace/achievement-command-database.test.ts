@@ -84,9 +84,13 @@ it('executes the same transactional preflight used by full Supabase certificatio
       grant usage on schema auth to authenticated,anon;
       create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       create table auth.users(id uuid primary key,email text);
-      create table public.profiles(id uuid primary key references auth.users(id),username text);`);
+      create table public.profiles(id uuid primary key references auth.users(id),username text,role text,profile_mode text,onboarding_completed boolean);`);
     await db.exec(readFileSync('supabase/migrations/20260701_playbook_graph.sql', 'utf8').replace('create extension if not exists pgcrypto;', ''));
     await db.exec(readFileSync('supabase/migrations/20261021023624_achievement_atomic_command.sql', 'utf8'));
+    const helper = readFileSync('supabase/migrations/202608160022_application_workspace_authority_hardening.sql','utf8')
+      .split('create or replace function private.current_user_is_onboarded_learner()')[1].split('$$;')[0];
+    await db.exec('create or replace function private.current_user_is_onboarded_learner()'+helper+'$$;');
+    await db.exec(readFileSync('supabase/migrations/20261214190000_reviewed_achievement.sql','utf8'));
     const preflight = readFileSync('supabase/tests/achievement_command_preflight.sql', 'utf8').replace(/^\\set.*$/gm, '');
     await db.exec(preflight);
     expect((await db.query('select * from public.achievements')).rows).toEqual([]);

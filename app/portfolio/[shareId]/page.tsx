@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isPortfolioLink } from "@/lib/app-shell";
 import { useParams } from "next/navigation";
 import {
   PlaybookCard,
@@ -39,35 +40,64 @@ type ResolvedShare = {
 export default function SharedPortfolioPage() {
   const params = useParams<{ shareId: string }>();
   const shareId = params?.shareId || "";
-  const [share, setShare] = useState<ResolvedShare | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  return <SharedView key={shareId} shareId={shareId}/>;
+}
 
-  useEffect(() => {
-    let active = true;
-
-    async function loadShare() {
+function SharedView({shareId}:{shareId:string}) {
+  const [share,setShare]=useState<ResolvedShare | null>(null);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    let ticket=0;
+    let timer:ReturnType<typeof setTimeout>;
+    function clear(){
+      ticket++;
+      clearTimeout(timer);
+      setShare(null);
       setLoading(true);
-      setError("");
-      const { data, error: resolveError } = await supabase.rpc("resolve_portfolio_share", {
-        requested_share_id: shareId,
-      });
-
-      if (!active) return;
-      if (resolveError) {
-        setError("This portfolio share could not be resolved.");
-        setLoading(false);
-        return;
-      }
-
-      const row = Array.isArray(data) ? data[0] : null;
-      setShare((row as ResolvedShare | undefined) || null);
-      setLoading(false);
     }
-
-    if (shareId) void loadShare();
-    return () => { active = false; };
-  }, [shareId]);
+    async function refresh(){
+      clear();
+      if(document.hidden)return;
+      const request=ticket;
+      setError("");
+      try {
+        if(!isPortfolioLink("/portfolio/"+shareId))return;
+        const {data,error:failure}=await supabase.rpc("resolve_portfolio_share",{requested_share_id:shareId});
+        if(request!==ticket)return;
+        if(failure)throw new Error();
+        const row:ResolvedShare|undefined=Array.isArray(data)?data[0]:undefined;
+        if(!row || row.share_id!==shareId || row.target_use!=="nil")return;
+        const expiry=row.expires_at===null ? Infinity : Date.parse(row.expires_at);
+        if(!(expiry>Date.now()))return;
+        setShare(row);
+        if(Number.isFinite(expiry)){
+          function expire(){
+            if(request!==ticket)return;
+            const remaining=expiry-Date.now();
+            if(remaining<=0)setShare(null);
+            else timer=setTimeout(expire,Math.min(remaining,2147483647));
+          }
+          expire();
+        }
+      }catch{if(request===ticket)setError("This portfolio share could not be resolved.");}
+      finally{if(request===ticket)setLoading(false);}
+    }
+    function restore(event:PageTransitionEvent){if(event.persisted)void refresh();}
+    void refresh();
+    window.addEventListener("pagehide",clear);
+    window.addEventListener("pageshow",restore);
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{
+      ticket++;
+      clearTimeout(timer);
+      window.removeEventListener("pagehide",clear);
+      window.removeEventListener("pageshow",restore);
+      window.removeEventListener("focus",refresh);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  },[shareId]);
 
   if (loading) {
     return <PlaybookPage><div style={statePanel}>Resolving this governed portfolio share…</div></PlaybookPage>;

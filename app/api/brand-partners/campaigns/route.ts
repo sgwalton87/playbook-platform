@@ -6,7 +6,9 @@ const MAX_TITLE = 160;
 const MAX_DESCRIPTION = 4000;
 const MAX_DELIVERABLES = 20;
 
-async function requireBrandCampaignAuthority(
+const privateHeaders = { "Cache-Control": "private, no-store" };
+
+async function requireBrandApproval(
   supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
   userId: string
 ) {
@@ -18,8 +20,10 @@ async function requireBrandCampaignAuthority(
   if (profile.error) throw new Error(profile.error.message);
   if (!profile.data) throw new Error("A durable Brand Partner profile is required.");
 
-  const role = requirePlaybookRole(profile.data.profile_mode ?? profile.data.role);
-  if (role !== "brand-partner") throw new Error("Brand campaigns are restricted to Brand Partner accounts.");
+  // Match the exact stored role used by campaign RLS. Signup aliases do not grant access.
+  const storedRole = profile.data.profile_mode ?? profile.data.role;
+  const role = requirePlaybookRole(storedRole);
+  if (role !== "brand-partner" || storedRole !== role) throw new Error("Brand campaigns are restricted to Brand Partner accounts.");
   if (!profile.data.onboarding_completed) throw new Error("Complete Brand Partner onboarding before managing campaigns.");
 
   const verification = await supabase
@@ -37,27 +41,35 @@ async function requireBrandCampaignAuthority(
     throw new Error("Brand campaign authority requires approved identity, campaign scope, and compliance scope.");
   }
 
+  return verification.data;
+}
+
+async function requireBrandCampaignAuthority(
+  supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
+  userId: string
+) {
+  const verification = await requireBrandApproval(supabase, userId);
   const partner = await supabase
     .from("brand_partners")
     .upsert({
       brand_user_id: userId,
-      verification_request_id: verification.data.id,
+      verification_request_id: verification.id,
       partner_key: `brand-user-${userId}`,
-      name: verification.data.organization_name,
-      category: verification.data.brand_category || "brand",
+      name: verification.organization_name,
+      category: verification.brand_category || "brand",
       active: true,
     }, { onConflict: "brand_user_id" })
     .select("id,brand_user_id,verification_request_id,name,category")
     .single();
   if (partner.error || !partner.data) throw new Error(partner.error?.message ?? "Brand organization identity could not be established.");
 
-  return { verification: verification.data, partner: partner.data };
+  return { verification, partner: partner.data };
 }
 
 export async function GET() {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401, headers: privateHeaders });
     const authority = await requireBrandCampaignAuthority(supabase, user.id);
 
     const campaigns = await supabase
@@ -66,7 +78,11 @@ export async function GET() {
       .eq("brand_user_id", user.id)
       .eq("partner_id", authority.partner.id)
       .order("updated_at", { ascending: false });
-    if (campaigns.error) throw new Error(campaigns.error.message);
+    if (campaigns.error) throw new Error("Campaign read failed.");
+
+    // Recheck after reading sensitive drafts without repeating the organization upsert.
+    const current = await requireBrandApproval(supabase, user.id);
+    if (current.id !== authority.verification.id) throw new Error("Campaign approval changed.");
 
     return NextResponse.json({
       organization: {
@@ -75,11 +91,11 @@ export async function GET() {
         category: authority.partner.category,
       },
       campaigns: campaigns.data ?? [],
-    });
-  } catch (error) {
+    }, { headers: privateHeaders });
+  } catch {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to load Brand campaigns." },
-      { status: 403 }
+      { error: "Unable to load Brand campaigns." },
+      { status: 403, headers: privateHeaders }
     );
   }
 }

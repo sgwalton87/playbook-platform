@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
 
 type Circle = {
+  hasAvailability?: boolean;
+
   id: string;
   name: string;
   description: string;
@@ -100,6 +102,11 @@ export default function MentorshipPage() {
   const visible = useMemo(() => view === "mine" ? circles.filter((circle) => circle.my_membership === "active" || circle.my_membership === "waitlisted") : circles, [circles, view]);
   const seats = circles.reduce((total, circle) => total + Math.max(circle.capacity - circle.active_count, 0), 0);
 
+
+  const [availabilityOnly, setAvailabilityOnly] = useState(false);
+  const availableNow = visible.filter((entry) => entry.hasAvailability === true);
+  const shownEntries = availabilityOnly ? availableNow : visible;
+
   return (
     <PlaybookPage>
       <PlaybookHero eyebrow="Playbook Mentorship" title="Small circles. Real relationships. Durable support." subtitle="Mentorship Circles are governed communities led by onboarded Playbook Mentors. Membership, capacity, waitlists, mentor identity, and session state persist beyond the browser." />
@@ -119,6 +126,17 @@ export default function MentorshipPage() {
         <Link href="/support-network" style={supportLink}>My Support Network →</Link>
       </section>
 
+
+      {(circles.length > 0 || availabilityOnly) && (
+        <section aria-label="Availability" style={{ maxWidth: 1180, margin: "12px auto", padding: 16, background: "#fff", borderRadius: 16, color: "#142440" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 700, cursor: "pointer" }}>
+            <input type="checkbox" checked={availabilityOnly} onChange={(e) => setAvailabilityOnly(e.target.checked)} style={{ width: 20, height: 20 }} />
+            Only show circles with available seats
+          </label>
+          <p style={{ margin: "8px 0", fontSize: 14 }}>Based on current capacity. Availability may change.</p>
+          <span role="status">{availabilityOnly && !shownEntries.length ? "No matches in this view. Clear the checkbox to see all results." : shownEntries.length + " of " + visible.length + " circles shown"}</span>
+        </section>
+      )}
       {!loading && visible.length === 0 ? (
         <PlaybookCard eyebrow="Mentorship" title={view === "mine" ? "You haven’t joined a circle yet" : "No active circles yet"}>
           <p style={copy}>{view === "mine" ? "Explore active circles and choose a community aligned with what you’re building." : "Playbook will show mentorship only when a real onboarded Mentor has an active circle."}</p>
@@ -126,7 +144,7 @@ export default function MentorshipPage() {
         </PlaybookCard>
       ) : (
         <PlaybookGrid min={330}>
-          {visible.map((circle) => {
+          {shownEntries.map((circle) => {
             const full = circle.active_count >= circle.capacity;
             const active = circle.my_membership === "active";
             const waitlisted = circle.my_membership === "waitlisted";

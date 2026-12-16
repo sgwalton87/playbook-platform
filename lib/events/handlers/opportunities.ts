@@ -3,6 +3,9 @@ import { handleAchievementCreatedForOpportunities } from "@/lib/engines/opportun
 
 export function registerOpportunityHandlers() {
   onEvent("AchievementCreated", async (event) => {
-    await handleAchievementCreatedForOpportunities(event.payload);
+    await handleAchievementCreatedForOpportunities({
+      recordId:event.payload.recordId,profileId:event.payload.profileId,
+      category:typeof event.payload.category === "string" ? event.payload.category : "other",
+    });
   });
 }

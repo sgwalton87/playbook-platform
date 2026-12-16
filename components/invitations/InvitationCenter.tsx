@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 
@@ -103,6 +104,7 @@ export default function InvitationCenter() {
         <p style={{ lineHeight: 1.6, color: "#D2DEEF" }}>You decide who can support your journey. An invitation does not transfer ownership of your record. Select a role and send the invitation to the exact email the supporter will use. Each support relationship follows its own verification requirements.</p>
         {authorized === null && <p role="status">Checking your Scholar account…</p>}
         {authorized === false && <p role="alert">Your account cannot currently send invitations. Check the authorization message below or sign in with the Scholar, Scholar-Athlete, or Transition Youth account that owns this record.</p>}
+        {authorized && <Link style={{color:"#FFC28C"}} href="/invitations?view=pending">View pending invitations</Link>}
         {authorized && (
           <form onSubmit={sendInvitation} style={{ display: "grid", gap: 16, marginTop: 24 }}>
             <label htmlFor="support-role">Proposed supporter account type</label>

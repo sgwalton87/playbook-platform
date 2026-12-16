@@ -1,44 +1,31 @@
-import { NextRequest, NextResponse } from "next/server";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { requireUser } from "@/lib/supabase/server";
 
-export async function GET(req: NextRequest) {
+const reply = (status: number, data: object = {}) =>
+  Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+
+export async function GET(request: Request) {
+  const { supabase, user } = await requireUser();
+  if (!user) return reply(401);
+  const params = new URL(request.url).searchParams;
+  if (params.size && (params.size !== 1 || params.get("scholarId") !== user.id)) return reply(403);
+  const allowed = () => requireLearnerAuthority(supabase, user.id, { requireOnboarding: true }).catch(() => null);
+  if (!await allowed()) return reply(403);
   try {
-    const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
-
-    const requestedScholarId = req.nextUrl.searchParams.get("scholarId");
-    if (requestedScholarId && requestedScholarId !== user.id) {
-      return NextResponse.json({ error: "Support-network summary is private to the authenticated learner." }, { status: 403 });
-    }
-
-    const [relationships, invitations, messages, actions] = await Promise.all([
-      supabase.from("support_relationships")
-        .select("id,scholar_id,supporter_id,supporter_email,supporter_name,relationship,permissions,status,created_at,ended_at")
-        .eq("scholar_id", user.id),
-      supabase.from("support_invitations")
-        .select("id,scholar_id,invitee_email,invitee_name,relationship,permissions,status,destination,created_at,accepted_at,declined_at")
-        .eq("scholar_id", user.id),
-      supabase.from("support_messages")
-        .select("id,scholar_id,sender_user_id,recipient_user_id,body,created_at")
-        .eq("scholar_id", user.id),
-      supabase.from("shared_actions")
-        .select("id,scholar_id,created_by,assigned_to,title,status,due_at,created_at")
-        .eq("scholar_id", user.id),
+    const count = { count: "exact", head: true } as const;
+    const active = () => supabase.from("support_relationships").select("id", count)
+      .eq("scholar_id", user.id).eq("status", "active").is("ended_at", null);
+    const [relationships, invitations, helpers] = await Promise.all([
+      active(),
+      supabase.from("support_invitations").select("id", count)
+        .eq("scholar_id", user.id).eq("status", "pending"),
+      active().contains("permissions", JSON.stringify(["support_tasks"])),
     ]);
-
-    for (const result of [relationships, invitations, messages, actions]) {
-      if (result.error) throw new Error(result.error.message);
-    }
-
-    return NextResponse.json({
-      relationships: relationships.data || [],
-      invitations: invitations.data || [],
-      messages: messages.data || [],
-      actions: actions.data || [],
-    });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load support-network summary." }, { status: 400 });
-  }
+    if (!await allowed()) return reply(403);
+    if ([relationships, invitations, helpers].some(r => r.error || r.count === null) ||
+        (helpers.count ?? 0) > (relationships.count ?? 0)) return reply(503);
+    return reply(200, { version: 1, active: relationships.count, pending: invitations.count, helpers: helpers.count,
+      requestsAvailable: (helpers.count ?? 0) > 0 && hasJourneyConfiguration("PBOS_SUPPORT_REQUEST_APPROVAL_ID") });
+  } catch { return reply(503); }
 }

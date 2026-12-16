@@ -44,6 +44,7 @@ export default function MentorConnectPage() {
         </div>
       </PlaybookHero>
 
+<details><summary>Check Mentor Fit</summary><p><label><input type="checkbox" /> Mentors who explain their goals clearly</label></p><p><label><input type="checkbox" /> Mentors with expertise in my area of interest</label></p><p><label><input type="checkbox" /> Mentors available at my preferred times</label></p><p><strong>Checks reset on reload.</strong></p></details>
       <PlaybookCard eyebrow="Search Directory" title="Who can help?">
         <div style={searchRow}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, organization, expertise..." style={input} />

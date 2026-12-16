@@ -21,8 +21,9 @@ export default function RootLayout({
     <html lang="en">
       <body suppressHydrationWarning={true}>
         <ThemeProvider>
-          <SessionGuard />
-          <UnifiedAppShell>{children}</UnifiedAppShell>
+          <SessionGuard>
+            <UnifiedAppShell>{children}</UnifiedAppShell>
+          </SessionGuard>
         </ThemeProvider>
       </body>
     </html>

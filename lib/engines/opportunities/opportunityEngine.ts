@@ -1,6 +1,6 @@
 import { createOpportunityMatch } from "@/lib/repositories/opportunityRepository";
 
-export async function handleAchievementCreatedForOpportunities(payload: LegacyValue) {
+export async function handleAchievementCreatedForOpportunities(payload: {recordId:string;profileId:string;category:string}) {
   if (!payload?.recordId) return;
 
   const opportunityType =
