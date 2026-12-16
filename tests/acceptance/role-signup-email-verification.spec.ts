@@ -135,10 +135,20 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
         }
       }
       await page.getByRole("checkbox", { name: /I have read and agree/i }).check();
-      const completionResponse = page.waitForResponse(response =>
-        new URL(response.url()).pathname.startsWith("/api/pbos/onboarding/") && response.request().method() === "POST");
-      await page.getByRole("button", { name: "Finish + Create Profile", exact: true }).click();
-      const completion = await completionResponse;
+      const finish = page.getByRole("button", { name: "Finish + Create Profile", exact: true });
+      await expect(finish).toBeEnabled();
+      const endpoint = new URL("/api/pbos/onboarding/" + encodeURIComponent(role), appUrl).href;
+      // The client persists the draft and role record before issuing the POST.
+      // Bound that phase separately and keep the response tied to this exact request.
+      const [submission] = await Promise.all([
+        page.waitForRequest(request => request.url() === endpoint && request.method() === "POST"),
+        finish.click(),
+      ]);
+      const completion = await test.step("Receive onboarding response", async () => {
+        const response = await submission.response();
+        if (!response) throw new Error("Onboarding POST failed before receiving a response");
+        return response;
+      }, { timeout: 15_000 });
       expect(completion.status()).toBe(202);
       const outcome = await completion.json() as { activationState: string };
       expect(outcome.activationState).not.toBe("active");
