@@ -124,10 +124,13 @@ begin
   insert into private.group_message_history_reopens(viewer_id, conversation_id, interval_id)
   select viewer_id, p_conversation_id, i.id
   from private.group_message_block_intervals i
-  join public.group_members gm on gm.group_id = target_group_id
-    and gm.profile_id = case when i.blocker_id = viewer_id then i.blocked_user_id else i.blocker_id end
   where (i.blocker_id = viewer_id or i.blocked_user_id = viewer_id)
     and not private.user_block_exists(i.blocker_id, i.blocked_user_id)
+    and exists (
+      select 1 from public.pbos_messages m
+      where m.conversation_id = p_conversation_id
+        and m.sender_id = case when i.blocker_id = viewer_id then i.blocked_user_id else i.blocker_id end
+    )
   on conflict do nothing;
 end;
 $$;

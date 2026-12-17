@@ -2,6 +2,8 @@
 begin;
 create temporary table fixture (a uuid, b uuid, peer uuid, outsider uuid, group_id uuid);
 grant select on fixture to authenticated;
+create temporary table history (conversation uuid, before_block uuid, during_block uuid, after_block uuid);
+grant select, insert on history to authenticated;
 insert into fixture values (gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid());
 insert into auth.users(id,email)
 select id, 'm27-history-' || id || '@example.invalid'
@@ -42,12 +44,18 @@ begin
   ) values
     (conversation,null,f.a,conversation || '/' || f.a || '/m27-blocked.txt',
      'm27-blocked.txt','text/plain',10),
+    (conversation,null,f.a,conversation || '/' || f.a || '/m27-eligible.txt',
+     'm27-eligible.txt','text/plain',10),
     (conversation,null,f.a,conversation || '/' || f.a || '/m27-staged.txt',
      'm27-staged.txt','text/plain',10);
   update public.pbos_message_attachments
   set message_id=during_block
   where storage_path=conversation || '/' || f.a || '/m27-blocked.txt';
   if not found then raise exception 'Fixture attachment was not bound'; end if;
+  update public.pbos_message_attachments
+  set message_id=before_block
+  where storage_path=conversation || '/' || f.a || '/m27-eligible.txt';
+  if not found then raise exception 'Eligible fixture attachment was not bound'; end if;
   perform public.finalize_governed_message_delivery(during_block,'[]');
   perform set_config('request.jwt.claim.sub',f.b::text,true);
   if exists (select 1 from public.pbos_messages where id in (before_block,during_block)) then
@@ -68,14 +76,45 @@ begin
   if exists (select 1 from public.pbos_messages where id in (before_block,during_block,after_block)) then
     raise exception 'Unblock restored group history before explicit reopen';
   end if;
+  insert into history values (conversation,before_block,during_block,after_block);
+end;
+$$;
+reset role;
+
+-- Removing the author does not remove the viewer's permission to reopen eligible history.
+delete from public.group_members
+using fixture
+where group_members.group_id=fixture.group_id and profile_id=fixture.a;
+
+set local role authenticated;
+do $$
+declare
+  f fixture%rowtype;
+  h history%rowtype;
+  conversation uuid;
+  before_block uuid;
+  during_block uuid;
+  after_block uuid;
+begin
+  select * into f from fixture;
+  select * into h from history;
+  conversation := h.conversation;
+  before_block := h.before_block;
+  during_block := h.during_block;
+  after_block := h.after_block;
+  perform set_config('request.jwt.claim.sub',f.b::text,true);
   perform public.reopen_group_message_history(conversation);
   perform public.reopen_group_message_history(conversation);
   if (select count(*) from public.pbos_messages where id in (before_block,after_block)) <> 2 then
-    raise exception 'Explicit reopen did not restore allowed history';
+    raise exception 'Explicit reopen did not restore eligible former-member history';
   end if;
-  if exists (select 1 from public.pbos_message_attachments where conversation_id=conversation) then
-    raise exception 'Reopen exposed blocked or staged group attachment metadata';
-  end if;
+  if not exists (
+    select 1 from public.pbos_message_attachments where conversation_id=conversation and message_id=before_block
+  ) then raise exception 'Reopen did not restore an eligible former-member attachment'; end if;
+  if exists (
+    select 1 from public.pbos_message_attachments
+    where conversation_id=conversation and (message_id=during_block or message_id is null)
+  ) then raise exception 'Reopen exposed blocked or staged group attachment metadata'; end if;
   if exists (select 1 from public.pbos_messages where id=during_block) then
     raise exception 'Blocked interval message reappeared after explicit reopen';
   end if;
