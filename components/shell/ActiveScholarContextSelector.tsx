@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import ProfileAvatar from "@/components/ProfileAvatar";
+import { VerifiedViewerContext } from "@/components/auth/verified-viewer";
+import { supabase } from "@/lib/supabaseClient";
 
 type SupportContext = {
   relationship_id: string;
@@ -16,12 +18,13 @@ type SupportContext = {
 type ContextResponse = { available?: SupportContext[]; active?: SupportContext | null; error?: string };
 
 export default function ActiveScholarContextSelector({ compact = false }: { compact?: boolean }) {
+  const supporterId = useContext(VerifiedViewerContext);
   const [available, setAvailable] = useState<SupportContext[]>([]);
   const [active, setActive] = useState<SupportContext | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
-  const requests = useRef({ generation: 0, saving: false, mounted: false });
+  const requests = useRef({ generation: 0, saving: false, mounted: false, subscribed: false });
 
   const refresh = useCallback(async () => {
     const state = requests.current;
@@ -30,7 +33,7 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
     setAvailable([]);
     setError(false);
     // A read before the save completes can return the previous selection.
-    if (state.saving || document.hidden || !navigator.onLine) return;
+    if (state.saving || (supporterId && !state.subscribed) || document.hidden || !navigator.onLine) return;
     try {
       const response = await fetch("/api/support-context", { cache: "no-store" });
       if (!response.ok) return;
@@ -42,28 +45,49 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
     } catch {
       // Keep identities hidden until a fresh authorized response succeeds.
     }
-  }, []);
+  }, [supporterId]);
 
   useEffect(() => {
     const state = requests.current;
     state.mounted = true;
+    let watching = true;
     const initialGeneration = state.generation;
-    queueMicrotask(() => {
-      if (state.mounted && state.generation === initialGeneration) void refresh();
-    });
+    const invalidate = () => { if (watching) void refresh(); };
+    const filter = {
+      schema: "public", table: "support_context_invalidations",
+      filter: `supporter_id=eq.${supporterId}`,
+    };
+    const channel = supporterId
+      ? supabase.channel(`support-context:${supporterId}`)
+          .on("postgres_changes", { ...filter, event: "INSERT" }, invalidate)
+          .on("postgres_changes", { ...filter, event: "UPDATE" }, invalidate)
+          .subscribe(status => {
+            if (!watching) return;
+            state.subscribed = status === "SUBSCRIBED";
+            void refresh();
+          })
+      : null;
+    if (!channel) {
+      queueMicrotask(() => {
+        if (watching && state.generation === initialGeneration) void refresh();
+      });
+    }
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      watching = false;
       state.mounted = false;
+      state.subscribed = false;
+      if (channel) void supabase.removeChannel(channel);
       state.generation++;
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [refresh]);
+  }, [refresh, supporterId]);
 
   async function select(relationshipId: string) {
     const state = requests.current;
