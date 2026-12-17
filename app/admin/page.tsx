@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import RecordPublicationReviewForm from "@/components/admin/RecordPublicationReviewForm";
 import BrandReviewWorkflow from "@/components/brand/BrandReviewWorkflow";
 import VerificationCommunicationLog from "@/components/brand/VerificationCommunicationLog";
 import BrandVerificationDocumentLibrary from "@/components/brand/BrandVerificationDocumentLibrary";
@@ -60,6 +61,7 @@ export default function AdminPage() {
   const [requests, setRequests] = useState<ReviewRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
+  const [canReviewRecord, setCanReviewRecord] = useState(false);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -72,7 +74,12 @@ export default function AdminPage() {
       return;
     }
 
-    const response = await fetch("/api/admin/verification", { cache: "no-store" });
+    const [response, recordReview] = await Promise.all([
+      fetch("/api/admin/verification", { cache: "no-store" }),
+      supabase.rpc("can_review_record_publication"),
+    ]);
+    const recordAuthority: unknown = recordReview.data;
+    setCanReviewRecord(!recordReview.error && recordAuthority === true);
     if (response.status === 403) {
       setForbidden(true);
       setLoading(false);
@@ -167,9 +174,13 @@ export default function AdminPage() {
       />
 
       <Link href="/admin/morning-review">Morning review</Link>{" "}
-      <Link href="/admin/mission-atlas">Mission atlas</Link>{" "}
-      <Link href="/admin/record-publication">Public Record review</Link>
+      <Link href="/admin/mission-atlas">Mission atlas</Link>
       {process.env.NEXT_PUBLIC_WORKSHOP_FINANCE==="enabled"&&<a href="/admin/workshop-finance">Workshop accounts</a>}
+      {canReviewRecord && (
+        <PlaybookCard title="Public Record review">
+          <RecordPublicationReviewForm />
+        </PlaybookCard>
+      )}
       <BrandVerificationDocumentLibrary />
 
       <PlaybookMetrics>

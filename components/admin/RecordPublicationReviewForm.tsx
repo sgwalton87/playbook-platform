@@ -8,7 +8,7 @@ const reviewedFields = [
   "display_name", "service_title", "service_hours", "leadership_title", "skill_label", "work_title", "project_title",
 ] as const;
 
-export default function ReviewForm() {
+export default function RecordPublicationReviewForm() {
   const [action, setAction] = useState("verify_adult");
   const [field, setField] = useState<(typeof reviewedFields)[number]>("display_name");
   const [pending, setPending] = useState(false);
