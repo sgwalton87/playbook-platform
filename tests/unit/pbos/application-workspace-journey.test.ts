@@ -22,6 +22,22 @@ describe("opportunity-to-application journey", () => {
     expect(result.provenance).toEqual(expect.arrayContaining(["approval-1", "pbos:APPLICATION_WORKSPACE_CREATED"]));
   });
 
+  it("returns delivered provenance without publishing again after a matching retry", async () => {
+    const service = new ApplicationWorkspaceJourneyService({
+      createPending: async () => ({ workspaceId: "workspace-1", deliveredProvenance: ["stored-receipt"] }),
+      activate: async () => { throw new Error("must not activate"); },
+      transition: async () => ({ readiness: 50, status: "building" }),
+      recordTransition: async () => undefined,
+    }, {
+      registerIdentity: async () => { throw new Error("must not register identity"); },
+      publish: async () => { throw new Error("must not publish"); },
+    });
+    await expect(service.create({
+      actorId: "scholar-1", ownerId: "scholar-1", role: "SCHOLAR", approvalId: "approval-1",
+      opportunityId: "opp-1", opportunityName: "Award", opportunityType: "scholarship", idempotencyKey: "request-1",
+    })).resolves.toEqual({ workspaceId: "workspace-1", status: "building", provenance: ["stored-receipt"] });
+  });
+
   it("preserves Scholar-Athlete and TAY identity instead of flattening every learner to Scholar", async () => {
     const roles: string[] = [];
     const service = new ApplicationWorkspaceJourneyService({

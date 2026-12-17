@@ -169,6 +169,8 @@ The active schema is migration-defined under `supabase/migrations/`. The platfor
 | Rewards and economy | coin ledger, reward events, store redemptions, brand campaign data |
 | Academic and athlete readiness | transcript-derived records, A-G progress, athlete OS data |
 
+The `create_application_workspace_receipt` function inserts the workspace and checklist atomically under the caller's existing learner RLS policies. The existing unique index on `(scholar_id, idempotency_key)` serializes first inserts. A matching retry reads the existing row and checklist without updating them. Changed input and incomplete legacy receipts fail closed. Anonymous callers have no execution grant. See the [application workspace journey](integrations/PBOS-APPLICATION-WORKSPACE-JOURNEY.md).
+
 ## Relationships
 Relationships should be explicit and enforceable:
 
