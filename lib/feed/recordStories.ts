@@ -3,6 +3,7 @@ import { isRecordPublicationValue, type RecordPublicationValue } from "@/lib/rec
 export const recordStoryAudiences = {
   only_me: "Only Me",
   friends: "Friends",
+  selected_groups: "Selected Groups",
   public: "Public",
 } as const;
 export type RecordStoryAudience = keyof typeof recordStoryAudiences;
@@ -36,4 +37,21 @@ export function isRecordStoryPreview(value: unknown): value is RecordStoryPrevie
   return !!value && typeof value === "object" && "confirmation" in value && typeof value.confirmation === "string"
     && "audience" in value && knownAudience(value.audience) && "fields" in value
     && Array.isArray(value.fields) && value.fields.every(isRecordPublicationValue);
+}
+
+export type FeedStoryGroup = {
+  group_id: string;
+  membership_id: string;
+  name: string;
+  joined: boolean;
+  can_publish: boolean;
+};
+
+export function isFeedStoryGroup(value: unknown): value is FeedStoryGroup {
+  return !!value && typeof value === "object"
+    && "group_id" in value && typeof value.group_id === "string"
+    && "membership_id" in value && typeof value.membership_id === "string"
+    && "name" in value && typeof value.name === "string"
+    && "joined" in value && typeof value.joined === "boolean"
+    && "can_publish" in value && typeof value.can_publish === "boolean";
 }
