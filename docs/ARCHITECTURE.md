@@ -255,6 +255,14 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
+## Scholarship Finder private evidence
+
+Playbook OS Engineering owns the read-only Scholarship Finder evidence view. The public Opportunity Marketplace continues to serve listings. The separately linked `/scholarships/evidence` view uses `GET /api/scholarships/evidence` with the current account ID in `x-record-owner` to detect mismatched or stale requests. Supabase authentication determines the owner. The route accepts no query parameters and requires a durable onboarded learner. It rechecks session and learner authority before returning an owner-scoped response with `Cache-Control: private, no-store`.
+
+The response contains the reported grade level and GPA, canonical learning credential names, badge names, and leadership and service activity names. Unknown academic values are null. A duplicate credential ID contributes once. Distinct IDs with identical names remain distinct. No identifiers, evidence payloads, contact values, reflections or source records are returned. Review is confined to the signed-in learner and causes no catalog personalization, recommendation, eligibility decision, application submission or sharing.
+
+The route returns 400 for unsupported query parameters, 401 for no signed-in account, 403 for a mismatched owner or unavailable learner authority, and 503 when an evidence source fails. Unit tests cover shape, missing grades, duplicate IDs, constrained queries and owner denial. See [Scholarship Finder](../app/scholarships/README.md) and [database authority](DATABASE.md).
+
 ## Brand Partner registration-save API — November 18, 2026
 
 **Purpose:** Persist complete applicant-supplied business-formation and safeguarding declarations without resubmitting or changing an already-pending Brand Partner verification decision. **Owner:** Playbook OS Engineering. Related: [Brand verification authority](GOVERNANCE/DECISIONS/BRAND_PARTNER_VERIFICATION_AUTHORITY.md), [database governance](DATABASE.md), [release process](RELEASE_PROCESS.md), `app/api/brand-verification/route.ts`, `components/brand/BrandPartnerVerificationGate.tsx`.
