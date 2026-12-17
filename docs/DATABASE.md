@@ -119,7 +119,7 @@ Graph edges should define actor, recipient, role, status, scope, timestamps, and
 
 Existing conversation and attachment read policies use current conversation authority and the bilateral user block. During an active block, group participants cannot read each other's authored messages or attachment metadata through the database, and the private Storage policy follows that metadata decision. Read receipts omit hidden messages and exclude blocked participants from the corresponding read counts. Ordinary group membership, sends and unrelated participants' reads continue. Reporting a group message by ID requires the same visibility before the governed reporting function updates or returns the row.
 
-This boundary covers new reads and new Storage authorization. The existing signed URL lifetime, notifications, roster and presence signals, cache invalidation and post-unblock history require separate enforcement.
+This boundary covers new reads and new Storage authorization. At the trusted group message delivery transition, the notification trigger excludes blocked sender-recipient pairs from new outbox rows. Existing outbox rows, previously issued Storage URLs, roster and presence signals, cache invalidation and post-unblock history require separate enforcement.
 
 ## Evidence Model
 Evidence is represented as durable proof attached to records, achievements, reflections, courses, applications, recommendations, and outcomes. Evidence examples include:
