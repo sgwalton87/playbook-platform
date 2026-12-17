@@ -38,7 +38,7 @@ create table private.feed_record_block_epochs (
 );
 
 create index feed_record_stories_recent on private.feed_record_stories (created_at desc, id desc) where withdrawn_at is null;
-create index feed_record_stories_author on private.feed_record_stories (scholar_id, created_at desc);
+create index feed_record_stories_author on private.feed_record_stories (scholar_id, created_at desc, id desc) where withdrawn_at is null;
 create index feed_record_recipient_lookups on private.feed_record_recipients (recipient_id, story_id);
 
 alter table private.feed_record_stories enable row level security;
@@ -213,6 +213,44 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   from private.feed_record_cards(null,true) o where auth.uid() is not null;
 $$;
 
+-- Owner management is independent of the latest visible Feed stories. Keep
+-- withdrawn rows usable as cursor anchors while omitting them from results.
+create function public.list_owned_feed_record_stories(expected_owner uuid, before_story uuid default null)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  before_time timestamptz;
+begin
+  if actor is null or actor is distinct from expected_owner or not private.has_active_feed_session() then
+    raise exception 'Current owner session required' using errcode='42501';
+  end if;
+  if before_story is not null then
+    select s.created_at into before_time
+    from private.feed_record_stories s where s.id=before_story and s.scholar_id=actor;
+    if not found then raise exception 'Invalid story cursor' using errcode='22023'; end if;
+  end if;
+  return (
+    with candidates as materialized (
+      select s.id,s.audience,s.created_at
+      from private.feed_record_stories s
+      where s.scholar_id=actor and s.withdrawn_at is null
+        and (before_story is null or (s.created_at,s.id) < (before_time,before_story))
+      order by s.created_at desc,s.id desc limit 31
+    ), page as (
+      select * from candidates order by created_at desc,id desc limit 30
+    )
+    select jsonb_build_object(
+      'stories',coalesce(jsonb_agg(jsonb_build_object(
+        'id',p.id, 'audience',p.audience, 'owned',true, 'fields',coalesce(visible.fields,'[]'::jsonb)
+      ) order by p.created_at desc,p.id desc),'[]'::jsonb),
+      'nextCursor',case when (select count(*) from candidates)>30
+        then (array_agg(p.id order by p.created_at desc,p.id desc))[30] end
+    )
+    from page p left join lateral private.feed_record_cards(p.id,true) visible on true
+  );
+end;
+$$;
+
 create function public.read_feed_record_story(story_id uuid)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select to_jsonb(o) - 'created_at' from private.feed_record_cards(story_id,true) o where story_id is not null;
@@ -273,9 +311,9 @@ revoke all on function private.feed_record_field_options(uuid), private.feed_rec
   from public, anon, authenticated, service_role;
 revoke all on function public.get_feed_record_options(uuid), public.preview_feed_record_story(uuid,uuid[],text),
   public.publish_feed_record_story(uuid,uuid,uuid[],text,text), public.list_feed_record_stories(),
-  public.read_feed_record_story(uuid), public.withdraw_feed_record_story(uuid,uuid)
+  public.list_owned_feed_record_stories(uuid,uuid), public.read_feed_record_story(uuid), public.withdraw_feed_record_story(uuid,uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.get_feed_record_options(uuid), public.preview_feed_record_story(uuid,uuid[],text),
   public.publish_feed_record_story(uuid,uuid,uuid[],text,text), public.list_feed_record_stories(),
-  public.withdraw_feed_record_story(uuid,uuid) to authenticated;
+  public.list_owned_feed_record_stories(uuid,uuid), public.withdraw_feed_record_story(uuid,uuid) to authenticated;
 grant execute on function public.read_feed_record_story(uuid) to anon, authenticated;

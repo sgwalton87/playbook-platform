@@ -9,6 +9,8 @@ The [Record accomplishment migration](../supabase/migrations/20261217172000_feed
 
 App roles receive narrow RPC access. They have no direct table privileges. Preview creates no story or receipt. Confirmation validates the current source, audience and consent before atomically creating both. A matching retry returns the stored story, and changed intent is rejected. Private reads check the caller's current session, source revision, and any governing Friend grant. Public reads additionally require the same active publication authority that the Scholar used to confirm the story. Removing a source, withdrawing authority, losing a Friend edge or withdrawing the story takes effect at the read boundary. The direct route is uncached and unindexed.
 
+Owner management uses a separate, session-gated listing with an owner-bound cursor. It can withdraw stories beyond the recent Feed window. When recipient authority no longer permits a story's fields, management returns the story identifier and audience without those fields.
+
 Selected Groups require separately verified Feed sharing authority. Inbox membership grants no Feed access. Ordinary Feed posts, comments, storage and Inbox are separate from Record accomplishment stories.
 
 ## Public Digital Scholar Record · December 17, 2026

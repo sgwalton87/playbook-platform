@@ -10,6 +10,13 @@ import { recordPublicationFields } from "@/lib/record/publication";
 import { supabase } from "@/lib/supabaseClient";
 
 type Confirmable = RecordStoryPreview & { intent: string };
+type OwnedStoriesPage = { stories: RecordStory[]; nextCursor: string | null };
+
+function isOwnedStoriesPage(value: unknown): value is OwnedStoriesPage {
+  return !!value && typeof value === "object" && "stories" in value && Array.isArray(value.stories)
+    && value.stories.every(story => isRecordStory(story) && story.owned)
+    && "nextCursor" in value && (value.nextCursor === null || typeof value.nextCursor === "string");
+}
 
 export default function RecordAccomplishmentStories({ owner, suspended, listEpoch }: {
   owner: string; suspended: boolean; listEpoch: number;
@@ -26,9 +33,13 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [ownedCursors, setOwnedCursors] = useState<(string | null)[]>([]);
+  const [ownedPage, setOwnedPage] = useState<OwnedStoriesPage | null>(null);
+  const managing = ownedCursors.length > 0;
+  const beforeStory = ownedCursors.at(-1);
 
   useEffect(() => {
-    if (suspended) return;
+    if (suspended || managing) return;
     let current = true;
     async function refresh() {
       try {
@@ -47,8 +58,38 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
     }
     void refresh();
     return () => { current = false; };
-  }, [suspended, revision, listEpoch]);
+  }, [suspended, revision, listEpoch, managing]);
 
+  useEffect(() => {
+    if (suspended || beforeStory === undefined) return;
+    let current = true;
+    async function refresh() {
+      try {
+        const { data, error } = await supabase.rpc("list_owned_feed_record_stories", {
+          expected_owner: owner, before_story: beforeStory,
+        });
+        if (error || !isOwnedStoriesPage(data)) throw new Error("Owned stories unavailable");
+        if (current) {
+          setOwnedPage(data);
+          setLoadedEpoch(listEpoch);
+        }
+      } catch {
+        if (current) setError("Your Record stories could not be refreshed. Try opening them again.");
+      }
+    }
+    void refresh();
+    return () => { current = false; };
+  }, [beforeStory, owner, suspended, revision, listEpoch]);
+
+  function showOwnedPage(cursors: (string | null)[]) {
+    setOwnedPage(null);
+    setError("");
+    setLoadedEpoch(null);
+    setOwnedCursors(cursors);
+  }
+
+  const visibleStories = managing ? ownedPage?.stories ?? [] : stories;
+  const listReady = !suspended && loadedEpoch === listEpoch;
   const ownSources = [...new Set((options ?? []).map(item => item.source_id))];
 
   function resetPreview() {
@@ -128,6 +169,7 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
       });
       if (error) throw error;
       setStories(current => current.filter(item => item.id !== story));
+      setOwnedPage(current => current && { ...current, stories: current.stories.filter(item => item.id !== story) });
       setRevision(current => current + 1);
       setNotice("Record story withdrawn.");
     } catch {
@@ -187,12 +229,25 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
     </section>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
-    {!suspended && loadedEpoch === listEpoch && stories.map(story => <article key={story.id}>
-      <h3><a href={`/feed/record-story/${story.id}`}>Open Record story</a></h3>
+    <button type="button" disabled={busy || suspended} onClick={() => showOwnedPage(managing ? [] : [null])}>
+      {managing ? "Back to Record stories" : "Manage my Record stories"}
+    </button>
+    {managing && listReady && ownedPage?.stories.length === 0 && <p>No active Record stories on this page.</p>}
+    {listReady && visibleStories.map(story => <article key={story.id}>
+      <h3>{story.fields.length > 0
+        ? <a href={`/feed/record-story/${story.id}`}>Open Record story</a>
+        : "Record story unavailable to recipients"}</h3>
+      {managing && <p>{recordStoryAudiences[story.audience]}</p>}
       <dl>{story.fields.map(({ field, value }) => <div key={field}>
         <dt>{recordPublicationFields[field]}</dt><dd>{value}</dd>
       </div>)}</dl>
       {story.owned && <button type="button" disabled={busy} onClick={() => void withdraw(story.id)}>Withdraw Record story</button>}
     </article>)}
+    {managing && <nav aria-label="Your Record story pages">
+      {ownedCursors.length > 1 && <button type="button" disabled={busy || suspended}
+        onClick={() => showOwnedPage(ownedCursors.slice(0, -1))}>Newer stories</button>}
+      {listReady && ownedPage?.nextCursor && <button type="button" disabled={busy}
+        onClick={() => showOwnedPage([...ownedCursors, ownedPage.nextCursor])}>Older stories</button>}
+    </nav>}
   </PlaybookCard>;
 }
