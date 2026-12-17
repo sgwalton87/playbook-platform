@@ -176,3 +176,5 @@ begin
 end $$;
 
 rollback;
+
+\ir messaging_group_history_reopen_preflight.sql

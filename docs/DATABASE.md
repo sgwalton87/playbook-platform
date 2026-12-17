@@ -119,7 +119,9 @@ Graph edges should define actor, recipient, role, status, scope, timestamps, and
 
 Existing conversation and attachment read policies use current conversation authority and the bilateral user block. During an active block, group participants cannot read each other's authored messages or attachment metadata through the database, and the private Storage policy follows that metadata decision. Read receipts omit hidden messages and exclude blocked participants from the corresponding read counts. Ordinary group membership, sends and unrelated participants' reads continue. Reporting a group message by ID requires the same visibility before the governed reporting function updates or returns the row.
 
-This boundary covers new reads and new Storage authorization. At the trusted group message delivery transition, the notification trigger excludes blocked sender-recipient pairs from new outbox rows. Existing outbox rows, previously issued Storage URLs, roster and presence signals, cache invalidation and post-unblock history require separate enforcement.
+This boundary covers new reads and new Storage authorization. At the trusted group message delivery transition, the notification trigger excludes blocked sender-recipient pairs from new outbox rows. Existing outbox rows, previously issued Storage URLs, roster and presence signals and live client invalidation require separate enforcement.
+
+Ending a block records a private interval. Each group viewer must explicitly reopen available history before seeing currently authorized messages from the other participant. Messages recorded during any blocked interval stay hidden after reopening. The database uses its own insertion time for new group messages and keeps per-viewer reopen receipts private. Message, attachment, report and receipt reads continue to require current group authority.
 
 ## Evidence Model
 Evidence is represented as durable proof attached to records, achievements, reflections, courses, applications, recommendations, and outcomes. Evidence examples include:
