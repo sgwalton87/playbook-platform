@@ -19,6 +19,14 @@ The [network dashboard](ARCHITECTURE.md) uses the existing invitation manager. I
 
 Apply `20261214230000_confirm_profile_changes.sql` before the role and advanced editors. The invoker command uses existing row and column grants. A profile trigger rotates the revision on material changes, including direct edits. Last seen, timestamp and avatar changes are excluded because the form does not save them. Existing rows start with a null revision. An explicit save sends owner, source, revision and a per-edit retry key. A private receipt retains a digest, time, actor, revision and source and cascades on account removal. The private schema must stay outside the REST exposure list. Receipts support replay and are not evidence of identity or legal consent. Revert the app before revoking execute on the new command. Keep revisions and receipts for review. Existing onboarding and avatar workflows remain separate.
 
+## Scholar activity baseline
+
+Playbook OS Engineering · December 16, 2026
+
+[The Scholar activity migration](../supabase/migrations/20261217051000_student_activities_baseline.sql) creates `student_activities` for a clean database. Each row belongs to one Scholar profile and keeps a stable activity UUID, name and fractional or unknown hours. Transcript and the portfolio assembler read the owner-scoped relation. Record export retains each activity UUID, name and hours and excludes private reflections. The owner-and-ID index supports export pagination, and the owner-and-time index supports portfolio ordering.
+
+Row-level security permits reads by the owning onboarded learner. Anonymous and client write privileges are absent. Nothing in this migration grants ingestion or verification authority. A pre-existing relation stops the migration. Before applying it to such an environment, reconcile the schema, read policies and activity identifiers under separate review. If rollback requires restricting access, revoke the authenticated SELECT grant without dropping activity rows.
+
 ## Reviewed achievement revisions
 
 Apply `20261214220000_revise_achievement.sql` after reviewed creation. The signed-in learner supplies the saved timestamp and a unique request ID. The command locks the active parent and achievement, checks consent and stores a private digest receipt. Concurrent stale edits fail. Direct learner updates and deletes are blocked. A revision invalidates existing issuer matches. Removal hides the achievement and timeline entries while preserving underlying history. This is not permanent erasure. On rollback, revert the UI first and revoke execute on both revision functions. Keep receipt history and restrictive policies.
