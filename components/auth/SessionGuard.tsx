@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import LearnerScreen from "./LearnerScreen";
+import { VerifiedViewerContext } from "./verified-viewer";
 import { logout } from "@/lib/auth/logout";
 import {
   getNextSessionCheckDelay,
@@ -165,7 +166,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
   if (!identity) return <main role="status">Checking your session…</main>;
 
   return (
-    <Fragment key={identity}>
+    <VerifiedViewerContext.Provider key={identity} value={identity}>
       {/^\/(record|transcript)\/?$/.test(pathname)
         ? <LearnerScreen key={pathname} owner={identity}>{children}</LearnerScreen>
         : children}
@@ -181,6 +182,6 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
         </button>
       </div>
     </div>}
-    </Fragment>
+    </VerifiedViewerContext.Provider>
   );
 }

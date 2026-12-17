@@ -8,6 +8,17 @@ const getUser = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
+    channel: () => {
+      const channel = {
+        on: () => channel,
+        subscribe: (status: (value: string) => void) => {
+          queueMicrotask(() => status("SUBSCRIBED"));
+          return channel;
+        },
+      };
+      return channel;
+    },
+    removeChannel: vi.fn(),
     auth: {
       getUser,
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
