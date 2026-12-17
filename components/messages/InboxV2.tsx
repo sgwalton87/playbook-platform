@@ -245,6 +245,22 @@ export default function InboxV2() {
     }
   }
 
+  async function reopenGroupHistory() {
+    if (active?.conversation_kind !== "group") return;
+    setError("");
+    try {
+      const response = await fetch("/api/groups/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "REOPEN_HISTORY", conversationId: active.id }),
+      });
+      if (!response.ok) throw new Error("Group history is unavailable.");
+      await reload();
+    } catch {
+      setError("Group history is unavailable.");
+    }
+  }
+
   async function uploadAttachment(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -477,6 +493,8 @@ export default function InboxV2() {
         {active && <>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button onClick={() => void act("READ")}>Mark read</button>
+            {active.conversation_kind === "group" &&
+              <button onClick={() => void reopenGroupHistory()}>Reopen available group history</button>}
             <button onClick={() => void act(active.participant?.muted_at ? "UNMUTE" : "MUTE")}>
               {active.participant?.muted_at ? "Unmute" : "Mute"}
             </button>

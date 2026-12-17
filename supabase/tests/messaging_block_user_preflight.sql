@@ -370,6 +370,8 @@ begin
   select * into ids from block_user_ids;
   attachment_path := ids.group_conversation::text||'/'||ids.user_a::text||'/group.txt';
   perform set_config('request.jwt.claim.sub',ids.user_c::text,true);
+  -- C was unblocked above and explicitly reopens before acting as the control reader.
+  perform public.reopen_group_message_history(ids.group_conversation);
   perform public.mark_governed_conversation_read(ids.group_conversation);
   perform set_config('request.jwt.claim.sub',ids.user_b::text,true);
   perform public.mark_governed_conversation_read(ids.group_conversation);

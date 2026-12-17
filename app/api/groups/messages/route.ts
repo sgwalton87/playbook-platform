@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { privateResponse } from "@/lib/pbos/private-response";
 import { requireUser } from "@/lib/supabase/server";
 import { messagingAction, normalizeGovernedMessage } from "@/lib/pbos/governed-messaging";
 import { PlaybookIdentityMapper } from "@/pbos/connector/identity-mapper";
@@ -87,12 +88,12 @@ async function loadGroupConversation(supabase: RequestSupabase, userId: string, 
 export async function GET() {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
 
     const memberships = await supabase.from("group_members").select("group_id").eq("profile_id", user.id);
     if (memberships.error) throw new Error(memberships.error.message);
     const groupIds = [...new Set((memberships.data ?? []).map(item => String(item.group_id)))];
-    if (!groupIds.length) return NextResponse.json({ conversations: [] });
+    if (!groupIds.length) return privateResponse({ conversations: [] });
 
     const conversations = await supabase.from("pbos_conversations")
       .select("id").eq("conversation_kind", "group").eq("status", "ACTIVE").in("group_id", groupIds)
@@ -100,40 +101,48 @@ export async function GET() {
     if (conversations.error) throw new Error(conversations.error.message);
 
     const loaded = await Promise.all((conversations.data ?? []).map(item => loadGroupConversation(supabase, user.id, item.id)));
-    return NextResponse.json({ conversations: loaded.filter(Boolean) });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Group conversations could not be loaded." }, { status: 500 });
+    return privateResponse({ conversations: loaded.filter(Boolean) });
+  } catch {
+    return privateResponse({ error: "Group conversations could not be loaded." }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
     const body = await request.json() as { action?: unknown; groupId?: unknown; conversationId?: unknown; body?: unknown; requestId?: unknown; attachmentIds?: unknown };
     const action = String(body.action ?? "OPEN").toUpperCase();
 
     if (action === "OPEN") {
       const groupId = String(body.groupId ?? "");
-      if (!groupId) return NextResponse.json({ error: "Group identifier is required." }, { status: 400 });
+      if (!groupId) return privateResponse({ error: "Group identifier is required." }, { status: 400 });
       const ensured = await supabase.rpc("ensure_group_conversation", { requested_group_id: groupId });
-      if (ensured.error || !ensured.data) return NextResponse.json({ error: ensured.error?.message ?? "Group conversation could not be opened." }, { status: 403 });
+      if (ensured.error || !ensured.data) return privateResponse({ error: ensured.error?.message ?? "Group conversation could not be opened." }, { status: 403 });
       const conversation = await loadGroupConversation(supabase, user.id, String(ensured.data));
-      if (!conversation) return NextResponse.json({ error: "Group conversation is no longer authorized." }, { status: 403 });
-      return NextResponse.json({ conversation });
+      if (!conversation) return privateResponse({ error: "Group conversation is no longer authorized." }, { status: 403 });
+      return privateResponse({ conversation });
     }
 
-    if (action !== "SEND") return NextResponse.json({ error: "Unsupported Group messaging action." }, { status: 400 });
+    if (action === "REOPEN_HISTORY") {
+      const conversationId = String(body.conversationId ?? "");
+      if (!conversationId) return privateResponse({ error: "Conversation identifier is required." }, { status: 400 });
+      const reopened = await supabase.rpc("reopen_group_message_history", { p_conversation_id: conversationId });
+      if (reopened.error) return privateResponse({ error: "Group history is unavailable." }, { status: 403 });
+      return privateResponse({ ok: true });
+    }
+
+    if (action !== "SEND") return privateResponse({ error: "Unsupported Group messaging action." }, { status: 400 });
     const conversationId = String(body.conversationId ?? "");
     const requestId = String(body.requestId ?? "");
     const attachmentIds = Array.isArray(body.attachmentIds)
       ? [...new Set(body.attachmentIds.map(String).filter(Boolean))].slice(0, 5)
       : [];
-    if (!conversationId || !requestId) return NextResponse.json({ error: "Conversation and request identifiers are required." }, { status: 400 });
+    if (!conversationId || !requestId) return privateResponse({ error: "Conversation and request identifiers are required." }, { status: 400 });
 
     const authorized = await loadGroupConversation(supabase, user.id, conversationId);
-    if (!authorized?.group_id) return NextResponse.json({ error: "Current group membership is required." }, { status: 403 });
-    if (authorized.participant?.blocked_at) return NextResponse.json({ error: "Conversation is blocked for this participant." }, { status: 403 });
+    if (!authorized?.group_id) return privateResponse({ error: "Current group membership is required." }, { status: 403 });
+    if (authorized.participant?.blocked_at) return privateResponse({ error: "Conversation is blocked for this participant." }, { status: 403 });
 
     const normalized = normalizeGovernedMessage(String(body.body ?? ""));
     const idempotencyKey = user.id + ":" + requestId;
@@ -172,21 +181,21 @@ export async function POST(request: NextRequest) {
     });
     if (delivered.error || !delivered.data) throw new Error(delivered.error?.message ?? "Message delivery finalization failed.");
 
-    return NextResponse.json({ conversation: await loadGroupConversation(supabase, user.id, conversationId) }, { status: 201 });
+    return privateResponse({ conversation: await loadGroupConversation(supabase, user.id, conversationId) }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Group message action failed." }, { status: 400 });
+    return privateResponse({ error: error instanceof Error ? error.message : "Group message action failed." }, { status: 400 });
   }
 }
 
 export async function PATCH(request: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
     const body = await request.json() as { action?: unknown; conversationId?: unknown; messageId?: unknown };
     const action = messagingAction(String(body.action ?? ""));
     const conversationId = String(body.conversationId ?? "");
     if (!await loadGroupConversation(supabase, user.id, conversationId)) {
-      return NextResponse.json({ error: "Current group membership is required." }, { status: 403 });
+      return privateResponse({ error: "Current group membership is required." }, { status: 403 });
     }
 
     const now = new Date().toISOString();
@@ -196,7 +205,7 @@ export async function PATCH(request: NextRequest) {
         p_conversation_id: conversationId,
       });
       if (reported.error) throw new Error(reported.error.message);
-      if (!reported.data) return NextResponse.json({ error: "Message not found." }, { status: 404 });
+      if (!reported.data) return privateResponse({ error: "Message not found." }, { status: 404 });
     } else {
       const values = action === "READ" ? { last_read_at: now }
         : action === "MUTE" ? { muted_at: now }
@@ -208,8 +217,8 @@ export async function PATCH(request: NextRequest) {
       if (updated.error) throw new Error(updated.error.message);
     }
 
-    return NextResponse.json({ ok: true, action });
+    return privateResponse({ ok: true, action });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Group messaging action failed." }, { status: 400 });
+    return privateResponse({ error: error instanceof Error ? error.message : "Group messaging action failed." }, { status: 400 });
   }
 }
