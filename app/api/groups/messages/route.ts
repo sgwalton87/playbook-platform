@@ -66,8 +66,11 @@ async function loadGroupConversation(supabase: RequestSupabase, userId: string, 
   if (groupResult.error) throw new Error(groupResult.error.message);
   if (participantResult.error) throw new Error(participantResult.error.message);
   if (messagesResult.error) throw new Error(messagesResult.error.message);
-  if (attachmentsResult.error) throw new Error(attachmentsResult.error.message);
+  if (attachmentsResult.error) throw new Error("Group conversations could not be loaded.");
   if (!groupResult.data || !participantResult.data) return null;
+  const deadline = await supabase.rpc("get_supervised_group_inbox_deadline", { p_conversation_id: conversationId });
+  if (deadline.error) throw new Error("Group conversations could not be loaded.");
+  if (deadline.data && !(Date.parse(String(deadline.data)) > Date.now())) return null;
 
   const messages = (messagesResult.data ?? []).map(message => ({
     ...message,
@@ -81,6 +84,7 @@ async function loadGroupConversation(supabase: RequestSupabase, userId: string, 
     group: groupResult.data as GroupRow,
     participant: participantResult.data,
     unreadCount,
+    authorizedUntil: deadline.data as string | null,
     messages,
   };
 }

@@ -178,3 +178,7 @@ end $$;
 rollback;
 
 \ir messaging_group_history_reopen_preflight.sql
+
+\ir m27_supervised_group_consent_preflight.sql
+
+\ir m27_group_notice_and_signal_preflight.sql

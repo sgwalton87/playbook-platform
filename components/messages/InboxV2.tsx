@@ -1,7 +1,10 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { VerifiedViewerContext } from "@/components/auth/verified-viewer";
+import { supabase } from "@/lib/supabaseClient";
+import { SupervisedGroupChoices } from "@/components/messages/SupervisedGroupChoices";
 import { PlaybookHero, PlaybookPage, PlaybookPill } from "@/components/ui";
 
 type Attachment = { id: string; original_name: string; mime_type: string; byte_size: number; message_id?: string | null };
@@ -13,6 +16,7 @@ type Conversation = {
   status: string;
   conversation_kind?: "support" | "network" | "group";
   unreadCount: number;
+  authorizedUntil?: string | null;
   messages: Message[];
   relationship?: { id?: string; supporter_email?: string; relationship?: string };
   peer?: Peer | null;
@@ -119,11 +123,16 @@ function conversationLabel(conversation: Conversation) {
 }
 
 export default function InboxV2() {
+  const viewerId = useContext(VerifiedViewerContext);
   const searchParams = useSearchParams();
   const requestedPeerId = searchParams.get("peer") ?? "";
   const requestedSupportId = searchParams.get("support") ?? "";
   const requestedGroupId = searchParams.get("group") ?? "";
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [directConversations, setDirectConversations] = useState<Conversation[]>([]);
+  const [groupConversations, setGroupConversations] = useState<Conversation[]>([]);
+  const conversations = useMemo(() => [...directConversations, ...groupConversations], [directConversations, groupConversations]);
+  const groupBoundary = useRef({ generation: 0, subscribed: false, openedGroup: "" });
+  const receiptGeneration = useRef(0);
   const [activeId, setActiveId] = useState("");
   const [body, setBody] = useState("");
   const [loading, setLoading] = useState(true);
@@ -140,7 +149,11 @@ export default function InboxV2() {
   const [reportReason, setReportReason] = useState("");
   const [reportDetail, setReportDetail] = useState("");
   const [reporting, setReporting] = useState(false);
-  const active = conversations.find(item => item.id === activeId) ?? conversations[0];
+  const active = activeId ? conversations.find(item => item.id === activeId) : conversations[0];
+  const activeGroupSelected = useRef(false);
+  useEffect(() => {
+    if (active) activeGroupSelected.current = active.conversation_kind === "group";
+  }, [active]);
   const activeBlockState = active ? blockStates[active.id] : undefined;
   const messagingBlocked = active?.conversation_kind !== "group" && Boolean(activeBlockState?.messagingBlocked);
   const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -154,37 +167,130 @@ export default function InboxV2() {
   }, [conversations, normalizedSearch]);
 
   const loadReceipts = useCallback(async (conversationId: string) => {
+    const ticket = ++receiptGeneration.current;
     const response = await fetch(`/api/messages/read-receipts?conversationId=${encodeURIComponent(conversationId)}`, { cache: "no-store" });
     const result = await response.json() as ReceiptResponse;
     if (!response.ok) throw new Error(result.error ?? "Read receipts could not be loaded.");
+    if (ticket !== receiptGeneration.current) return;
     setCurrentUserId(result.currentUserId ?? "");
     setReceiptCounts(result.receipts ?? {});
   }, []);
 
   const load = useCallback(async () => {
-    const [support, existingNetwork, existingGroups] = await Promise.all([
+    const [support, existingNetwork] = await Promise.all([
       fetchSupportConversations(),
       fetchNetworkConversations(),
-      fetchGroupConversations(),
     ]);
     let network: Conversation | null = null;
-    let requestedGroup: Conversation | null = null;
     if (requestedPeerId) network = await openNetworkConversation(requestedPeerId);
-    if (requestedGroupId) requestedGroup = await openGroupConversation(requestedGroupId);
 
     const byId = new Map<string, Conversation>();
-    for (const item of [...support, ...existingNetwork, ...existingGroups]) byId.set(item.id, item);
+    for (const item of [...support, ...existingNetwork]) byId.set(item.id, item);
     if (network) byId.set(network.id, network);
-    if (requestedGroup) byId.set(requestedGroup.id, requestedGroup);
     const combined = [...byId.values()];
     const nextBlockStates = await fetchConversationBlockStates(combined);
 
-    setConversations(combined);
+    setDirectConversations(combined);
     setBlockStates(nextBlockStates);
     const requestedSupport = combined.find(item => item.conversation_kind === "support" && item.relationship?.id === requestedSupportId);
-    setActiveId(current => requestedGroup?.id || network?.id || requestedSupport?.id || current || combined[0]?.id || "");
+    setActiveId(current => network?.id || requestedSupport?.id || current || (!requestedGroupId ? combined[0]?.id : "") || "");
     setStatus(combined.length ? "Governed messages are current." : "No governed conversations yet.");
   }, [requestedGroupId, requestedPeerId, requestedSupportId]);
+
+  const loadGroups = useCallback(async () => {
+    const boundary = groupBoundary.current;
+    const ticket = ++boundary.generation;
+    if (!boundary.subscribed || document.hidden || !navigator.onLine) return;
+    try {
+      const freshGroups = await fetchGroupConversations();
+      if (ticket !== boundary.generation) return;
+      let requested = freshGroups.find(item => item.group?.id === requestedGroupId);
+      const selectRequested = Boolean(requestedGroupId && boundary.openedGroup !== requestedGroupId);
+      if (!requested && selectRequested) {
+        requested = await openGroupConversation(requestedGroupId);
+        if (ticket !== boundary.generation) return;
+        freshGroups.push(requested);
+      }
+      setGroupConversations(freshGroups.filter(group => !group.authorizedUntil || Date.parse(group.authorizedUntil) > Date.now()));
+      if (requested && selectRequested) {
+        boundary.openedGroup = requestedGroupId;
+        setActiveId(requested.id);
+      }
+    } catch {
+      if (ticket === boundary.generation) setGroupConversations([]);
+    }
+  }, [requestedGroupId]);
+
+  const clearGroups = useCallback(() => {
+    groupBoundary.current.generation++;
+    setGroupConversations([]);
+    if (activeGroupSelected.current) {
+      receiptGeneration.current++;
+      setReceiptCounts({});
+      setStaged([]);
+      setReportTarget(null);
+      setReportReason("");
+      setReportDetail("");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!viewerId) return;
+    const boundary = groupBoundary.current;
+    let activeSubscription = true;
+    function refresh() {
+      if (!activeSubscription) return;
+      clearGroups();
+      void loadGroups();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) refresh();
+    }
+    const filter = { schema: "public", table: "group_inbox_invalidations", filter: `viewer_id=eq.${viewerId}` };
+    const channel = supabase.channel(`group-inbox:${viewerId}`)
+      .on("postgres_changes", { ...filter, event: "INSERT" }, refresh)
+      .on("postgres_changes", { ...filter, event: "UPDATE" }, refresh)
+      .subscribe(status => {
+        if (!activeSubscription) return;
+        boundary.subscribed = status === "SUBSCRIBED";
+        refresh();
+      });
+    window.addEventListener("focus", refresh);
+    window.addEventListener("offline", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pagehide", clearGroups);
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      activeSubscription = false;
+      boundary.subscribed = false;
+      boundary.generation++;
+      void supabase.removeChannel(channel);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("offline", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pagehide", clearGroups);
+      window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [clearGroups, loadGroups, viewerId]);
+
+  useEffect(() => {
+    const deadlines = groupConversations.flatMap(group => group.authorizedUntil ? [Date.parse(group.authorizedUntil)] : []);
+    if (!deadlines.length) return;
+    const expiresIn = Math.max(0, Math.min(...deadlines) - Date.now());
+    if (expiresIn > 2_147_483_647) return;
+    const timer = window.setTimeout(() => {
+      groupBoundary.current.generation++;
+      receiptGeneration.current++;
+      setReceiptCounts({});
+      setReportTarget(null);
+      setStaged([]);
+      setGroupConversations(current => current.filter(group => !group.authorizedUntil || Date.parse(group.authorizedUntil) > Date.now()));
+      void loadGroups();
+    }, expiresIn);
+    return () => window.clearTimeout(timer);
+  }, [groupConversations, loadGroups]);
 
   useEffect(() => {
     let mounted = true;
@@ -235,7 +341,7 @@ export default function InboxV2() {
     setLoading(true);
     setError("");
     try {
-      await load();
+      await Promise.all([load(), loadGroups()]);
       if (active?.id) await loadReceipts(active.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Inbox could not be loaded.");
@@ -351,6 +457,7 @@ export default function InboxV2() {
   async function markRead() {
     if (!active) return;
     setError("");
+    const ticket = ++receiptGeneration.current;
     const response = await fetch("/api/messages/read-receipts", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -361,6 +468,7 @@ export default function InboxV2() {
       setError(result.error ?? "Conversation could not be marked read.");
       return;
     }
+    if (ticket !== receiptGeneration.current) return;
     setCurrentUserId(result.currentUserId ?? "");
     setReceiptCounts(result.receipts ?? {});
     setStatus("Conversation marked read. Receipt state is current.");
@@ -455,6 +563,7 @@ export default function InboxV2() {
       subtitle="Support, connected-peer, and group messages share one governed service with private attachments, unread state, read receipts, safety controls, and PBOS provenance."
     />
     <p role="status" aria-live="polite" style={{ color: "#0F172A" }}>{loading ? "Loading…" : status}</p>
+    {viewerId && <SupervisedGroupChoices onChange={() => { clearGroups(); void loadGroups(); }} />}
     {error && <p role="alert">{error} <button onClick={() => void reload()}>Retry</button></p>}
     <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 16, color: "#0F172A" }}>
       <aside aria-label="Conversations">
