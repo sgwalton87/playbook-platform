@@ -74,13 +74,9 @@ export default function AdminPage() {
       return;
     }
 
-    const [response, recordReview] = await Promise.all([
-      fetch("/api/admin/verification", { cache: "no-store" }),
-      supabase.rpc("can_review_record_publication"),
-    ]);
-    const recordAuthority: unknown = recordReview.data;
-    setCanReviewRecord(!recordReview.error && recordAuthority === true);
+    const response = await fetch("/api/admin/verification", { cache: "no-store" });
     if (response.status === 403) {
+      setCanReviewRecord(false);
       setForbidden(true);
       setLoading(false);
       return;
@@ -96,6 +92,15 @@ export default function AdminPage() {
     setRequests(body.requests || []);
     setForbidden(false);
     setLoading(false);
+
+    // A publication capability failure must not block the existing verification queue.
+    try {
+      const recordReview = await supabase.rpc("can_review_record_publication");
+      const recordAuthority: unknown = recordReview.data;
+      setCanReviewRecord(!recordReview.error && recordAuthority === true);
+    } catch {
+      setCanReviewRecord(false);
+    }
   }, [router]);
 
   useEffect(() => {
