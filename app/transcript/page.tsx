@@ -7,10 +7,10 @@ import { PlaybookCard, PlaybookHero, PlaybookMetric, PlaybookPage } from "@/comp
 import styles from "./Transcript.module.css";
 import SectionPdf from "@/components/playbook-record/SectionPdf";
 import RecordDownload from "@/components/playbook-record/RecordDownload";
+import { academicNumber } from "@/lib/scholar/academic-values";
 import TranscriptUploadCard from "@/components/transcript/TranscriptUploadCard";
 import {
   buildScholarRecord,
-  type CommunityExperience,
   type ScholarRecord,
 } from "@/lib/scholar";
 
@@ -90,7 +90,10 @@ export default function TranscriptPage() {
   const academic = scholarRecord?.academics;
   const agDone = academic?.agSummary.subjectsMet ?? 0;
   const reported = academic?.agSummary.subjectsReported ?? 0;
-  const activities = scholarRecord?.community.activities ?? [];
+  const activities = (scholarRecord?.community.activities ?? []).map(activity => ({
+    ...activity,
+    reportedHours: academicNumber(activity.raw.total_hours ?? activity.raw.hours ?? activity.raw.volunteer_hours),
+  }));
   const student = profile?.full_name || [profile?.first_name, profile?.last_name].filter(Boolean).join(" ");
   const details = [student, academic?.school, academic?.graduationYear && `Class of ${academic.graduationYear}`];
   const scores = [
@@ -110,7 +113,7 @@ export default function TranscriptPage() {
       ].filter(Boolean).join("   /   ");
     })},
     {title:"Credentials",lines:certificates.map(c=>[c.certificate_name||c.course_slug,c.issued_at?.slice(0,10)].filter(Boolean).join("   /   "))},
-    {title:"Activities",lines:activities.map(a=>[a.name,a.type,a.organization,a.hours==null?"":a.hours+" hours"].filter(Boolean).join("   /   "))}
+    {title:"Activities",lines:activities.map(a=>[a.name,a.type,a.organization,a.reportedHours == null ? "Hours not reported" : a.reportedHours + " hours"].filter(Boolean).join("   /   "))}
   ].filter(section=>section.lines.length);
   return (
     <PlaybookPage>
@@ -175,8 +178,8 @@ export default function TranscriptPage() {
           {activities.length > 0 && <PlaybookCard title="Activities & Experience">
             <div className={styles.scroll} role="region" aria-label="Activities" tabIndex={0}>
               <table><thead><tr><th>Activity</th><th>Type</th><th>Organization</th><th>Hours</th></tr></thead>
-                <tbody>{activities.map((a: CommunityExperience) => <tr key={a.id}><th scope="row">{a.name}</th>
-                  <td data-label="Type">{a.type}</td><td data-label="Organization">{a.organization || "—"}</td><td data-label="Hours">{a.hours ?? "—"}</td></tr>)}</tbody>
+                <tbody>{activities.map(a => <tr key={a.id}><th scope="row">{a.name}</th>
+                  <td data-label="Type">{a.type}</td><td data-label="Organization">{a.organization || "—"}</td><td data-label="Hours">{a.reportedHours ?? "—"}</td></tr>)}</tbody>
               </table>
             </div>
           </PlaybookCard>}

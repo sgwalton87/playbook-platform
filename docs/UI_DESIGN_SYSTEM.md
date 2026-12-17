@@ -208,3 +208,7 @@ Use the shared role dashboard page, hero, metrics and cards. Show the private up
 ### Transcript loading
 
 The Transcript page requires successful profile, A–G, credential and activity reads before displaying totals or print controls. Failed refreshes preserve the upload review and offer a read-only retry.
+
+### Transcript activity hours
+
+Show reported activity hours as recorded, including zero and fractional values. In the Transcript table, use a dash when hours are unavailable. In the PDF preview, identify the hours as not reported. Apply the same source-field priority as the Record export.
