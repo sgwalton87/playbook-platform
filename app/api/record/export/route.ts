@@ -44,7 +44,7 @@ export async function GET(request:Request) {
     const record=first.data[0];
     const [achievements,activities,agProgress,certificates,badges]=await Promise.all([
       record ? read("achievements","id,title,category,description,created_at","record_id",record.id) : [],
-      read("student_activities","id,activity_name,total_hours","student_id",owner),
+      read("student_activities","id,activity_name,total_hours,volunteer_hours","student_id",owner),
       read("ag_progress","id,subject,years_completed,years_required","user_id",owner),
       read("learning_credentials","id,credential_name,issued_at","user_id",owner),
       read("achievement_badges","id,badge_name","user_id",owner),
