@@ -3,6 +3,16 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Record accomplishment stories · December 17, 2026
+
+The [Record accomplishment migration](../supabase/migrations/20261217172000_feed_record_accomplishments.sql) adds four RLS-enabled private relations. Feed Record stories have one consent receipt keyed by Scholar and intent. The receipt records the exact approved fields and audience snapshot. Recipient grants bind each Friend to the current reciprocal Network edge IDs and block revision. A block revision changes on every new block and persists through unblocking. Current-story, author and recipient indexes support read and withdrawal checks. Foreign keys tie receipts and grants to the story and to the appropriate Scholar profiles.
+
+App roles receive narrow RPC access. They have no direct table privileges. Preview creates no story or receipt. Confirmation validates the current source, audience and consent before atomically creating both. A matching retry returns the stored story, and changed intent is rejected. Private reads check the caller's current session, source revision, and any governing Friend grant. Public reads additionally require the same active publication authority that the Scholar used to confirm the story. Removing a source, withdrawing authority, losing a Friend edge or withdrawing the story takes effect at the read boundary. The direct route is uncached and unindexed.
+
+Owner management uses a separate, session-gated listing with an owner-bound cursor. It can withdraw stories beyond the recent Feed window. When recipient authority no longer permits a story's fields, management returns the story identifier and audience without those fields.
+
+Selected Groups require separately verified Feed sharing authority. Inbox membership grants no Feed access. Ordinary Feed posts, comments, storage and Inbox are separate from Record accomplishment stories.
+
 ## Public Digital Scholar Record · December 17, 2026
 
 The [publication migration](../supabase/migrations/20261217154200_record_publication.sql) adds four RLS-enabled private relations. The record_publication_authority table attaches verified, expiring eligibility decisions to one Scholar profile. The record_publication_values table attaches a reviewed value and source fingerprint to the owning profile and source. The record_publications table binds an opaque link and exact confirmed selection to that profile and decision. The record_publication_reviews table preserves the internal case reference, reviewer, decision and timestamp. Partial unique indexes enforce a single current eligibility decision and share per Scholar and a single current approval per source and field. Revoked rows remain available for audit. Foreign keys enforce profile ownership, and the live source check enforces source ownership.

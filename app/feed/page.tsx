@@ -1,4 +1,5 @@
 "use client";
+import RecordAccomplishmentStories from "@/components/feed/RecordAccomplishmentStories";
 import { useFeedBoundary } from "@/lib/feed/useFeedBoundary";
 
 import { uploadStoryMedia } from "@/lib/supabase/story-upload";
@@ -197,7 +198,8 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   const [userIdentity, setUserIdentity] = useState<PublicIdentity | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [gallery, setGallery] = useState<string[]>([]);
-  const [tab, setTab] = useState<"feed" | "gallery">("feed");
+  const [recordListEpoch, setRecordListEpoch] = useState(0);
+  const [tab, setTab] = useState<"feed" | "gallery" | "record">("feed");
   const [filter, setFilter] = useState<Category>("All");
   const [body, setBody] = useState("");
   const [category, setCategory] = useState<Category>("Community");
@@ -278,6 +280,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
 
   const clearRows = useCallback(() => {
     generation.current++;
+    setRecordListEpoch(current => current + 1);
     setPosts([]);
     setLoadingMore(false);
     setHasMore(false);
@@ -550,9 +553,10 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
       <section style={tabRow} aria-label="Feed views">
         <button onClick={() => setTab("feed")} aria-pressed={tab === "feed"} style={tab === "feed" ? activeTab : tabButton}>Feed</button>
         <button onClick={() => setTab("gallery")} aria-pressed={tab === "gallery"} style={tab === "gallery" ? activeTab : tabButton}>Gallery</button>
+        {userId && <button onClick={() => setTab("record")} aria-pressed={tab === "record"} style={tab === "record" ? activeTab : tabButton}>Record stories</button>}
       </section>
 
-      {tab === "gallery" ? (
+      {tab === "record" && userId ? <RecordAccomplishmentStories owner={userId} suspended={loading} listEpoch={recordListEpoch} /> : tab === "gallery" ? (
         <>
           <PlaybookCard eyebrow="Your public gallery" title="Photos you intentionally published">
             <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy !== null} onChange={(event) => void uploadGallery(event.target.files?.[0])} />
