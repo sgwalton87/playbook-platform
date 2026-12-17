@@ -3,15 +3,28 @@
 create table private.feed_story_groups (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(btrim(name)) between 1 and 100),
-  steward_id uuid not null references public.profiles(id),
+  steward_id uuid references public.profiles(id) on delete set null,
   authority_epoch uuid not null default gen_random_uuid(),
   created_at timestamptz not null default now(),
-  retired_at timestamptz
+  retired_at timestamptz,
+  check (steward_id is not null or retired_at is not null)
 );
+
+create index feed_story_groups_by_steward on private.feed_story_groups (steward_id);
 
 create function private.advance_feed_story_group_authority()
 returns trigger language plpgsql set search_path = '' as $$
 begin
+  -- The profile FK clears the steward on account deletion. Keep the retired
+  -- group for existing receipts without transferring its authority.
+  if old.steward_id is null then
+    if new.steward_id is not null or new.retired_at is distinct from old.retired_at then
+      raise exception 'A group retired on steward deletion cannot be reassigned or reopened'
+        using errcode = '23514';
+    end if;
+  elsif new.steward_id is null then
+    new.retired_at := coalesce(old.retired_at, now());
+  end if;
   new.authority_epoch := gen_random_uuid();
   return new;
 end;
@@ -25,7 +38,7 @@ create trigger advance_feed_story_group_authority
 create table private.feed_story_group_members (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references private.feed_story_groups(id),
-  member_id uuid not null references public.profiles(id),
+  member_id uuid not null references public.profiles(id) on delete cascade,
   invited_at timestamptz not null default now(),
   joined_at timestamptz,
   ended_at timestamptz,
@@ -36,7 +49,7 @@ create table private.feed_story_group_members (
 create unique index feed_story_group_current_members
   on private.feed_story_group_members (group_id, member_id) where ended_at is null;
 create index feed_story_group_members_by_profile
-  on private.feed_story_group_members (member_id, group_id) where ended_at is null;
+  on private.feed_story_group_members (member_id, group_id);
 
 alter table private.feed_story_groups enable row level security;
 alter table private.feed_story_group_members enable row level security;

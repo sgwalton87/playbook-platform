@@ -13,6 +13,8 @@ Owner management uses a separate, session-gated listing with an owner-bound curs
 
 The [Feed group authority migration](../supabase/migrations/20261217182000_feed_story_group_authority.sql) adds two private RLS tables for purpose-bound group approvals and time-bounded membership generations. Only the designated steward can invite or remove members and grant or revoke publishing. Members explicitly accept invitations through their own session. Group creation, steward designation and retirement remain governed private database operations. Ordinary app roles have no direct table grants. Members can list their own invitations and memberships. Group membership grants neither Inbox nor support access.
 
+Profile deletion removes all of that Scholar’s Feed group membership generations, including ended memberships. Deleting a steward retires their groups, clears the steward and advances the authority epoch in the same transaction. It preserves an existing retirement date and keeps the group identifier for existing consent receipts. Those groups cannot be reassigned or reopened. Future sharing requires a newly governed group and fresh member consent.
+
 The consent receipt captures only currently opted-in members, the publishing grants and the existing block generations. Each recipient read requires an original, still-current membership and publisher grant in an active group. A new membership or restored publisher grant requires fresh consent. The same gate is used in Feed and direct reads. Revocation may leave another independently valid selected group in effect. Ordinary Feed posts and existing Record story audiences retain their existing rules.
 
 ## Public Digital Scholar Record · December 17, 2026
