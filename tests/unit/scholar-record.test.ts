@@ -37,6 +37,24 @@ describe("buildScholarRecord", () => {
     expect(record.ai.scholarship.matchingInputs).toContain("Weighted GPA: 3.8");
   });
 
+  it("counts repeated credential IDs once in scholarship evidence", () => {
+    const record = buildScholarRecord({
+      certificates: [
+        { id: "cert-1", certificate_name: "Community Service" },
+        { id: "cert-1", certificate_name: "Stale certificate title" },
+        { id: "cert-2", certificate_name: "Community Service" },
+        { title: "Legacy credential" },
+      ],
+    });
+
+    expect(record.ai.scholarship.certificates).toEqual([
+      "Community Service",
+      "Community Service",
+      "Legacy credential",
+    ]);
+    expect(record.ai.scholarship.matchingInputs).toEqual(["Community Service", "Legacy credential"]);
+  });
+
   it("canonicalizes community experiences for AI-ready querying", () => {
     const record = buildScholarRecord({
       activities: [
