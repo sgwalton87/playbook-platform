@@ -8,8 +8,8 @@ function setup(mode="normal"){
   let checks=0,parents=0;
   const filters:string[]=[];
   const from=(table:string)=>{
-    let after="";
-    const q={select:()=>q,order:()=>q,limit:()=>q,
+    let after="", fields:string[]=[];
+    const q={select:(projection:string)=>{fields=projection.split(",");return q;},order:()=>q,limit:()=>q,
       eq:(key:string,id:string)=>{filters.push(table+"."+key+"="+id);return q;},
       gt:(_:string,value:string)=>{after=value;return q;},
       is:(key:string)=>{filters.push(table+"."+key);return q;},
@@ -19,6 +19,14 @@ function setup(mode="normal"){
           [] : [{id:"parent",summary:"Saved",updated_at:"t1"}]});
         if(mode==="missing" && table==="achievement_badges")return resolve({error:true});
         const common={id:"x",notes:"private",evidence:"private",activity_name:"Music",total_hours:0};
+        if(table==="student_activities" && mode==="legacy-hours"){
+          const rows=[
+            {id:"a",activity_name:"Legacy service",total_hours:null,volunteer_hours:4.5},
+            {id:"b",activity_name:"Recorded zero",total_hours:0,volunteer_hours:8},
+            {id:"c",activity_name:"Unreported",total_hours:null,volunteer_hours:null},
+          ];
+          return resolve({data:rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>fields.includes(key))))});
+        }
         if(table==="achievements" && !after)return resolve({data:Array.from({length:100},(_,i)=>({...common,id:String(i+100)}))});
         resolve({data:[{...common,title:"Last"}]});
       }};
@@ -39,6 +47,16 @@ it("downloads all pages with owner filters, zero hours and no raw private fields
   expect(JSON.stringify(data)).not.toMatch(/private|owner|parent/);
   expect(filters).toEqual(expect.arrayContaining(["playbook_records.profile_id=owner","student_activities.student_id=owner",
     "achievement_badges.user_id=owner","achievements.record_id=parent","achievements.deleted_at"]));
+});
+it("exports legacy volunteer hours without overriding a reported zero or an unknown amount",async()=>{
+  setup("legacy-hours");
+  const response=await get();
+  expect(response.status).toBe(200);
+  expect((await response.json()).activities).toEqual([
+    {sourceId:"a",name:"Legacy service",hours:4.5},
+    {sourceId:"b",name:"Recorded zero",hours:0},
+    {sourceId:"c",name:"Unreported",hours:null},
+  ]);
 });
 it.each([["revoked",403],["removed",409],["missing",503]] as const)("withholds incomplete exports on %s",async(mode,status)=>{
   setup(mode);
