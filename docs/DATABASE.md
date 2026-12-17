@@ -349,6 +349,14 @@ Existing support conversations accept the explicit messaging permission or suppo
 
 The support_relationships.permissions column stores JSONB. Use JSON.stringify for array operands of Supabase contains filters. Passing a JavaScript array directly generates PostgreSQL array syntax and breaks helper counts and support lookups.
 
+### Foreground support context invalidation · December 16, 2026
+
+Playbook OS Engineering · ARCH-02 · [Migration](../supabase/migrations/20261217012000_support_context_invalidations.sql) · [Foreground verification](SUPPORT_CONTEXT_FOREGROUND.md).
+
+`public.support_context_invalidations` stores one signal per supporter. The UUID primary key and unique `supporter_id` each have a backing index. `supporter_id` references `auth.users(id)` with cascading delete. The `revision` counter starts at one and increments when a related support relationship changes. The signal contains the supporter reference and revision. It carries no Scholar identifier, permissions or relationship details.
+
+Row-level security permits authenticated supporters to select only their own row by matching `supporter_id` to `auth.uid()`. Anonymous roles have no table access, and browser roles have no write grants. The private trigger function runs after inserts, updates and deletes on `public.support_relationships`. It updates the signal for each affected supporter. The migration adds the table to the `supabase_realtime` publication when that publication exists and lists tables explicitly. The foreground subscriber uses the signal to discard cached context and re-read current authority through the existing access checks.
+
 ### Assignment expiry in the issuer view
 
 The open review queue removes expired assignments, cancels their confirmations, and checks the clock again before submitting. The server and database still enforce scope, issuer identity and expiry independently.
