@@ -296,13 +296,3 @@ The human review command wraps the existing governed verification RPC and atomic
 Release uses an additive compatibility phase followed by `20261028192445_brand_document_admin_read_cutover` after the app is live. See [the release sequence](releases/2026-10-28_BRAND_VERIFICATION_RELEASE.md). The original retain migration no longer removes legacy owner SELECT by itself. The final restrictive read policy still provides the requested admin-only content access.
 
 Versioned consent is participant-owned and appended through `accept_verification_community_policy` (no client mutation/delete). `brand_registry_research_events` is an admin-owned, restricted append-only derived research audit: source URLs, time, status, model and conservative internal confidence; it never replaces `brand_partner_registry_reviews` human determinations. No automated expiry; governance retention/archive procedures apply.
-
-### Community verification evidence listing
-
-Playbook OS Engineering · December 12, 2026
-
-[The original migration](../supabase/migrations/20261028233000_community_partner_private_evidence.sql) scopes document names to the signed-in user's storage folder. Revoking PUBLIC alone leaves direct role grants in place. [The follow-up migration](../supabase/migrations/20261212194000_restrict_community_evidence_listing.sql) removes anonymous execution from this specific function and preserves its signed-in grant. It leaves storage policies and uploaded files unchanged.
-
-Run [the privilege check](../supabase/tests/community_evidence_listing_privileges.sql) after replay. Before rollout, verify in an isolated environment that two signed-in users see only their respective evidence and an anonymous request cannot invoke the listing.
-
-The isolated profile recovery workflow runs `node scripts/qa/community-evidence.mjs` against the disposable stack after migrations. It checks anonymous RPC denial, two independent uploads, owner listings and downloads, peer isolation in both directions and cleanup. It requires the same loopback-only environment as role provisioning.
