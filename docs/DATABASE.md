@@ -3,6 +3,10 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Mentor directory blocking · December 17, 2026
+
+The [mentor directory block policy](../supabase/migrations/20261217185000_mentor_directory_block_authority.sql) removes searchable support directory rows from authenticated list and direct reads when either account has blocked the other. The policy uses the caller's session and the existing block predicate. Owners retain access to their unpublished directory evidence. Unrelated viewers retain access to searchable rows. Removing a block restores matching only if the directory entry is still published and no reverse block remains.
+
 ## Record accomplishment stories · December 17, 2026
 
 The [Record accomplishment migration](../supabase/migrations/20261217172000_feed_record_accomplishments.sql) adds four RLS-enabled private relations. Feed Record stories have one consent receipt keyed by Scholar and intent. The receipt records the exact approved fields and audience snapshot. Recipient grants bind each Friend to the current reciprocal Network edge IDs and block revision. A block revision changes on every new block and persists through unblocking. Current-story, author and recipient indexes support read and withdrawal checks. Foreign keys tie receipts and grants to the story and to the appropriate Scholar profiles.
