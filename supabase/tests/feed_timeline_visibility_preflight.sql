@@ -42,6 +42,12 @@ values
  ('00000000-0000-0000-0000-00000000f602','feed-visibility-other@example.invalid')
 on conflict(id) do nothing;
 
+-- Match the live session claim included in authenticated browser tokens.
+insert into auth.sessions(id,user_id)
+values
+ ('00000000-0000-0000-0000-00000000f621','00000000-0000-0000-0000-00000000f601'),
+ ('00000000-0000-0000-0000-00000000f622','00000000-0000-0000-0000-00000000f602');
+
 insert into public.profiles(id,username,full_name,profile_visibility)
 values
  ('00000000-0000-0000-0000-00000000f601','feed-visibility-owner','Feed Visibility Owner','private'),
@@ -69,6 +75,7 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000f601',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-00000000f601","session_id":"00000000-0000-0000-0000-00000000f621"}',true);
 do $$
 begin
   if not exists (select 1 from public.feed_posts where id='00000000-0000-0000-0000-00000000f612') then
@@ -80,6 +87,7 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000f602',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-00000000f602","session_id":"00000000-0000-0000-0000-00000000f622"}',true);
 do $$
 begin
   if exists (select 1 from public.feed_posts where id='00000000-0000-0000-0000-00000000f612') then

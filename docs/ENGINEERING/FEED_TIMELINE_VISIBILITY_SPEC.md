@@ -49,6 +49,8 @@ Public stories preserve existing presentation.
 
 ## Security
 
+Non-public Feed reads require a current authenticated session for the same account. Password recovery can invalidate an older session before its access token expires. The database checks that session on private reads and still applies the existing audience and role policies. Public reads continue to use the existing public policies.
+
 - Anonymous users may read only public posts.
 - Authenticated owners may read their own public/private posts.
 - Other authenticated users may read only public posts.
