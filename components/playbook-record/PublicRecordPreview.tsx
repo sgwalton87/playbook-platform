@@ -1,95 +1,157 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState } from "react";
+import { supabase } from "@/lib/supabaseClient";
+import { isRecordPublicationOption, recordPublicationFields, type RecordPublicationOption } from "@/lib/record/publication";
 
-const fields = [
-  { key: "sport", label: "Sport" },
-  { key: "position", label: "Position" },
-] as const;
-type Field = (typeof fields)[number]["key"];
-type Preview = Partial<Record<Field, string>>;
+type Publication = {
+  eligible: boolean;
+  fields: RecordPublicationOption[];
+  token: string | null;
+};
 
 export default function PublicRecordPreview({ owner }: { owner: string }) {
   const title = useId();
-  const activeRequest = useRef<AbortController | null>(null);
-  const [selected, setSelected] = useState<Field[]>([]);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [publication, setPublication] = useState<Publication | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [preview, setPreview] = useState<RecordPublicationOption[] | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-  useEffect(() => () => activeRequest.current?.abort(), []);
-
-  function cancel() {
-    activeRequest.current?.abort();
-    activeRequest.current = null;
-    setSelected([]);
-    setPreview(null);
-    setBusy(false);
-    setError("");
+  async function requestStatus() {
+    const { data: auth } = await supabase.auth.getUser();
+    if (auth.user?.id !== owner) throw new Error("Record owner changed.");
+    const { data, error } = await supabase.rpc("get_record_publication", { expected_owner: owner });
+    if (error) throw error;
+    const result: unknown = data;
+    if (!result || typeof result !== "object" || !("eligible" in result) || !("fields" in result) || !("token" in result)
+      || typeof result.eligible !== "boolean" || !Array.isArray(result.fields) || !result.fields.every(isRecordPublicationOption)
+      || (result.token !== null && typeof result.token !== "string")) {
+      throw new Error("Invalid public Record options.");
+    }
+    return { eligible: result.eligible, fields: result.fields, token: result.token };
   }
 
-  async function openPreview(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selected.length || activeRequest.current) return;
-
-    const controller = new AbortController();
-    activeRequest.current = controller;
-    const query = new URLSearchParams();
-    selected.forEach(field => query.append("field", field));
-    setBusy(true);
+  // Load private options on demand, avoiding any public write or link creation.
+  function resetPreview() {
     setPreview(null);
+    setConfirmed(false);
+  }
+  async function openPreview() {
+    setBusy(true);
     setError("");
-
+    setMessage("");
+    resetPreview();
     try {
-      const response = await fetch(`/api/record/public-preview?${query}`, {
-        headers: { "x-record-owner": owner },
-        signal: controller.signal,
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Preview request failed");
-      const result = await response.json() as Preview;
-      if (activeRequest.current === controller) setPreview(result);
+      const current = await requestStatus();
+      setPublication(current);
+      setPreview(current.fields.filter((field) => selected.includes(field.key)));
     } catch {
-      if (activeRequest.current === controller) {
-        setError("The recipient preview could not be loaded. Try again.");
-      }
+      setError("The recipient preview could not be loaded. Try again.");
     } finally {
-      if (activeRequest.current === controller) {
-        activeRequest.current = null;
-        setBusy(false);
-      }
+      setBusy(false);
+    }
+  }
+
+  async function loadOptions() {
+    setBusy(true);
+    setError("");
+    try {
+      setPublication(await requestStatus());
+    } catch {
+      setError("Public Record options could not be loaded. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function publish() {
+    if (!confirmed || !preview?.length) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const current = await requestStatus();
+      if (!current.eligible) throw new Error("Current publication authority required.");
+      const { error } = await supabase.rpc("confirm_record_publication", {
+        expected_owner: owner,
+        confirmed: Object.fromEntries(preview.map(({ key, value }) => [key, value])),
+        consent_version: "record-public-v1",
+      });
+      if (error) throw error;
+      setPublication(await requestStatus());
+      resetPreview();
+      setMessage("Your public Record link is ready.");
+    } catch {
+      resetPreview();
+      setError("Publishing could not be confirmed. Check the current link and preview the fields again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function withdraw() {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    resetPreview();
+    try {
+      await requestStatus();
+      const { error } = await supabase.rpc("withdraw_record_publication", { expected_owner: owner });
+      if (error) throw error;
+      setPublication(await requestStatus());
+      setMessage("Your public Record link was withdrawn.");
+    } catch {
+      setError("Withdrawal could not be confirmed. Check the current link and retry.");
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <section aria-labelledby={title} style={{ background: "white", padding: 20, borderRadius: 16, marginBlock: 20 }}>
-      <h2 id={title}>Preview athletic fields as a recipient</h2>
-      <p>Choose each field to preview. This preview creates no public share.</p>
-      <form onSubmit={openPreview}>
+      <h2 id={title}>Public Record preview</h2>
+      <p>Choose fields and see what a signed-out recipient can read before deciding whether to publish.</p>
+      {!publication && <button type="button" disabled={busy} onClick={() => void loadOptions()}>Choose public Record fields</button>}
+      {publication && <>
         <fieldset disabled={busy}>
           <legend>Fields to preview</legend>
-          {fields.map(({ key, label }) => (
+          {publication.fields.length === 0 && <p>No Record fields currently qualify for public display.</p>}
+          {publication.fields.map(({ key, field, value }) => (
             <label key={key} style={{ display: "block" }}>
               <input type="checkbox" checked={selected.includes(key)} onChange={event => {
                 const checked = event.currentTarget.checked;
-                setSelected(current => checked ? [...current, key] : current.filter(field => field !== key));
-                setPreview(null);
-                setError("");
-              }} /> {label}
+                setSelected(current => checked ? [...current, key] : current.filter(item => item !== key));
+                resetPreview();
+              }} /> {recordPublicationFields[field]} · {value}
             </label>
           ))}
         </fieldset>
-        <button type="submit" disabled={busy || !selected.length}>{busy ? "Loading preview…" : "Preview selected fields"}</button>{" "}
-        {selected.length > 0 && <button type="button" onClick={cancel}>Cancel preview</button>}
-      </form>
+        <button type="button" disabled={busy || !selected.length} onClick={() => void openPreview()}>Preview selected fields</button>{" "}
+        {selected.length > 0 && <button type="button" disabled={busy} onClick={() => {
+          setSelected([]);
+          resetPreview();
+        }}>Cancel preview</button>}
+        {publication.token && <p>
+          <a href={`/record/shared/${publication.token}`}>Open current public Record link</a>{" "}
+          <button type="button" disabled={busy} onClick={() => void withdraw()}>Withdraw public Record link</button>
+        </p>}
+      </>}
       {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
       {preview && (
-        <div role="status">
+        <div>
           <h3>Recipient preview</h3>
-          {fields.map(({ key, label }) => selected.includes(key) && preview[key] && (
-            <p key={key}><strong>{label}</strong> {preview[key]}</p>
-          ))}
-          {selected.every(field => !preview[field]) && <p>No selected fields have an eligible public label.</p>}
+          <dl>{preview.map(({ key, field, value }) => <div key={key}>
+            <dt>{recordPublicationFields[field]}</dt><dd>{value}</dd>
+          </div>)}</dl>
+          {preview.length === 0 && <p>The selected fields are no longer eligible. Choose current fields to try again.</p>}
+          {preview.length > 0 && (publication?.eligible ? <>
+            <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} /> I agree to publish these exact fields. Anyone with the link can view them without signing in.</label>{" "}
+            <button type="button" disabled={busy || !confirmed} onClick={() => void publish()}>Publish selected fields</button>
+          </> : <p>Public publishing requires current eligibility. Your preview is private.</p>)}
         </div>
       )}
     </section>

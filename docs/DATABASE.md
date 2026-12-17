@@ -3,6 +3,14 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Public Digital Scholar Record · December 17, 2026
+
+The [publication migration](../supabase/migrations/20261217154200_record_publication.sql) adds four RLS-enabled private relations. The record_publication_authority table attaches verified, expiring eligibility decisions to one Scholar profile. The record_publication_values table attaches a reviewed value and source fingerprint to the owning profile and source. The record_publications table binds an opaque link and exact confirmed selection to that profile and decision. The record_publication_reviews table preserves the internal case reference, reviewer, decision and timestamp. Partial unique indexes enforce a single current eligibility decision and share per Scholar and a single current approval per source and field. Revoked rows remain available for audit. Foreign keys enforce profile ownership, and the live source check enforces source ownership.
+
+Anonymous, authenticated and service-role principals have no direct table privileges. Only an active verification reviewer can record or revoke a verified adult or guardian decision or a reviewed value using the audit-backed command. Reviewers record findings from an already reviewed private case. A self-entered date of birth is insufficient. The reviewer cannot publish for the Scholar. Owner-only RPCs enforce current learner role, actor identity and exact selection consent. Signed-out callers can only resolve a current opaque link and receive the current approved field names and values. Stale source fingerprints, a revoked decision and withdrawn links stop delivery. The HTTP resolver is unlisted, excluded from indexing and uncached.
+
+Use the [publication review workflow](RECORD_PUBLICATION.md) before enabling live publication. Retain decision and consent history during rollback.
+
 ## Story access and withdrawal · December 16, 2026
 
 The [withdrawal migration](../supabase/migrations/20261216214000_feed_withdrawal.sql) adds restrictive row-level security to authenticated feed reads. Existing grants still apply. Owners retain their existing access. Other signed-in readers need a visible public post and no block in either direction. Anonymous readers retain access to intentionally public, visible posts.
