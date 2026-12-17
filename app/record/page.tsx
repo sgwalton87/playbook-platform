@@ -7,6 +7,7 @@ import SavedAchievements from "@/components/playbook-record/SavedAchievements";
 import RecordDownload from "@/components/playbook-record/RecordDownload";
 import SummaryReview from "@/components/playbook-record/SummaryReview";
 import CreateAchievementForm from "@/components/playbook-record/CreateAchievementForm";
+import PublicRecordPreview from "@/components/playbook-record/PublicRecordPreview";
 
 export default function RecordPage() {
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -65,6 +66,7 @@ export default function RecordPage() {
     <main style={{minHeight:"100vh",background:"#F8F7F4",padding:"36px",fontFamily:"system-ui, sans-serif"}}>
       <div style={{maxWidth:760,margin:"0 auto"}}>
         <SummaryReview key={profileId} owner={profileId} />
+        <PublicRecordPreview key={"public-preview-" + profileId} owner={profileId} />
         <section aria-labelledby="portable-title" style={{background:"white",padding:20,borderRadius:16,marginBlock:20}}>
           <h2 id="portable-title">Take a copy of your Record</h2>
           <p>Includes your saved summary, all active achievements, activity names and hours, A–G progress, credentials and badges. Excludes evidence files, private reflections and unsaved edits.</p>
