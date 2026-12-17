@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ProfileAvatar from "@/components/ProfileAvatar";
 
 type SupportContext = {
@@ -19,26 +19,58 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
   const [available, setAvailable] = useState<SupportContext[]>([]);
   const [active, setActive] = useState<SupportContext | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-    void fetch("/api/support-context", { cache: "no-store" })
-      .then(async (response) => {
-        const body = await response.json() as ContextResponse;
-        if (!response.ok) throw new Error(body.error || "Scholar context could not be loaded.");
-        if (!mounted) return;
-        setAvailable(body.available ?? []);
-        setActive(body.active ?? null);
-      })
-      .catch((cause) => {
-        if (mounted) setError(cause instanceof Error ? cause.message : "Scholar context could not be loaded.");
-      });
-    return () => { mounted = false; };
+  const requests = useRef({ generation: 0, saving: false, mounted: false });
+
+  const refresh = useCallback(async () => {
+    const state = requests.current;
+    const ticket = ++state.generation;
+    setActive(null);
+    setAvailable([]);
+    setError(false);
+    // A read before the save completes can return the previous selection.
+    if (state.saving || document.hidden || !navigator.onLine) return;
+    try {
+      const response = await fetch("/api/support-context", { cache: "no-store" });
+      if (!response.ok) return;
+      const body = await response.json() as ContextResponse;
+      if (ticket !== state.generation) return;
+      const options = body.available ?? [];
+      setAvailable(options);
+      setActive(options.find(item => item.relationship_id === body.active?.relationship_id) ?? null);
+    } catch {
+      // Keep identities hidden until a fresh authorized response succeeds.
+    }
   }, []);
 
+  useEffect(() => {
+    const state = requests.current;
+    state.mounted = true;
+    const initialGeneration = state.generation;
+    queueMicrotask(() => {
+      if (state.mounted && state.generation === initialGeneration) void refresh();
+    });
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      state.mounted = false;
+      state.generation++;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [refresh]);
+
   async function select(relationshipId: string) {
-    setBusy(true); setError("");
+    const state = requests.current;
+    if (state.saving) return;
+    state.saving = true;
+    const ticket = ++state.generation;
+    setBusy(true); setError(false);
     try {
       const response = await fetch("/api/support-context", {
         method: "POST",
@@ -46,15 +78,25 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
         body: JSON.stringify({ relationshipId: relationshipId || null }),
       });
       const body = await response.json() as ContextResponse;
+      if (ticket !== state.generation) return;
       if (!response.ok) throw new Error(body.error || "Scholar context could not be updated.");
       setActive(body.active ?? null);
       window.dispatchEvent(new CustomEvent("playbook:active-scholar-context", { detail: body.active ?? null }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Scholar context could not be updated.");
-    } finally { setBusy(false); }
+    } catch {
+      if (ticket !== state.generation) return;
+      setActive(null);
+      setAvailable([]);
+      setError(true);
+    } finally {
+      state.saving = false;
+      if (state.mounted) {
+        setBusy(false);
+        if (ticket !== state.generation) void refresh();
+      }
+    }
   }
 
-  if (available.length === 0) return null;
+  if (available.length === 0) return error ? <p role="alert" style={errorStyle}>Scholar context unavailable. Refresh to retry.</p> : null;
 
   if (compact) {
     return <div title={active ? `Working with ${active.display_name}` : "Choose Scholar context"} style={compactWrap}>
@@ -77,7 +119,6 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
         <option value="">No active Scholar</option>
         {available.map((item) => <option key={item.relationship_id} value={item.relationship_id}>{item.display_name} · {item.relationship.replaceAll("_", " ")}</option>)}
       </select>
-      {error && <p role="alert" style={errorStyle}>{error}</p>}
     </section>
   );
 }
