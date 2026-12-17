@@ -107,7 +107,7 @@ function labels(rows: unknown, keys: string[]): string[] {
 
 const CERTIFICATE_LABEL_KEYS = ["certificate_name", "title", "name", "course_slug"];
 
-function scholarshipCertificateLabels(rows: unknown): string[] {
+export function scholarshipCertificateLabels(rows: unknown): string[] {
   if (!Array.isArray(rows)) return [];
   const seenIds = new Set<string>();
   const evidence: string[] = [];
