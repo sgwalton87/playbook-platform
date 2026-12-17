@@ -3,13 +3,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { PlaybookCard } from "@/components/ui";
 import {
-  isRecordStory, isRecordStoryOption, isRecordStoryPreview, recordStoryAudiences,
-  type RecordStory, type RecordStoryAudience, type RecordStoryOption, type RecordStoryPreview,
+  isFeedStoryGroup, isRecordStory, isRecordStoryOption, isRecordStoryPreview, recordStoryAudiences,
+  type FeedStoryGroup, type RecordStory, type RecordStoryAudience, type RecordStoryOption, type RecordStoryPreview,
 } from "@/lib/feed/recordStories";
 import { recordPublicationFields } from "@/lib/record/publication";
 import { supabase } from "@/lib/supabaseClient";
 
-type Confirmable = RecordStoryPreview & { intent: string };
+type Confirmable = RecordStoryPreview & { intent: string; groups: string[] };
 type OwnedStoriesPage = { stories: RecordStory[]; nextCursor: string | null };
 
 function isOwnedStoriesPage(value: unknown): value is OwnedStoriesPage {
@@ -33,6 +33,8 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [groupList, setGroupList] = useState<{ epoch: number; groups: FeedStoryGroup[] } | null>(null);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [ownedCursors, setOwnedCursors] = useState<(string | null)[]>([]);
   const [ownedPage, setOwnedPage] = useState<OwnedStoriesPage | null>(null);
   const managing = ownedCursors.length > 0;
@@ -88,6 +90,27 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
     setOwnedCursors(cursors);
   }
 
+  useEffect(() => {
+    if (suspended) return;
+    let current = true;
+    async function refresh() {
+      try {
+        const { data, error } = await supabase.rpc("list_my_feed_story_groups");
+        if (error || !Array.isArray(data) || !data.every(isFeedStoryGroup)) throw new Error("Feed groups unavailable");
+        if (current) setGroupList({ epoch: listEpoch, groups: data });
+      } catch {
+        if (current) setGroupList(null);
+      }
+    }
+    void refresh();
+    return () => { current = false; };
+  }, [owner, suspended, revision, listEpoch]);
+
+  const feedGroups = !suspended && groupList?.epoch === listEpoch ? groupList.groups : [];
+  const publisherGroups = feedGroups.filter(group => group.joined && group.can_publish);
+  const groupSelectionReady = audience !== "selected_groups" || (selectedGroups.length > 0
+    && selectedGroups.every(id => publisherGroups.some(group => group.group_id === id)));
+
   const visibleStories = managing ? ownedPage?.stories ?? [] : stories;
   const listReady = !suspended && loadedEpoch === listEpoch;
   const ownSources = [...new Set((options ?? []).map(item => item.source_id))];
@@ -101,9 +124,29 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
     resetPreview();
     setOptions(null);
     setSelected([]);
+    setSelectedGroups([]);
     setSource("");
     setAudience("only_me");
     setError("");
+  }
+
+  async function respondToGroup(group: FeedStoryGroup, accept: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      const { error } = await supabase.rpc("respond_to_feed_story_group", {
+        target_membership: group.membership_id, accept_invitation: accept,
+      });
+      if (error) throw error;
+      setGroupList(null);
+      setSelectedGroups([]);
+      resetPreview();
+      setRevision(current => current + 1);
+    } catch {
+      setError("Feed group membership could not be updated.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function choose() {
@@ -129,9 +172,10 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
     try {
       const { data, error } = await supabase.rpc("preview_feed_record_story", {
         expected_owner: owner, requested_fields: selected, requested_audience: audience,
+        requested_groups: audience === "selected_groups" ? selectedGroups : [],
       });
       if (error || !isRecordStoryPreview(data)) throw new Error("Preview unavailable");
-      setPreview({ ...data, intent: crypto.randomUUID() });
+      setPreview({ ...data, intent: crypto.randomUUID(), groups: audience === "selected_groups" ? selectedGroups : [] });
     } catch {
       setError("These fields or this audience are no longer eligible. Check your selection and try again.");
     } finally {
@@ -146,7 +190,7 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
     try {
       const { error } = await supabase.rpc("publish_feed_record_story", {
         expected_owner: owner, intent: preview.intent, requested_fields: selected,
-        requested_audience: preview.audience, confirmation: preview.confirmation,
+        requested_audience: preview.audience, confirmation: preview.confirmation, requested_groups: preview.groups,
       });
       if (error) throw error;
       cancel();
@@ -180,6 +224,17 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
   }
 
   return <PlaybookCard title="Record accomplishments">
+    {feedGroups.length > 0 && <details>
+      <summary>My Feed groups</summary>
+      <ul>{feedGroups.map(group => <li key={group.membership_id}>
+        {group.name}{" "}
+        {!group.joined && <button type="button" disabled={busy || suspended}
+          onClick={() => void respondToGroup(group, true)}>Join Feed group</button>}{" "}
+        <button type="button" disabled={busy || suspended} onClick={() => void respondToGroup(group, false)}>
+          {group.joined ? "Leave Feed group" : "Decline invitation"}
+        </button>
+      </li>)}</ul>
+    </details>}
     {!options && <button type="button" disabled={busy || suspended} onClick={() => void choose()}>Share an accomplishment</button>}
     {options && <form onSubmit={showPreview}>
       <fieldset disabled={busy || suspended}>
@@ -208,11 +263,26 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
         )}
         <p><label>Record story audience <select value={audience} onChange={event => {
           setAudience(event.target.value as RecordStoryAudience);
+          setSelectedGroups([]);
           resetPreview();
         }}>
-          {Object.entries(recordStoryAudiences).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {Object.entries(recordStoryAudiences)
+            .filter(([key]) => key !== "selected_groups" || publisherGroups.length > 0 || audience === key)
+            .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label></p>
-        <button type="submit" disabled={!selected.length}>Preview Record story</button>{" "}
+        {audience === "selected_groups" && <div role="group" aria-label="Choose Feed groups">
+          {publisherGroups.length === 0 && <p>No Feed groups are currently available for you to publish to.</p>}
+          {publisherGroups.map(group => <label key={group.group_id} style={{ display: "block" }}>
+            <input type="checkbox" checked={selectedGroups.includes(group.group_id)}
+              disabled={selectedGroups.length >= 10 && !selectedGroups.includes(group.group_id)}
+              onChange={event => {
+                const checked = event.currentTarget.checked;
+                setSelectedGroups(current => checked ? [...current, group.group_id] : current.filter(id => id !== group.group_id));
+                resetPreview();
+              }} /> {group.name}
+          </label>)}
+        </div>}
+        <button type="submit" disabled={!selected.length || !groupSelectionReady}>Preview Record story</button>{" "}
         <button type="button" onClick={cancel}>Cancel sharing</button>
       </fieldset>
     </form>}
@@ -220,12 +290,16 @@ export default function RecordAccomplishmentStories({ owner, suspended, listEpoc
       <h3>Recipient preview</h3>
       <p>{recordStoryAudiences[preview.audience]}</p>
       {preview.audience === "friends" && <p>Current eligible accepted connections included in this confirmation can read the story.</p>}
+      {preview.audience === "selected_groups" && <p>
+        Eligible members of these Feed groups can read the story while their access remains active.{" "}
+        {publisherGroups.filter(group => preview.groups.includes(group.group_id)).map(group => group.name).join(", ")}
+      </p>}
       {preview.audience === "public" && <p>Anyone with the link can read the approved fields without signing in.</p>}
       <dl>{preview.fields.map(({ field, value }) => <div key={field}>
         <dt>{recordPublicationFields[field]}</dt><dd>{value}</dd>
       </div>)}</dl>
       <label><input type="checkbox" disabled={busy || suspended} checked={confirmed} onChange={event => setConfirmed(event.currentTarget.checked)} /> I agree to share these fields in Feed with this audience.</label>{" "}
-      <button type="button" disabled={!confirmed || busy || suspended} onClick={() => void publish()}>Confirm Record story</button>
+      <button type="button" disabled={!confirmed || busy || suspended || !groupSelectionReady} onClick={() => void publish()}>Confirm Record story</button>
     </section>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
