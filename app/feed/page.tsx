@@ -201,7 +201,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   const [filter, setFilter] = useState<Category>("All");
   const [body, setBody] = useState("");
   const [category, setCategory] = useState<Category>("Community");
-  const [visibility, setVisibility] = useState<TimelineVisibility>("public");
+  const [visibility, setVisibility] = useState<TimelineVisibility>("private");
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreview, setPendingPreview] = useState<string | null>(null);
   const [pendingMediaKind, setPendingMediaKind] = useState<PendingMediaKind>(null);
@@ -389,7 +389,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
       });
       if (result.error) throw new Error(result.error.message);
       const publishedVisibility = visibility;
-      setBody(""); clearPendingMedia(); setCategory("Community"); setVisibility("public");
+      setBody(""); clearPendingMedia(); setCategory("Community"); setVisibility("private");
       await load();
       setMessage(publishedVisibility === "private" ? "Story saved to your private timeline." : (isVideo ? "Video story published to the public Playbook feed." : "Story published to the public Playbook feed."));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Story could not be published."); }

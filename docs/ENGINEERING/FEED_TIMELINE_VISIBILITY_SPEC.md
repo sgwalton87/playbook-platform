@@ -19,6 +19,8 @@ Define the canonical Phase 6 Timeline Visibility behavior for public and owner-p
 
 ## Composer behavior
 
+Each new Feed draft starts at Only me, including after publication. Choose Public explicitly to publish to the public Feed or attach public media.
+
 The authenticated composer shall offer:
 
 - `Public` — visible in authenticated and public Feed experiences.
