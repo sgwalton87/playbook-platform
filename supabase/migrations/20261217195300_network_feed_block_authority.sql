@@ -239,7 +239,14 @@ $$;
 revoke all on function private.can_read_feed_reply_author(uuid) from public,anon,authenticated;
 grant execute on function private.can_read_feed_reply_author(uuid) to authenticated;
 
-create policy feed_comments_respect_user_blocks
+alter policy feed_comments_select_visible_post
 on public.feed_post_comments
-as restrictive for select to authenticated
-using (private.can_read_feed_reply_author(user_id));
+using (
+  private.can_read_feed_reply_author(user_id)
+  and exists (
+    select 1
+    from public.feed_posts fp
+    where fp.id=feed_post_comments.post_id
+      and (fp.visibility='public' or fp.user_id=(select auth.uid()))
+  )
+);

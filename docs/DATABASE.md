@@ -7,7 +7,7 @@ This handbook documents database conventions, schema responsibilities, security 
 
 The [mentor directory block policy](../supabase/migrations/20261217185000_mentor_directory_block_authority.sql) removes searchable support directory rows from authenticated list and direct reads when either account has blocked the other. The policy uses the caller's session and the existing block predicate. Owners retain access to their unpublished directory evidence. Unrelated viewers retain access to searchable rows. Removing a block restores matching only if the directory entry is still published and no reverse block remains.
 
-The [Network and Feed block migration](../supabase/migrations/20261217195300_network_feed_block_authority.sql) applies the same bidirectional block check to Network suggestions, new connection requests and acceptance of pending requests. Recipients can still decline a pending request. A restrictive authenticated read policy hides replies from blocked authors even when an unrelated account owns the parent story. The parent story's visibility and report access remain governed by their existing policies.
+The [Network and Feed block migration](../supabase/migrations/20261217195300_network_feed_block_authority.sql) applies the same bidirectional block check to Network suggestions, new connection requests and acceptance of pending requests. Recipients can still decline a pending request. The canonical authenticated comment read policy hides replies from blocked authors even when an unrelated account owns the parent story. The parent story's visibility and report access remain governed by their existing policies.
 
 ## Record accomplishment stories · December 17, 2026
 
