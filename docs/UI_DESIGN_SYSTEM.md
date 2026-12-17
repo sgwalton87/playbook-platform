@@ -212,3 +212,7 @@ The Transcript page requires successful profile, A–G, credential and activity 
 ### Transcript activity hours
 
 Show reported activity hours as recorded, including zero and fractional values. In the Transcript table, use a dash when hours are unavailable. In the PDF preview, identify the hours as not reported. Apply the same source-field priority as the Record export.
+
+### Scholar primary navigation
+
+Keep Home, Feed, Network, Inbox, and Profile available in the Scholar and Scholar-Athlete desktop sidebar and fixed mobile bar. Home uses the existing role destination. Keep education links and Starting Five in the desktop sidebar and the mobile More tools menu. The mobile shell reserves room below content for the fixed bar.

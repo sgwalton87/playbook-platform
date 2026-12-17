@@ -1,0 +1,42 @@
+.scholarTools {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .scholarShell:global(.playbook-app-shell) {
+    padding-bottom: calc(var(--pb-mobile-nav-height) + 24px + env(safe-area-inset-bottom));
+  }
+
+  .scholarPrimary:global(.playbook-mobile-bottom-nav) {
+    position: fixed;
+    inset-inline: 10px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    margin: 0;
+  }
+
+  .scholarTools {
+    display: block;
+    margin: 8px 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--pb-border);
+    border-radius: 12px;
+    background: var(--pb-white);
+    color: var(--pb-navy);
+  }
+
+  .scholarTools summary {
+    cursor: pointer;
+    font-weight: 700;
+  }
+
+  .scholarTools nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-top: 8px;
+  }
+
+  .scholarTools a {
+    color: inherit;
+  }
+}
