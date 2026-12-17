@@ -9,7 +9,8 @@ type Row = Record<string, unknown>;
 const rows: Record<string, Row[]> = {
   profiles: [
     { id: "a", role: "scholar", onboarding_completed: true, grade: "", weighted_gpa: null, gpa: null },
-    { id: "b", role: "scholar", onboarding_completed: true, grade: "11", weighted_gpa: 0 },
+    { id: "b", role: "scholar", onboarding_completed: true, grade: "11", weighted_gpa: 0, gpa: 3.2, unweighted_gpa: 3.4 },
+    { id: "c", role: "scholar", onboarding_completed: true, grade: "12", unweighted_gpa: 3.5 },
     { id: "staff", role: "mentor", onboarding_completed: true },
   ],
   learning_credentials: [
@@ -27,15 +28,20 @@ const rows: Record<string, Row[]> = {
 function session(owner: string | null, currentOwner: string | null = owner) {
   const from = vi.fn((table: string) => {
     let data = rows[table];
+    let fields: string[] = [];
+    const project = (row: Row) => Object.fromEntries(fields.map(field => [field, row[field]]));
     const query = {
-      select: vi.fn(() => query),
+      select: vi.fn((selection: string) => {
+        fields = selection.split(",");
+        return query;
+      }),
       eq: vi.fn((key: string, value: string) => {
         data = data.filter(row => row[key] === value);
         return query;
       }),
       order: vi.fn(() => query),
-      limit: vi.fn(async () => ({ data, error: null })),
-      maybeSingle: vi.fn(async () => ({ data: data[0] ?? null, error: null })),
+      limit: vi.fn(async () => ({ data: data.map(project), error: null })),
+      maybeSingle: vi.fn(async () => ({ data: data[0] ? project(data[0]) : null, error: null })),
     };
     return query;
   });
@@ -75,6 +81,13 @@ describe("private Scholarship Finder evidence", () => {
       leadership: [],
       service: ["B-only service"],
     });
+  });
+
+  it("returns the unweighted GPA when the other GPA fields are missing", async () => {
+    session("c");
+    const response = await GET(request("c"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ gradeLevel: "12", reportedGpa: 3.5 });
   });
 
   it("denies another account's header, any owner query, and unexpected roles", async () => {

@@ -10,7 +10,7 @@
     "app/globals.css",
     "components/shell/UnifiedAppShell.tsx"
   ],
-  "routeCount": 144,
+  "routeCount": 145,
   "state": "TARGET_BOUND_IMPLEMENTATION_PENDING",
   "certificationBoundary": "No visual implementation or approval is inferred.",
   "patterns": {
@@ -124,6 +124,7 @@
     "/scholar-athlete-os": "dashboard",
     "/scholar-network": "workspace",
     "/scholarships": "checklist",
+    "/scholarships/evidence": "checklist",
     "/start": "access",
     "/store": "availability",
     "/store-v2": "workspace",

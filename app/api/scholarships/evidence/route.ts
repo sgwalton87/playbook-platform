@@ -35,7 +35,7 @@ export async function GET(request: Request) {
 
   try {
     const [profile, credentials, badges, activities] = await Promise.all([
-      supabase.from("profiles").select("grade,weighted_gpa,gpa").eq("id", owner).maybeSingle(),
+      supabase.from("profiles").select("grade,weighted_gpa,gpa,unweighted_gpa").eq("id", owner).maybeSingle(),
       readRows("learning_credentials", "id,credential_name", "user_id"),
       readRows("achievement_badges", "id,badge_name", "user_id"),
       readRows("student_activities", "id,activity_name,activity_type", "student_id"),

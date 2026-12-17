@@ -25,7 +25,9 @@ export function projectScholarshipEvidence(
   }
   return {
     gradeLevel: recordedText(profile.grade),
-    reportedGpa: academicNumber(profile.weighted_gpa) ?? academicNumber(profile.gpa),
+    reportedGpa: academicNumber(profile.weighted_gpa)
+      ?? academicNumber(profile.gpa)
+      ?? academicNumber(profile.unweighted_gpa),
     credentials: scholarshipCertificateLabels(
       credentials.map(row => ({ id: row.id, certificate_name: row.credential_name })),
     ),
