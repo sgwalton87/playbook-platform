@@ -167,7 +167,8 @@ export default function AdminPage() {
       />
 
       <Link href="/admin/morning-review">Morning review</Link>{" "}
-      <Link href="/admin/mission-atlas">Mission atlas</Link>
+      <Link href="/admin/mission-atlas">Mission atlas</Link>{" "}
+      <Link href="/admin/record-publication">Public Record review</Link>
       {process.env.NEXT_PUBLIC_WORKSHOP_FINANCE==="enabled"&&<a href="/admin/workshop-finance">Workshop accounts</a>}
       <BrandVerificationDocumentLibrary />
 

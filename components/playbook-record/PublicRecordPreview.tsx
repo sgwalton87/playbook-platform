@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { isRecordPublicationOption, recordPublicationFields, type RecordPublicationOption } from "@/lib/record/publication";
 
@@ -39,18 +39,6 @@ export default function PublicRecordPreview({ owner }: { owner: string }) {
     setPreview(null);
     setConfirmed(false);
   }
-  useEffect(() => {
-    const listener = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user.id === owner) return;
-      setPublication(null);
-      setSelected([]);
-      setPreview(null);
-      setConfirmed(false);
-      setMessage("");
-    });
-    return () => listener.data.subscription.unsubscribe();
-  }, [owner]);
-
   async function openPreview() {
     setBusy(true);
     setError("");

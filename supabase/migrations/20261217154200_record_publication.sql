@@ -1,5 +1,5 @@
--- Record publication v1. Trusted evidence writers are provisioned separately.
--- Neither Scholar sessions nor the application service role can assert eligibility.
+-- Record publication v1. Reviewer decisions use the governed Review Center.
+-- Scholar sessions and the application service role cannot assert eligibility.
 create table private.record_publication_authority (
   scholar_id uuid not null references public.profiles(id) on delete cascade,
   decision_id uuid primary key,
@@ -16,6 +16,7 @@ create table private.record_publication_values (
   source_id uuid not null,
   field text not null check (field in ('display_name','service_title','service_hours',
     'leadership_title','skill_label','work_title','project_title')),
+  source_revision bytea not null,
   label text,
   hours numeric,
   valid_until timestamptz not null,
@@ -58,6 +59,34 @@ language sql stable set search_path = '' as $$
   );
 $$;
 
+create function private.record_publication_source_revision(owner_id uuid, source_id uuid, field_name text)
+returns bytea language plpgsql stable set search_path = '' as $$
+declare
+  revision jsonb;
+begin
+  if field_name = 'display_name' and source_id = owner_id then
+    select jsonb_build_array(p.full_name,p.profile_visibility,c.consented_at) into revision
+      from public.profiles p join public.public_profile_publication_consents c on c.scholar_id = p.id
+      where p.id = owner_id and p.profile_visibility = 'public'
+        and c.consent_version = 'public-profile-v1' and c.revoked_at is null;
+  elsif field_name in ('service_title','service_hours') then
+    select to_jsonb(a) into revision from public.student_activities a
+      where a.id = source_id and a.student_id = owner_id and a.verified;
+  elsif field_name in ('leadership_title','skill_label','work_title','project_title') then
+    select to_jsonb(a) into revision from public.achievements a
+      join public.playbook_records r on r.id = a.record_id
+      where a.id = source_id and r.profile_id = owner_id and r.status = 'active'
+        and r.deleted_at is null and a.deleted_at is null
+        and case field_name
+          when 'leadership_title' then a.category = 'leadership'
+          when 'work_title' then a.category = 'career'
+          else true
+        end;
+  end if;
+  return sha256(convert_to(revision::text,'UTF8'));
+end;
+$$;
+
 create function private.record_publication_options(owner_id uuid)
 returns table (key text, field text, value jsonb)
 language sql stable set search_path = '' as $$
@@ -75,6 +104,7 @@ language sql stable set search_path = '' as $$
   select v.id::text, v.field, case when v.field = 'service_hours' then to_jsonb(v.hours) else to_jsonb(v.label) end
     from private.record_publication_values v
     where v.scholar_id = owner_id and v.revoked_at is null and v.valid_until > now()
+      and v.source_revision = private.record_publication_source_revision(v.scholar_id,v.source_id,v.field)
       and (v.field <> 'display_name' or exists (
         select 1 from public.profiles p join public.public_profile_publication_consents c on c.scholar_id = p.id
         where p.id = owner_id and p.profile_visibility = 'public'
@@ -247,3 +277,120 @@ create trigger retire_record_publication_on_activity_update
 
 revoke all on function private.record_publication_withdraw_only(), private.retire_record_publication_on_profile_change(),
   private.retire_record_publication_on_activity_change() from public, anon, authenticated, service_role;
+
+create table private.record_publication_reviews (
+  id uuid primary key default gen_random_uuid(),
+  scholar_id uuid references public.profiles(id) on delete set null,
+  reviewed_by uuid references public.profiles(id) on delete set null,
+  intake_reference uuid not null,
+  action text not null check (action in ('verify_adult','verify_guardian','revoke_eligibility','approve_field','revoke_field')),
+  affected_id uuid not null,
+  reviewed_at timestamptz not null default now()
+);
+alter table private.record_publication_reviews enable row level security;
+revoke all on private.record_publication_reviews from public, anon, authenticated, service_role;
+
+create function public.can_review_record_publication()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select private.current_user_is_verification_reviewer() and exists (
+    select 1 from public.profiles p join auth.users u on u.id = p.id
+    where p.id = auth.uid() and p.is_active is true
+      and (u.banned_until is null or u.banned_until <= now())
+  );
+$$;
+
+create function public.review_record_publication(
+  scholar uuid, review_reference uuid, review_action text, expires_at timestamptz default null,
+  source uuid default null, field_name text default null, approved_label text default null
+)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  receipt uuid;
+  affected uuid;
+  revision bytea;
+  verified_hours numeric;
+begin
+  if public.can_review_record_publication() is distinct from true or auth.uid() = scholar then
+    raise exception 'Independent active verification reviewer required' using errcode = '42501';
+  end if;
+  if review_reference is null or review_action is null then
+    raise exception 'A completed verification case is required' using errcode = '22023';
+  end if;
+  perform 1 from public.profiles where id = scholar for update;
+  if not found then
+    raise exception 'Review target unavailable' using errcode = '22023';
+  end if;
+  if review_action in ('verify_adult','verify_guardian','approve_field') then
+    if not private.record_publication_learner(scholar) or expires_at is null
+      or expires_at <= now() or not isfinite(expires_at) then
+      raise exception 'Current learner and finite future validity required' using errcode = '22023';
+    end if;
+  end if;
+
+  if review_action in ('verify_adult','verify_guardian','revoke_eligibility') then
+    if source is not null or field_name is not null or approved_label is not null then
+      raise exception 'Eligibility review takes no field values' using errcode = '22023';
+    end if;
+    update private.record_publication_authority a set revoked_at = now()
+      where a.scholar_id = scholar and a.revoked_at is null returning a.decision_id into affected;
+    if review_action <> 'revoke_eligibility' then
+      affected := gen_random_uuid();
+      insert into private.record_publication_authority(scholar_id,decision_id,valid_until)
+        values(scholar,affected,expires_at);
+    end if;
+  elsif review_action in ('approve_field','revoke_field') then
+    if source is null or field_name is null or field_name not in ('display_name','service_title',
+      'service_hours','leadership_title','skill_label','work_title','project_title') then
+      raise exception 'Select an eligible source and field' using errcode = '22023';
+    end if;
+    if review_action = 'approve_field' then
+      revision := private.record_publication_source_revision(scholar,source,field_name);
+      if revision is null then
+        raise exception 'Current approved source required' using errcode = '22023';
+      end if;
+      if field_name = 'service_hours' then
+        if approved_label is not null then
+          raise exception 'Service hours use the validated source aggregate' using errcode = '22023';
+        end if;
+        select a.volunteer_hours into verified_hours from public.student_activities a
+          where a.id = source and a.student_id = scholar and a.verified;
+        if verified_hours is null then
+          raise exception 'Validated volunteer hours required' using errcode = '22023';
+        end if;
+      elsif approved_label is null or approved_label !~ '[^[:space:]]'
+        or length(approved_label) > 120 or approved_label ~ '[[:cntrl:]@]'
+        or approved_label ~* 'https?://|www\.' then
+        raise exception 'A reviewed public-safe label is required' using errcode = '22023';
+      elsif field_name = 'display_name' and exists (
+        select 1 from public.profiles p where p.id = scholar
+        and lower(btrim(p.full_name)) = lower(btrim(approved_label))
+      ) then
+        raise exception 'Use a designated public display name' using errcode = '22023';
+      end if;
+    end if;
+    update private.record_publication_values v set revoked_at = now()
+      where v.scholar_id = scholar and v.source_id = source and v.field = field_name and v.revoked_at is null
+      returning v.id into affected;
+    if review_action = 'approve_field' then
+      insert into private.record_publication_values(scholar_id,source_id,field,source_revision,label,hours,valid_until)
+        values(scholar,source,field_name,revision,btrim(approved_label),verified_hours,expires_at)
+        returning id into affected;
+    end if;
+  else
+    raise exception 'Unknown review action' using errcode = '22023';
+  end if;
+
+  if affected is null then
+    raise exception 'There is no active decision to revoke' using errcode = '22023';
+  end if;
+  insert into private.record_publication_reviews(scholar_id,reviewed_by,intake_reference,action,affected_id)
+    values(scholar,auth.uid(),review_reference,review_action,affected)
+    returning id into receipt;
+  return receipt;
+end;
+$$;
+revoke all on function private.record_publication_source_revision(uuid,uuid,text) from public, anon, authenticated, service_role;
+revoke all on function public.can_review_record_publication(),
+  public.review_record_publication(uuid,uuid,text,timestamptz,uuid,text,text) from public, anon, authenticated, service_role;
+grant execute on function public.can_review_record_publication(),
+  public.review_record_publication(uuid,uuid,text,timestamptz,uuid,text,text) to authenticated;
