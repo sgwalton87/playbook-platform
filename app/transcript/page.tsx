@@ -1,4 +1,6 @@
 "use client";
+
+import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -33,17 +35,19 @@ export default function TranscriptPage() {
       if (attempt !== generation.current) return;
       if (error) throw new Error();
       if (!u.user) { router.replace("/login"); return; }
-      const results = await Promise.all([
+      const [profileResult, agResult, credentials, activityResult] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", u.user.id).single(),
         supabase.from("ag_progress").select("*").eq("user_id", u.user.id).order("updated_at", { ascending: false }),
-        supabase.from("learning_credentials").select("id,course_slug,credential_name,issued_at,evidence").eq("user_id", u.user.id),
+        loadCourseCredentialRecords(supabase, u.user.id, { fields: "evidence" }),
         supabase.from("student_activities").select("*").eq("student_id", u.user.id),
       ]);
       if (attempt !== generation.current) return;
-      if (results.some(result => result.error || result.data == null)) throw new Error();
-      const [{ data: p }, { data: ag }, { data: credentials }, { data: acts }] = results;
+      if ([profileResult, agResult, activityResult].some(result => result.error || result.data == null)) throw new Error();
+      const { data: p } = profileResult;
+      const { data: ag } = agResult;
+      const { data: acts } = activityResult;
       if (!Array.isArray(ag) || !Array.isArray(credentials) || !Array.isArray(acts)) throw new Error();
-      const certs = (credentials || []).map((credential: LegacyValue) => ({
+      const certs = credentials.map((credential) => ({
         id: credential.id,
         course_slug: credential.course_slug,
         certificate_name: credential.credential_name,
@@ -167,11 +171,11 @@ export default function TranscriptPage() {
               </table>
             </div>
           </PlaybookCard>
-          {certificates.length > 0 && <PlaybookCard title="Playbook Verified Credentials">
+          {certificates.length > 0 && <PlaybookCard title="Playbook Course Certificates">
             <div className={styles.scroll} role="region" aria-label="Credentials" tabIndex={0}>
               <table><thead><tr><th>Credential</th><th>Issued</th><th>Status</th></tr></thead>
                 <tbody>{certificates.map(c => <tr key={c.id}><th scope="row">{c.certificate_name || c.course_slug}</th>
-                  <td data-label="Issued">{c.issued_at ? new Date(c.issued_at).toLocaleDateString() : "—"}</td><td data-label="Status">Evidence-backed</td></tr>)}</tbody>
+                  <td data-label="Issued">{c.issued_at ? new Date(c.issued_at).toLocaleDateString() : "—"}</td><td data-label="Status">Completion recorded</td></tr>)}</tbody>
               </table>
             </div>
           </PlaybookCard>}

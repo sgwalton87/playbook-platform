@@ -10,7 +10,7 @@ vi.mock("@/lib/supabaseClient",()=>({supabase:{
   from(table:string) {
     const read=()=>table===state.fail ? {data:null,error:{message:"private failure"}} :
       {data:table==="profiles"?{id:"owner"}:table==="student_activities"?state.activities:[],error:null};
-    const q={select:()=>q,eq:()=>q,single:read,order:read,...read()};
+    const q={select:()=>q,eq:()=>q,single:read,order:()=>q,limit:read,...read()};
     return q;
   }
 }}));

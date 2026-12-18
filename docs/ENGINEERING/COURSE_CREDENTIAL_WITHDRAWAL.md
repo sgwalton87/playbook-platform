@@ -1,6 +1,6 @@
 # M40 decision proposal: Course credential withdrawal
-**Owner:** Playbook Learning Operations (policy); Playbook Engineering (implementation)  
-**Updated:** December 18, 2026  
+**Owner:** Playbook Learning Operations (policy); Playbook Engineering (implementation)
+**Updated:** December 18, 2026
 **Status:** Proposed policy with an executable authorization and isolated persistence contracts; no live privileges or withdrawal endpoint.
 
 ## The decision
@@ -36,7 +36,8 @@ Suggested notice: “We found a possible issue with a course certificate and wan
 - The [authorization contract](../../tests/unit/learning/credential-withdrawal-policy.test.ts) rehearses named, separate and currently scoped decision makers.
 - The [persistence rehearsal](../../tests/unit/learning/credential-withdrawal-persistence.test.ts) uses an in-memory Postgres engine and the existing learning schema. It proves that a privileged fixture caller can append a withdrawal and restoration; identical retries replay the receipt, conflicts and stale versions fail, and the issuance row and seeded coin/XP history stay byte-for-byte equivalent as JSON. Browser roles cannot read or call the private fixture, and ordinary writes cannot rewrite its history.
 - The isolated database also projects current standing from the same history snapshot. The owner can see a withdrawn certificate in history while an active-only consumer excludes it. A restored certificate is current again under the original ID, and a different or absent learner sees no record. The fixture read remains private and calls the synthetic auth boundary only.
-- Production-shaped Record learning export, full Record export and scholarship evidence now share [one owner-scoped issuance reader](../../lib/scholar/course-credential-records.ts). It preserves existing response shapes and is deliberately not a live standing reader yet. It will not turn a history row into an active-status badge. The Vault, Transcript, course and NIL screens still read issuance separately and are explicit follow-up work, not deployed changes.
+- The Certificate Vault, transcript (including its PDF source), Record learning export, full Record export, scholarship evidence, course catalog/detail, and NIL preparation all use [one owner-scoped issuance reader](../../lib/scholar/course-credential-records.ts). Its callers choose the minimum fields they need and maintain their existing response shape. NIL uses an exact course and selects only the issuance ID. On lookup failure the reader fails closed, not as an empty result; the Vault and transcript distinguish completion history from third-party verification. The display-only scope from [draft #488](https://github.com/sgwalton87/playbook-platform/pull/488) overlaps with this branch; coordinate review and merge order rather than merging both as-is.
+- This is a shared **issuance** path, not a live standing source. Badge-to-credential attribution, share/verifier and active eligibility cannot be switched until an authenticated production-quality standing source is built and approved. Do not infer active standing from the presence of an old row, infer a withdrawal from a missing badge, or treat test-only SQL as a migration.
 - The storage code is deliberately outside migrations and takes no production traffic. The executable contracts do not yet communicate through an authenticated service. The rehearsal uses a row lock to serialize writes by design; it does not simulate two distinct hosted database connections racing. A production migration must address retention and authorized erasure before referencing real issuances, then prove true concurrent and outbox behavior in isolation.
 
 ### Required checks
