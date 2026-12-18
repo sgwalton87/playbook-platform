@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePlaybookRole, type PlaybookRole } from "@/lib/roles/registry";
+import { isMentorGoal, isMentorModality } from "@/lib/mentor-directory-fit";
 import { requireUser } from "@/lib/supabase/server";
 
 type MentorDirectoryProfile = {
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
     const role = req.nextUrl.searchParams.get("role") || "";
     const { data: ownProfile, error: ownProfileError } = await supabase
       .from("support_directory_profiles")
-      .select("mentor_availability")
+      .select("id,mentor_availability,mentor_goals,mentor_modalities")
       .eq("user_id", user.id)
       .eq("searchable", true)
       .maybeSingle();
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
 
     let query = supabase
       .from("support_directory_profiles")
-      .select("id,user_id,role,display_name,organization,expertise,searchable,created_at,mentor_availability")
+      .select("id,user_id,role,display_name,organization,expertise,searchable,created_at,mentor_availability,mentor_goals,mentor_modalities")
       .eq("searchable", true)
       .or("mentor_availability.is.null,mentor_availability.eq.open")
       .order("display_name");
@@ -65,6 +66,22 @@ export async function PATCH(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
   const body = await req.json().catch(() => null);
+  if (body?.fit !== undefined) {
+    const goals = body.fit?.goals;
+    const modalities = body.fit?.modalities;
+    if (!Array.isArray(goals) || !goals.every(isMentorGoal) ||
+        !Array.isArray(modalities) || !modalities.every(isMentorModality)) {
+      return NextResponse.json({ error: "Choose valid mentoring goals and modalities." }, { status: 400 });
+    }
+    const { data: updated, error } = await supabase.rpc("set_mentor_directory_fit", {
+      goals: [...new Set(goals)],
+      modalities: [...new Set(modalities)],
+    });
+    if (error) return NextResponse.json({ error: "Unable to save mentoring fit." }, { status: 500 });
+    if (!updated) return NextResponse.json({ error: "A searchable directory profile is required." }, { status: 403 });
+    return NextResponse.json({ ok: true });
+  }
+
   const availability = body?.availability;
   if (availability !== null && availability !== "open" && availability !== "at_capacity") {
     return NextResponse.json({ error: "Choose a valid availability status." }, { status: 400 });
