@@ -2,14 +2,20 @@ import React from "react";
 import {Document,Page,Text,View,pdf} from "@react-pdf/renderer";
 export type Section={title:string;lines:string[];newPage?:boolean};
 type Fields=Record<string,string|number|null>;
-export function scholarSections(record:{summary?:string|null;achievements?:Fields[];activities?:Fields[];requirements?:Fields[];credentials?:Fields[];badges?:Fields[]}):Section[]{
+export function scholarSections(record:{summary?:string|null;exportedAt?:string;achievements?:Fields[];activities?:Fields[];requirements?:Fields[];credentials?:Fields[];badges?:Fields[]}):Section[]{
   const join=(...parts:unknown[])=>parts.filter(v=>v!==null&&v!==undefined&&v!=="").join("   /   ");
+  const timestamp=record.exportedAt ? Date.parse(record.exportedAt) : NaN;
+  const credentialLines=record.credentials?.length ? [
+    `${Number.isFinite(timestamp) ? "Record export: "+new Date(timestamp).toISOString()+" (UTC). " : ""}This PDF is a snapshot and does not verify current standing.`,
+    ...record.credentials.map(c=>join(c.name,c.issuedAt?.toString().slice(0,10),
+      c.standing==="withdrawn" ? "Withdrawn in this snapshot" : c.standing==="active" ? "Active in this snapshot" : "Standing not recorded")),
+  ] : [];
   return [
     {title:"My story",lines:record.summary?[record.summary]:[]},
     {title:"Achievements",lines:(record.achievements??[]).map(a=>join(a.title,a.category,a.savedAt?.toString().slice(0,10),a.description))},
     {title:"Activities",lines:(record.activities??[]).map(a=>join(a.name,a.hours==null?null:a.hours+" hours"))},
     {title:"A-G progress",lines:(record.requirements??[]).map(a=>join(a.subject,(a.yearsCompleted??"—")+" of "+(a.yearsRequired??"—")+" years"))},
-    {title:"Credentials",lines:(record.credentials??[]).map(a=>join(a.name,a.issuedAt?.toString().slice(0,10)))},
+    {title:"Credentials",lines:credentialLines},
     {title:"Badges",lines:(record.badges??[]).map(a=>String(a.name??"Untitled badge"))}
   ].filter(s=>s.lines.length);
 }
