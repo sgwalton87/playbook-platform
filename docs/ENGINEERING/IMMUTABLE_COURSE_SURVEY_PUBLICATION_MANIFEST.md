@@ -1,0 +1,11 @@
+# Immutable published manifests for course survey timing
+
+- **Owner:** Playbook OS Engineering
+- **Last updated:** December 18, 2026
+- **Purpose:** Provide a trustworthy revision source for staged content delivery and exact-revision completion.
+
+The private publisher persists immutable revision metadata: course title, ordered module keys/titles, required flags, and approved SHA-256 digests of module content. Neither lesson bodies nor learner/response records are stored in this registry. An ordered, append-only publication/withdrawal stream controls which exact revision can currently be read. SQL serializes the stream per course; exact retries never reopen a withdrawn or superseded revision, changed metadata cannot overwrite a revision, and incorrect sequence gaps fail closed. Clients have no schema/table/function access. Separate server reader and publisher ports require injected trusted enrollment/scope and publication authorization, respectively, and neither is configured or routed in the app.
+
+The reader returns two separate shapes: only allowlisted titles/keys for staged learner metadata (#504), and private required-set/digest metadata for completion eligibility (#506). A separate server-only lookup provides the current pinned lesson digest to the future content delivery provider; never place it in learner metadata. It does not assert who recited or completed a lesson. Do not derive current revision or completion from mutable course rows, old awards, historical unversioned progress, or timestamps. The next separate source is an append-only module-event ledger pinned to verified enrollment, current publication and trusted module completion/revocation events. When binding it, acquire the course publication lock before the learner/revision lock; verify pinned module digest before releasing actual content or crediting authoritative evidence, and do not persist bodies in this registry.
+
+No runtime provider, public API, UI change, rollout switch, student data, live migration, mark of approval or change to learning/credential behavior. Real activation requires authoritative publisher/enrollment and content bindings, current revocation handling, full migration/head checks and a signed-in staged browser proof of revision switch/withdrawal, skip and after eligibility.
