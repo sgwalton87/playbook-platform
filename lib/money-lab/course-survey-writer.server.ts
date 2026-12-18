@@ -8,6 +8,8 @@ type Answers = Readonly<Record<string, string>>;
 type Disposition = "submitted" | "skipped";
 type Scope = Readonly<{
   participantKey: string;
+  /** Affirmative server-side authorization for within-revision measurement only. */
+  allowCoursePairing?: true;
   courseSlug: string;
   revision: string;
   phase: Phase;
@@ -25,6 +27,7 @@ type WriteRequest = Readonly<{
 type PrivateWrite = Readonly<{
   receipt: Readonly<{
     slot: string;
+    pairingKey: string | null;
     courseSlug: string;
     revision: string;
     phase: Phase;
@@ -111,12 +114,16 @@ export function createPrivateCourseSurveyWriter(dependencies: PrivateDependencie
         scope.participantKey, scope.courseSlug, scope.revision, scope.phase,
       ]);
       const survey = { id: scope.survey.id, version: scope.survey.version };
+      const pairingKey = answers && scope.allowCoursePairing === true
+        ? digest("playbook-course-survey-pairing-v1", [scope.participantKey, scope.courseSlug, scope.revision])
+        : null;
       const fingerprint = digest("playbook-course-survey-payload-v1", [
         slot, survey.id, survey.version, request.disposition, answers ? Object.entries(answers) : null,
+        ...(pairingKey ? [pairingKey] : []),
       ]);
       const result = await dependencies.writeOnce({
         receipt: {
-          slot, courseSlug: scope.courseSlug, revision: scope.revision,
+          slot, pairingKey, courseSlug: scope.courseSlug, revision: scope.revision,
           phase: scope.phase, survey, disposition: request.disposition, fingerprint,
         },
         response: answers ? { answers } : null,
