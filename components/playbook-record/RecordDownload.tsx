@@ -68,7 +68,7 @@ function OwnerDownload({owner,learning=false}:Options) {
           (!learning && (typeof data.exportedAt !== "string" || !(data.summary===null || typeof data.summary==="string")))) throw new Error();
       const {makePdf,scholarSections}=await import("@/lib/playbook-record/print");
       const title=learning?"My learning record":"My Scholar Record";
-      const content=scholarSections(learning?{requirements:data.requirements,credentials:data.credentials,badges:data.badges}:data);
+      const content=scholarSections(learning?{exportedAt:data.exportedAt,requirements:data.requirements,credentials:data.credentials,badges:data.badges}:data);
       const blob=await makePdf(title,content,studentNote);
       if(controller.signal.aborted)return;
       close.current=previewFile(blob,learning?"playbook-learning.pdf":"playbook-scholar-record.pdf",{title,sections:content,note:studentNote});
