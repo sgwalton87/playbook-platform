@@ -63,8 +63,9 @@ export function createAuthenticatedCourseSurveySubmission(binding: Binding | nul
           || snapshot.timing.revision !== snapshot.publishedRevision) return "unavailable";
 
         const before = request.phase === "before";
-        if (before ? snapshot.timing.state !== "verified-before-first-content"
+        if (before ? snapshot.timing.state === "unknown"
           : snapshot.timing.state !== "verified-completed") return "unavailable";
+        const replayOnly = before && snapshot.timing.state !== "verified-before-first-content";
 
         const survey = before ? snapshot.mapping.before : snapshot.mapping.after;
         const writer = createPostgresCourseSurveyWriter({
@@ -74,6 +75,7 @@ export function createAuthenticatedCourseSurveySubmission(binding: Binding | nul
             participantKey: user.id, courseSlug, revision: snapshot.publishedRevision,
             phase: request.phase, survey,
             allowCoursePairing: snapshot.approvedCoursePairing,
+            access: replayOnly ? "replay-only" : undefined,
           }),
         }, query);
         return writer({ ...request, courseSlug, revision: snapshot.publishedRevision, survey });

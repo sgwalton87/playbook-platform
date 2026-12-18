@@ -10,6 +10,7 @@ type Scope = Readonly<{
   participantKey: string;
   /** Affirmative server-side authorization for within-revision measurement only. */
   allowCoursePairing?: true;
+  access?: "replay-only";
   courseSlug: string;
   revision: string;
   phase: Phase;
@@ -44,6 +45,8 @@ type PrivateDependencies = Readonly<{
   /** Derive scope from authoritative authenticated enrollment and course survey lifecycle. */
   authorize: (input: Readonly<{ courseSlug: string; phase: Phase }>) => Promise<Scope | null>;
   validateAnswers: (survey: SurveyRef, answers: Answers) => boolean;
+  /** Read only the existing digest for the actor’s computed slot, never create a receipt. */
+  readFingerprint?: (slot: string) => Promise<string | null>;
   /** Service-only adapter. Atomic insert-if-absent on receipt.slot; never update on conflict.
    * Persist receipt and response together or neither. On duplicate return only winning digest.
    */
@@ -121,6 +124,11 @@ export function createPrivateCourseSurveyWriter(dependencies: PrivateDependencie
         slot, survey.id, survey.version, request.disposition, answers ? Object.entries(answers) : null,
         ...(pairingKey ? [pairingKey] : []),
       ]);
+      if (scope.access === "replay-only") {
+        const existing = await dependencies.readFingerprint?.(slot);
+        if (!existing) return "unavailable";
+        return equalDigest(fingerprint, existing) ? "replayed" : "conflict";
+      }
       const result = await dependencies.writeOnce({
         receipt: {
           slot, pairingKey, courseSlug: scope.courseSlug, revision: scope.revision,
