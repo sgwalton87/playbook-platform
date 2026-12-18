@@ -12,6 +12,7 @@ export interface CompassRecommendation {
 export interface CompassReport {
   score: number;
   provisional: boolean;
+  missingInputs: readonly string[];
   headline: string;
   summary: string;
   recommendations: CompassRecommendation[];

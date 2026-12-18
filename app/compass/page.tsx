@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabaseClient";
 
 export default function CompassPage() {
   const [owner, setOwner] = useState<string>();
+  const [generatedAt, setGeneratedAt] = useState<string>();
   const [courses, setCourses] = useState<LegacyValue[]>([]);
   const [dataState, setDataState] = useState<"loading" | "ready" | "error">("loading");
 
@@ -31,6 +32,7 @@ export default function CompassPage() {
         credits: Number(record.years_completed || 0) * 10,
         completed: Number(record.years_completed || 0) > 0,
       })));
+      setGeneratedAt(new Date().toISOString());
       setDataState("ready");
     }
     void loadRecord();
@@ -41,7 +43,7 @@ export default function CompassPage() {
     <>
 <main style={{minHeight:"100vh",background:"#F8F7F4",padding:36}}>
       <div style={{maxWidth:900,margin:"0 auto"}}>
-        <CompassCoreCard courses={courses} dataState={dataState} owner={owner} />
+        <CompassCoreCard courses={courses} dataState={dataState} owner={owner} generatedAt={generatedAt} />
         {owner && <>
           <CompassEvidence key={owner} owner={owner} />
           <p><Link href="/application-workspaces?view=request">Ask for application support</Link></p>

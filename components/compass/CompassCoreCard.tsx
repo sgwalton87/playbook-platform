@@ -2,9 +2,10 @@
 
 import { buildCompassReport } from "@/lib/compass";
 import CompassDeferral from "./CompassDeferral";
+import CompassRecommendationDetails from "./CompassRecommendationDetails";
 import { useMemo } from "react";
 
-export default function CompassCoreCard({ courses = [], trustScore, dataState = "ready", owner }: { courses?: LegacyValue[]; trustScore?: number; owner?: string; dataState?: "loading" | "ready" | "error" }) {
+export default function CompassCoreCard({ courses = [], trustScore, dataState = "ready", owner, generatedAt }: { courses?: LegacyValue[]; trustScore?: number; owner?: string; generatedAt?: string; dataState?: "loading" | "ready" | "error" }) {
   const report = useMemo(() => buildCompassReport({ courses, trustScore }), [courses, trustScore]);
 
   return (
@@ -40,6 +41,8 @@ export default function CompassCoreCard({ courses = [], trustScore, dataState = 
         {report.recommendations.map(rec => {
           const instructions = <>
             <p>{rec.explanation}</p>
+            {owner && <CompassRecommendationDetails recommendation={rec} missingInputs={report.missingInputs}
+              generatedAt={generatedAt} />}
             <ul>{rec.nextSteps.slice(0,3).map(step => <li key={step}>{step}</li>)}</ul>
           </>;
           return (

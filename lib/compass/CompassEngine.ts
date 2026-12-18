@@ -38,6 +38,7 @@ export function buildCompassReport(input: {
   return {
     score: reasoning.score,
     provisional: reasoning.provisional,
+    missingInputs: reasoning.missingInputs,
     headline: !reasoning.provisional && reasoning.score >= 75 ? "You are building strong momentum." : "Your Playbook is ready to grow.",
     summary: `${reasoning.provisional ? "Preliminary guidance reflects the available signals. Missing signals are excluded." : explainCompassScore(reasoning.score)} ${goals[0] || ""}`.trim(),
     recommendations,
