@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { requireUser } from "@/lib/supabase/server";
 import { createCourseSurveyApplication } from "../../../lib/money-lab/course-survey-application.server";
+import { createCourseSurveyReleasePublisher, createPrivateCourseSurveyReleaseProvider } from "../../../lib/money-lab/course-survey-release-store.server";
 import { createCourseSurveyRehearsal } from "../../../lib/money-lab/course-survey-rehearsal.server";
 
 vi.mock("server-only", () => ({}));
@@ -34,6 +35,7 @@ beforeAll(async () => {
     "supabase/migrations/20261218192342_course_survey_exact_revision_completion.sql",
     "supabase/migrations/20261218193234_course_survey_immutable_publication_manifest.sql",
     "supabase/migrations/20261218194553_course_survey_pinned_module_events.sql",
+    "supabase/migrations/20261218201550_course_survey_release_store.sql",
   ]) await db.exec(readFileSync(path, "utf8"));
 }, 30_000);
 afterAll(() => db.close());
@@ -187,15 +189,16 @@ describe("synthetic end-to-end course survey rehearsal", () => {
 });
 
 describe("default-unbound application disclosure and current coverage", () => {
-  function app(courseSlug: string, releaseId = "approved-release-one", ambiguous = false) {
+  function app(courseSlug: string, releaseId = "approved-release-one", ambiguous = false,
+    store?: ReturnType<typeof createPrivateCourseSurveyReleaseProvider>) {
     const mapping = { courseSlug, revision, before: { id: "fixture-before", version: 1 }, after: { id: "fixture-after", version: 1 } };
     return createCourseSurveyApplication({
       rehearsal: binding,
-      coveredReleases: async () => [{
+      coveredReleases: store ?? (async () => [{
         releaseId, catalogRevision: "catalog-current",
         preflight: { ok: true, revision: "catalog-current", publishedCount: ambiguous ? 2 : 1, issues: [] },
         mappings: ambiguous ? [mapping, mapping] : [mapping],
-      }],
+      }]),
       catalog: {
         lookup: (survey, version) => ({
           id: survey, version, title: "Synthetic optional survey",
@@ -238,6 +241,33 @@ describe("default-unbound application disclosure and current coverage", () => {
     if (!feedback) throw new Error("Missing synthetic feedback");
     expect(await current.submit(course, { ...after, offerToken: feedback.offerToken })).toBe("saved");
     expect(await current.offer(course)).toBeNull();
+  });
+
+  it("uses the private release inventory at the app offer surface, then withdraws without blocking lessons", async () => {
+    signIn();
+    const course = "application-durable-coverage";
+    await setup(course);
+    const publish = createCourseSurveyReleasePublisher({
+      transaction: binding.transaction,
+      approved: async sequence => sequence === 1 ? {
+        sequence, releaseId: "stored-release", action: "published",
+        coverage: { ok: true, revision: "fixture-catalog", publishedCount: 1, issues: [] },
+        mappings: [{ courseSlug: course, revision, audience: "adult",
+          before: { id: "fixture-before", version: 1 }, after: { id: "fixture-after", version: 1 } }],
+      } : { sequence, releaseId: "stored-release", action: "withdrawn" },
+    });
+    const store = createPrivateCourseSurveyReleaseProvider({ verifiedAudience: async () => "adult" });
+    const current = app(course, undefined, false, store);
+    expect(await current.offer(course)).toBeNull();
+    expect(await publish(1)).toBe("recorded");
+    const offer = await current.offer(course);
+    if (!offer) throw new Error("Missing synthetic stored-release offer");
+    expect(offer.phase).toBe("before");
+    expect(await publish(2)).toBe("recorded");
+    expect(await current.submit(course, { ...before, offerToken: offer.offerToken })).toBe("unavailable");
+    expect(await current.offer(course)).toBeNull();
+    expect(await current.lesson(course, moduleKeys[0], revision)).toMatchObject({ kind: "lesson" });
+    expect(await dispositions(course)).toEqual([]);
   });
 
   it("treats missing or ambiguous coverage neutrally without blocking course metadata or lesson delivery", async () => {
