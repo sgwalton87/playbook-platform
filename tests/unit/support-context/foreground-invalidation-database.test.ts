@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vitest";
@@ -5,6 +6,9 @@ import { expect, it } from "vitest";
 const scholar = "00000000-0000-0000-0000-000000000001";
 const supporter = "00000000-0000-0000-0000-000000000002";
 const outsider = "00000000-0000-0000-0000-000000000003";
+
+// The disposable PostgreSQL/WASM startup is not an application latency budget.
+const databaseFixtureTimeoutMs = 20_000;
 
 it("writes only an opaque revision and confines reads to the affected supporter", async () => {
   const db = new PGlite();
@@ -45,4 +49,4 @@ it("writes only an opaque revision and confines reads to the affected supporter"
   } finally {
     await db.close();
   }
-});
+}, databaseFixtureTimeoutMs);
