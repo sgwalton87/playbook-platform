@@ -76,6 +76,7 @@ values
   ('00000000-0000-0000-0000-00000000e103','00000000-0000-0000-0000-00000000e102')
 on conflict(user_id,connected_user_id) do nothing;
 
+set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000e101',true);
 
 do $$
@@ -85,14 +86,38 @@ declare
 begin
   select mutual_count into b_count
   from public.get_network_mutual_connection_counts(array['00000000-0000-0000-0000-00000000e102'::uuid]);
-  if b_count <> 1 then
+  if b_count is distinct from 1 then
     raise exception 'Expected exactly one mutual connection between A and B, got %.', b_count;
   end if;
 
   select mutual_count into d_count
   from public.get_network_mutual_connection_counts(array['00000000-0000-0000-0000-00000000e104'::uuid]);
-  if d_count <> 0 then
+  if d_count is distinct from 0 then
     raise exception 'Expected zero mutual connections between A and D, got %.', d_count;
+  end if;
+end;
+$$;
+
+do $$
+declare
+  actor constant uuid := '00000000-0000-0000-0000-00000000e101';
+  candidate constant uuid := '00000000-0000-0000-0000-00000000e102';
+begin
+  perform public.set_user_block(candidate, true);
+  if exists (select from public.get_network_mutual_connection_counts(array[candidate])) then
+    raise exception 'The mutual-count projection exposed a blocked candidate.';
+  end if;
+
+  perform public.set_user_block(candidate, false);
+  if (select mutual_count from public.get_network_mutual_connection_counts(array[candidate])) is distinct from 1 then
+    raise exception 'Unblocking must restore the authorized mutual count.';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', candidate::text, true);
+  perform public.set_user_block(actor, true);
+  perform set_config('request.jwt.claim.sub', actor::text, true);
+  if exists (select from public.get_network_mutual_connection_counts(array[candidate])) then
+    raise exception 'The mutual-count projection exposed a member who blocked the viewer.';
   end if;
 end;
 $$;
