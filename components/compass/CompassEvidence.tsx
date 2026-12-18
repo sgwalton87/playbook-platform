@@ -41,7 +41,7 @@ export default function CompassEvidence({ owner }: { owner: string }) {
   }
 
   return (
-    <section aria-label="Evidence for Compass guidance" style={{ marginTop: 20 }}>
+    <section id="compass-record-evidence" tabIndex={-1} aria-label="Evidence for Compass guidance" style={{ marginTop: 20 }}>
       <h2>Achievement evidence</h2>
       {page === "loading" && <p role="status">Checking your Record…</p>}
       {page === "unavailable" && <p role="status">Achievement evidence is unavailable.</p>}
