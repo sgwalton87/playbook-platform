@@ -22,6 +22,7 @@ export default function TranscriptPage() {
   const [scholarRecord, setScholarRecord] = useState<ScholarRecord | null>(null);
   const [agProgress, setAgProgress] = useState<LegacyValue[]>([]);
   const [certificates, setCertificates] = useState<LegacyValue[]>([]);
+  const [recordLoadedAt, setRecordLoadedAt] = useState("");
   const [loading, setLoading] = useState(true);
 
   const [failed, setFailed] = useState(false);
@@ -68,6 +69,7 @@ export default function TranscriptPage() {
         current_course: a.currentCourse,
       })));
       setCertificates(certs);
+      setRecordLoadedAt(new Date().toISOString());
       setFailed(false);
     } catch {
       if (attempt === generation.current) setFailed(true);
@@ -117,7 +119,10 @@ export default function TranscriptPage() {
         ...(row?.courses_taken??[]),row?.current_course?row.current_course+" (in progress)":""
       ].filter(Boolean).join("   /   ");
     })},
-    {title:"Credentials",lines:certificates.map(c=>[c.certificate_name||c.course_slug,c.issued_at?.slice(0,10), c.standing === "withdrawn" ? "Withdrawn" : "Active at export"].filter(Boolean).join("   /   "))},
+    {title:"Credentials",lines:certificates.length ? [
+      `Record loaded at ${recordLoadedAt} (UTC). Status may change. This PDF does not verify current standing.`,
+      ...certificates.map(c=>[c.certificate_name||c.course_slug,c.issued_at?.slice(0,10),c.standing === "withdrawn" ? "Withdrawn at load" : "Active at load"].filter(Boolean).join("   /   ")),
+    ] : []},
     {title:"Activities",lines:activities.map(a=>[a.name,a.type,a.organization,a.reportedHours == null ? "Hours not reported" : a.reportedHours + " hours"].filter(Boolean).join("   /   "))}
   ].filter(section=>section.lines.length);
   return (
