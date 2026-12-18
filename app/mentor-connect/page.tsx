@@ -30,6 +30,7 @@ const roles = ["", "mentor", "teacher", "counselor", "coach", "administrator"];
 type Availability = "" | "open" | "at_capacity";
 
 type DirectorySupporter = DirectoryFit & {
+  trustedSupporter?: boolean;
   role: string;
   display_name: string;
   organization?: string | null;
@@ -196,9 +197,13 @@ export default function MentorConnectPage() {
           setExpertise("");
         }}>Clear fit filters</button>
       )}
+      {searchStatus === "ready" && results.length === 0 && (
+        <PlaybookButton href="/support-network" variant="secondary">Review my support network</PlaybookButton>
+      )}
       <PlaybookGrid>
         {searchStatus === "ready" && results.map((person) => (
           <PlaybookCard key={person.id} eyebrow={person.role} title={person.display_name}>
+            {person.trustedSupporter && <PlaybookPill>In your support network</PlaybookPill>}
             <p style={body}>{person.organization || "Independent supporter"}</p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {(person.expertise || []).map((x: string) => <PlaybookPill key={x}>{x}</PlaybookPill>)}
@@ -220,7 +225,9 @@ export default function MentorConnectPage() {
             </p>
             <p style={body}>{person.mentor_availability === "open" ? "Open to requests" : "Availability not listed"}</p>
             <div style={{ marginTop: 14 }}>
-              <PlaybookButton href="/invitations">Request Connection</PlaybookButton>
+              {person.trustedSupporter
+                ? <PlaybookButton href="/support-network">Open Support Network</PlaybookButton>
+                : <PlaybookButton href="/invitations">Request Connection</PlaybookButton>}
             </div>
           </PlaybookCard>
         ))}

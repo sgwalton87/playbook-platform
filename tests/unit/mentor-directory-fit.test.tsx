@@ -113,3 +113,18 @@ it("publishes fit only after an explicit save by the directory owner", async () 
     method: "PATCH", body: JSON.stringify({ fit: { goals: ["academic_planning"], modalities: ["virtual"] } }),
   }));
 });
+
+it("identifies an existing supporter and provides a safe next step when results are empty", async () => {
+  const search = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({
+      mentors: [{ id: "1", display_name: "River", role: "mentor", trustedSupporter: true }],
+    }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ mentors: [] }) });
+  vi.stubGlobal("fetch", search);
+  render(<MentorConnectPage />);
+  await screen.findByText("In your support network");
+  expect(screen.getByRole("link", { name: "Open Support Network" }).getAttribute("href")).toBe("/support-network");
+  expect(screen.queryByRole("link", { name: "Request Connection" })).toBeNull();
+  fireEvent.change(screen.getByRole("textbox", { name: "Search directory" }), { target: { value: "missing" } });
+  expect((await screen.findByRole("link", { name: "Review my support network" })).getAttribute("href")).toBe("/support-network");
+});
