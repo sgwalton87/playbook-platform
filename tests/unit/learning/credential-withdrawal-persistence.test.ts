@@ -22,6 +22,9 @@ beforeAll(async () => {
     create role unrelated_db_user;
     create schema auth;
     create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('fixture.actor', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql as $$
+      select coalesce(nullif(current_setting('fixture.claims', true), '')::jsonb, '{}'::jsonb)
+    $$;
     create table profiles (id uuid primary key);
     create table coin_ledger (scholar_id uuid, coins integer, xp integer);
     create table reward_events (scholar_id uuid);
@@ -38,6 +41,7 @@ beforeAll(async () => {
     values ('${id(1)}','${id(10)}','fixture','Practice','2026-12-17T00:00:00Z');
   `);
   await db.exec(readFileSync("tests/fixtures/learning/credential-withdrawal-persistence.sql", "utf8"));
+  await db.exec(readFileSync("tests/fixtures/learning/credential-withdrawal-decision-gate.sql", "utf8"));
 }, 20000);
 afterAll(async () => { await db.close(); });
 
@@ -47,6 +51,8 @@ it("denies raw history and the decision function to browser roles and unrelated 
     try {
       await expect(call(0, 30, 40)).rejects.toMatchObject({ code: "42501" });
       await expect(receipts()).rejects.toMatchObject({ code: "42501" });
+      await expect(db.query("select * from credential_rehearsal.decide_proposal($1,1,$2)", [id(90), id(91)]))
+        .rejects.toMatchObject({ code: "42501" });
       await expect(db.query("select * from credential_rehearsal.owner_credential_status()")).rejects.toMatchObject({ code: "42501" });
     } finally {
       await db.exec("reset role");
@@ -91,4 +97,72 @@ it("appends a single withdrawal, rejects conflicting/stale decisions, and restor
     await expect(db.exec(`${statement} credential_rehearsal.decisions${suffix}`)).rejects.toMatchObject({ code: "55000" });
   }
   expect(await snapshot()).toEqual(before);
+});
+
+it("checks session freshness, scope, notice and independent appeal at the same boundary that writes the decision", async () => {
+  await db.exec(`
+    insert into profiles values ('${id(11)}');
+    insert into learning_credentials (id,user_id,course_slug,credential_name)
+    values ('${id(2)}','${id(11)}','fixture','Second learner');
+    insert into credential_rehearsal.issuer_scope values ('${id(2)}','${id(50)}');
+    insert into credential_rehearsal.assignments
+    select issuer, course, principal, duty, now()-interval '1 day', now()+interval '1 day', null
+    from (values
+      ('${id(50)}'::uuid,'fixture','${id(20)}'::uuid,'steward'),
+      ('${id(50)}'::uuid,'fixture','${id(20)}'::uuid,'reviewer'),
+      ('${id(50)}'::uuid,'fixture','${id(21)}'::uuid,'reviewer'),
+      ('${id(50)}'::uuid,'fixture','${id(21)}'::uuid,'appeal_reviewer'),
+      ('${id(50)}'::uuid,'fixture','${id(22)}'::uuid,'appeal_reviewer'),
+      ('${id(51)}'::uuid,'fixture','${id(23)}'::uuid,'reviewer')
+    ) roles(issuer,course,principal,duty);
+    insert into credential_rehearsal.reauth_receipts values
+      ('steward','${id(20)}',now(),null), ('reviewer','${id(21)}',now(),null),
+      ('appeal','${id(22)}',now(),null), ('other','${id(23)}',now(),null),
+      ('earlier','${id(21)}',now()-interval '20 minutes',null);
+    insert into credential_rehearsal.proposals
+      (id,credential_id,proposed_by,evidence_ref,revision,expected_version,response_due_at,action,reason)
+    values
+      ('${id(60)}','${id(2)}','${id(20)}','synthetic-only',2,0,now()+interval '1 day','withdraw','wrong_recipient'),
+      ('${id(61)}','${id(2)}','${id(20)}','synthetic-only',1,1,now()-interval '1 day','restore','appeal_upheld');
+  `);
+  const session = async (actor: number | null, key: string, aal = "aal2") => {
+    await db.query("select set_config('fixture.actor',$1,false), set_config('fixture.claims',$2,false)",
+      [actor === null ? "" : id(actor), JSON.stringify({ session_id: key, aal })]);
+  };
+  const decide = (proposal = 60, revision = 2, request = 70) => db.query(
+    "select * from credential_rehearsal.decide_proposal($1,$2,$3)", [id(proposal), revision, id(request)],
+  );
+  const noDecision = async (promise: ReturnType<typeof decide>) =>
+    expect(promise).rejects.toMatchObject({ code: "42501" });
+
+  await session(null, "reviewer");
+  await noDecision(decide());
+  await session(21, "reviewer", "aal1");
+  await noDecision(decide());
+  await session(21, "reviewer");
+  await noDecision(decide()); // Notice response window still open.
+  await db.exec("update credential_rehearsal.proposals set response_due_at = now()-interval '1 minute'");
+  await noDecision(decide(60, 1)); // Stale case review.
+  await session(21, "earlier");
+  await noDecision(decide());
+  await session(21, "other");
+  await noDecision(decide());
+  await session(23, "other");
+  await noDecision(decide());
+  await session(20, "steward");
+  await noDecision(decide());
+  await session(21, "reviewer");
+  await db.exec("update credential_rehearsal.assignments set revoked_at = now() where duty = 'steward'");
+  await noDecision(decide());
+  await db.exec("update credential_rehearsal.assignments set revoked_at = null where duty = 'steward'");
+  const before = await db.query("select count(*)::integer as count from credential_rehearsal.decisions where credential_id = $1", [id(2)]);
+  expect(before.rows).toEqual([{ count: 0 }]);
+  expect((await decide()).rows).toEqual([{ version: 1, current: false, replayed: false }]);
+  expect((await decide()).rows).toEqual([{ version: 1, current: false, replayed: true }]);
+  await noDecision(decide(61, 1, 71)); // Original reviewer cannot decide appeal even with a grant.
+  await session(22, "appeal");
+  expect((await decide(61, 1, 71)).rows).toEqual([{ version: 2, current: true, replayed: false }]);
+  expect((await db.query(
+    "select reviewer_id,action from credential_rehearsal.decisions where credential_id = $1 order by version", [id(2)],
+  )).rows).toEqual([{ reviewer_id: id(21), action: "withdraw" }, { reviewer_id: id(22), action: "restore" }]);
 });
