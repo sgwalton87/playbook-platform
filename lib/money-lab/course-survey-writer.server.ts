@@ -85,6 +85,17 @@ function parseRequest(value: unknown): WriteRequest | null {
   return { ...request, disposition, answers };
 }
 
+/** Same per-phase storage slot is used by the survey writer and delivery coordinator. */
+export function deriveCourseSurveySlot(
+  key: Uint8Array,
+  scope: Pick<Scope, "participantKey" | "courseSlug" | "revision" | "phase">,
+): string {
+  if (key.length < 32) throw new Error("Course response fingerprint key must be at least 32 bytes.");
+  return createHmac("sha256", key).update(JSON.stringify([
+    "playbook-course-survey-slot-v1", scope.participantKey, scope.courseSlug, scope.revision, scope.phase,
+  ])).digest("hex");
+}
+
 function equalDigest(left: string, right: string): boolean {
   return /^[a-f0-9]{64}$/.test(left) && /^[a-f0-9]{64}$/.test(right)
     && timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
@@ -113,9 +124,7 @@ export function createPrivateCourseSurveyWriter(dependencies: PrivateDependencie
 
       // One slot per participant, course revision and phase. A new survey version
       // in the same slot is a conflicting retry, not a second accepted submission.
-      const slot = digest("playbook-course-survey-slot-v1", [
-        scope.participantKey, scope.courseSlug, scope.revision, scope.phase,
-      ]);
+      const slot = deriveCourseSurveySlot(key, scope);
       const survey = { id: scope.survey.id, version: scope.survey.version };
       const pairingKey = answers && scope.allowCoursePairing === true
         ? digest("playbook-course-survey-pairing-v1", [scope.participantKey, scope.courseSlug, scope.revision])
