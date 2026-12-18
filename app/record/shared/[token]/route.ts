@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { isRecordPublicationValue, recordPublicationFields } from "@/lib/record/publication";
+import { isRecordPublicationValue, recordPublicationFields, sharedRecordProvenanceLabels } from "@/lib/record/publication";
 import { getPlaybookPublicSupabaseConfig } from "@/lib/supabase/publicConfig";
 
 const headers = {
@@ -30,8 +30,9 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
   if (!Array.isArray(data) || !data.length) return page("Record unavailable", "", 404);
 
   if (!data.every(isRecordPublicationValue)) return page("Record temporarily unavailable", "", 503);
-  const values = data.map(({ field, value }) =>
-    `<div><dt>${recordPublicationFields[field]}</dt><dd>${escapeHtml(value)}</dd></div>`
-  ).join("");
+  const values = data.map((item) => {
+    const details = sharedRecordProvenanceLabels(item).map((label) => `<p>${escapeHtml(label)}</p>`).join("");
+    return `<div><dt>${recordPublicationFields[item.field]}</dt><dd>${escapeHtml(item.value)}${details}</dd></div>`;
+  }).join("");
   return page("Digital Scholar Record", `<dl>${values}</dl>`, 200);
 }

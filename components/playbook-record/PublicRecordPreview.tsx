@@ -78,7 +78,7 @@ export default function PublicRecordPreview({ owner }: { owner: string }) {
       const { error } = await supabase.rpc("confirm_record_publication", {
         expected_owner: owner,
         confirmed: Object.fromEntries(preview.map(({ key, value }) => [key, value])),
-        consent_version: "record-public-v1",
+        consent_version: "record-public-provenance-v1",
       });
       if (error) throw error;
       setPublication(await requestStatus());
@@ -149,6 +149,7 @@ export default function PublicRecordPreview({ owner }: { owner: string }) {
           </div>)}</dl>
           {preview.length === 0 && <p>The selected fields are no longer eligible. Choose current fields to try again.</p>}
           {preview.length > 0 && (publication?.eligible ? <>
+            <p>Shared achievements also show their reviewed source category and date when available, the publication date, and the recorded publication engine version. Evidence links and private source identifiers stay private.</p>
             <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} /> I agree to publish these exact fields. Anyone with the link can view them without signing in.</label>{" "}
             <button type="button" disabled={busy || !confirmed} onClick={() => void publish()}>Publish selected fields</button>
           </> : <p>Public publishing requires current eligibility. Your preview is private.</p>)}
