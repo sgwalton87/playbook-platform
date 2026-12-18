@@ -7,6 +7,7 @@
       "fix/workspace-load-recovery": false,
       "release/pbos-four-ui": false,
       "agent/pbos-release-worker": false,
+      "agent/genesis-048-requirement-men-03-1c313d5f1c": false,
       "agent/pbos-queue-*": false,
       "main": false,
       "agent/genesis-048-requirement-rec-02-99e8b58305": false,
