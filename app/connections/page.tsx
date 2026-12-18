@@ -27,7 +27,6 @@ export default function ConnectionsPage() {
   const [categoryResult, setCategoryResult] = useState<{
     owner: string;
     people: Person[];
-    version: number;
     labels: Map<string, string[]>;
     failed: boolean;
   } | null>(null);
@@ -165,13 +164,13 @@ export default function ConnectionsPage() {
         }
       }
       if (!controller.signal.aborted) {
-        setCategoryResult({ owner, people, version: categoryVersion, labels, failed: false });
+        setCategoryResult({ owner, people, labels, failed: false });
       }
     }
 
     void loadCategories().catch(() => {
       if (!controller.signal.aborted) {
-        setCategoryResult({ owner, people, version: categoryVersion, labels: new Map(), failed: true });
+        setCategoryResult({ owner, people, labels: new Map(), failed: true });
       }
     });
     return () => controller.abort();
@@ -209,8 +208,10 @@ export default function ConnectionsPage() {
   const connected = people.filter((person) => person.connected);
   const incoming = people.filter((person) => person.incoming);
   const source = tab === "suggested" ? suggested : tab === "discover" ? discovered : tab === "connected" ? connected : incoming;
+  // Keep confirmed labels while the same owner's category edits are reloaded.
+  // Identity changes and connection reloads still discard the old snapshot.
   const currentCategories = categoryResult?.people === people &&
-    categoryResult.owner === networkOwner && categoryResult.version === categoryVersion ? categoryResult : null;
+    categoryResult.owner === networkOwner ? categoryResult : null;
   const options = new Map<string, string>();
   for (const labels of currentCategories?.labels.values() ?? []) {
     for (const label of labels) options.set(label.toLowerCase(), label);
