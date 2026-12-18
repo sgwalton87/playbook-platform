@@ -156,6 +156,54 @@ begin
 end;
 $$;
 reset role;
+
+-- Leave the original notice unprocessed throughout a contact interruption.
+-- A later grant must allow a new notice without renewing the queued one.
+insert into private.supervised_group_adults select group_id,child from cohort;
+do $$
+declare
+  f cohort%rowtype;
+  conversation_id uuid;
+  prior_message uuid := gen_random_uuid();
+  fresh_message uuid := gen_random_uuid();
+  prior_notice uuid;
+  fresh_notice uuid;
+begin
+  select * into f from cohort;
+  perform set_config('request.jwt.claim.sub',f.child::text,true);
+  perform public.set_supervised_group_choice(f.adult_case,'contact',true);
+  conversation_id := public.ensure_group_conversation(f.group_id);
+  perform set_config('request.jwt.claim.sub',f.supervisor::text,true);
+  insert into public.pbos_messages(id,conversation_id,sender_id,body,idempotency_key)
+  values (prior_message,conversation_id,f.supervisor,'Synthetic pre-withdrawal notice','m27-withdrawal-prior');
+  perform public.finalize_governed_message_delivery(prior_message,'[]');
+  update public.pbos_notification_outbox set created_at=clock_timestamp()
+  where owner_id=f.child and event_key='message:'||prior_message and state='PENDING'
+  returning id into prior_notice;
+  if prior_notice is null then raise exception 'Fixture did not queue a notice'; end if;
+
+  perform set_config('request.jwt.claim.sub',f.child::text,true);
+  perform public.set_supervised_group_choice(f.adult_case,'contact',false);
+  perform public.set_supervised_group_choice(f.adult_case,'contact',true);
+  if public.check_notification_delivery(prior_notice)
+     or (public.finalize_notification_delivery(prior_notice)).id is not null then
+    raise exception 'An undrained notice regained authority after contact was regranted';
+  end if;
+
+  perform set_config('request.jwt.claim.sub',f.supervisor::text,true);
+  insert into public.pbos_messages(id,conversation_id,sender_id,body,idempotency_key)
+  values (fresh_message,conversation_id,f.supervisor,'Synthetic post-regrant notice','m27-regrant-fresh');
+  perform public.finalize_governed_message_delivery(fresh_message,'[]');
+  update public.pbos_notification_outbox set created_at=clock_timestamp()
+  where owner_id=f.child and event_key='message:'||fresh_message and state='PENDING'
+  returning id into fresh_notice;
+  perform set_config('request.jwt.claim.sub',f.child::text,true);
+  if fresh_notice is null or not public.check_notification_delivery(fresh_notice) then
+    raise exception 'A fresh notice after regrant could not be delivered';
+  end if;
+end;
+$$;
+
 update private.supervised_group_age_reviews set verified_until=now()-interval '1 second'
 where case_id=(select supervisor_case from cohort);
 set local role authenticated;

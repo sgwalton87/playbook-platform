@@ -1008,3 +1008,56 @@ create trigger signal_supervised_group_term after insert or update or delete on 
 for each row execute function private.signal_supervised_group_scope();
 create trigger signal_supervised_group_supervisor after insert or delete on private.supervised_group_adults
 for each row execute function private.signal_supervised_group_scope();
+
+-- A delivery check might not run during a consent interruption. Preserve
+-- the denial after regrant using the existing withdrawal and review history.
+create or replace function private.can_deliver_group_notice(
+  p_owner uuid, p_event_key text, p_event_type text, p_payload jsonb, p_queued_at timestamptz
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when p_event_type <> 'message' or coalesce(p_payload->>'href','') not like '/messages?group=%'
+      then true
+    else exists (
+      select 1
+      from public.pbos_messages m
+      join public.pbos_conversations c on c.id=m.conversation_id
+      where m.id = case
+          when p_event_key ~ '^message:[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$'
+          then substring(p_event_key from 9)::uuid
+        end
+        and c.conversation_kind='group'
+        and m.delivery_state='DELIVERED'
+        and m.sender_id<>p_owner
+        and private.pbos_user_has_active_conversation_access(c.id,p_owner)
+        and private.pbos_user_has_active_conversation_access(c.id,m.sender_id)
+        and not private.user_block_exists(m.sender_id,p_owner)
+        and not exists (
+          select 1 from private.supervised_group_age_reviews a
+          where a.group_id=c.group_id and a.subject_id in (p_owner,m.sender_id)
+            and (
+              a.revoked_at>=p_queued_at
+              or exists (
+                select 1 from private.supervised_group_choice_events e
+                where e.case_id=a.case_id and e.purpose='contact'
+                  and not e.allowed and e.decided_at>=p_queued_at
+              )
+            )
+        )
+        and not exists (
+          select 1 from private.group_message_block_intervals i
+          where ((i.blocker_id=m.sender_id and i.blocked_user_id=p_owner)
+              or (i.blocked_user_id=m.sender_id and i.blocker_id=p_owner))
+            and (
+              i.ended_at>=p_queued_at
+              or coalesce(m.group_recorded_at,m.created_at) between i.started_at and i.ended_at
+            )
+        )
+    )
+  end;
+$$;
