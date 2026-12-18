@@ -41,6 +41,14 @@ New uploads use private `story-images` (JPEG, PNG, WebP up to 10 MiB) and `story
 
 The restrictive INSERT policy denies new uploads to `feed-videos` and the feed namespace in `photos`, while preserving owner gallery uploads. It grants no access. Existing public URLs remain a migration risk. Follow the [withdrawal checklist](STORY_WITHDRAWAL.md) before release and keep private buckets closed during rollback.
 
+## Compass deferrals and application support dispatch · December 17, 2026
+
+The [Compass and dispatch migration](../supabase/migrations/20261218070000_compass_deferrals_and_support_dispatch.sql) creates two private tables with row-level security and no direct grants to application roles. Each table has a composite primary key beginning with the owner ID. Owner deletion cascades to both tables.
+
+A deferral stores one timestamp per owner and Compass action. The authenticated RPC checks current learner authority and the session owner, and limits scheduling to a future date within 365 days. Deferrals do not grant Record access or trigger delivery.
+
+Application support preserves the original submission payload and checks current workspace and supporter authority before claiming dispatch. The private claim permits one outbound attempt per owner and request key. A confirmed delivery returns its saved receipt. An ambiguous delivery remains unconfirmed and can be checked with the same key. Existing requests are backfilled conservatively because a legacy pending row may already have been sent. An operator must reconcile an ambiguous receipt before any manual resend. Apply the migration before releasing the updated support route and Compass controls.
+
 ## Network actions · December 17, 2026
 
 The [network dashboard](ARCHITECTURE.md) uses the existing invitation manager. Its pending view reads only the authenticated learner’s pending support invitations in pages of 20, without invitation codes or tokens. Responses are private and uncached. Withdrawal still uses `withdraw_own_support_invitation`. The existing support request endpoint checks workspace ownership and active task permission on submission.

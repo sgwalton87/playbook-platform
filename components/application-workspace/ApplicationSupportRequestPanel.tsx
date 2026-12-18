@@ -29,6 +29,7 @@ function SupportRequestForm({ onRestart }: { onRestart: () => void }) {
   const [attempt, setAttempt] = useState(0);
   const [review, setReview] = useState(false);
   const [receipt, setReceipt] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const pending = useRef(false);
   const retry = useRef<{key:string; id:string} | null>(null);
 
@@ -75,6 +76,13 @@ function SupportRequestForm({ onRestart }: { onRestart: () => void }) {
       }
       const result = await response.json();
       if (!response.ok || !result.ok || !result.request?.requestId) throw Error();
+      if (response.status === 202) {
+        setUnconfirmed(true);
+        setError("Your request is recorded, but delivery is unconfirmed. Check status using the same reference.");
+        setStatus("Reference " + result.request.requestId);
+        return;
+      }
+      setUnconfirmed(false);
       setReceipt(result.request.requestId);
       setSummary("");
       setReview(false);
@@ -105,8 +113,9 @@ function SupportRequestForm({ onRestart }: { onRestart: () => void }) {
       <p style={{whiteSpace:"pre-wrap"}}>{summary.trim()}</p>
       <p>Sending creates a support task for this application. No documents are attached.</p>
       <div style={{display:"flex",flexWrap:"wrap",gap:12}}>
-        <button type="button" disabled={submitting} onClick={()=>{setReview(false);setError("");}}>Edit request</button>
-        <button type="button" style={primary} disabled={submitting} onClick={()=>void send()}>{submitting?"Sending…":error?"Retry request":"Send request"}</button>
+        <button type="button" disabled={submitting || unconfirmed} onClick={()=>{setReview(false);setError("");}}>Edit request</button>
+        {!unconfirmed && !error && <button type="button" disabled={submitting} onClick={onRestart}>Cancel request</button>}
+        <button type="button" style={primary} disabled={submitting} onClick={()=>void send()}>{submitting?"Checking request…":unconfirmed?"Check status":error?"Retry request":"Send request"}</button>
       </div>
     </> : error ? <button type="button" onClick={()=>{setLoading(true);setError("");setAttempt(n=>n+1);}}>Reload support options</button>
       : context.writesAvailable === false ? <p role="status">Sending support requests is temporarily unavailable. <Link href="/network-intelligence">Review your support network</Link></p>
