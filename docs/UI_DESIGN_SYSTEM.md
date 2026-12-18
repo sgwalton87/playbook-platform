@@ -1,19 +1,43 @@
 # Playbook OS UI Design System
 
+## Record suggestion review
+
+**Use in draft** stages wording for review. **Undo suggested wording** restores the immediately preceding draft, including text that was never saved. Manual edits retire that undo action. Changing owner or reloading clears local drafts. Only **Confirm and save** submits the reviewed correction. No suggestion decision confers verification.
+
+[Record editor](../components/playbook-record/SummaryReview.tsx) · [Browser checks](../tests/acceptance/phase15-public-platform.spec.ts)
+
 ## Purpose
 This document defines the Playbook OS visual, interaction, accessibility, and component standards for a production SaaS platform.
+
+## Network actions · December 14, 2026
+
+Name the next action and open the existing [workflow](ARCHITECTURE.md). A suggestion never implies acceptance or delivery. Show the recipient before any send, allow editing, and require confirmation before withdrawal.
+
+When there are no applications, lead directly to the existing creation form. Mount the embedded request form only when a workspace is available. Creating a workspace never sends a support request.
+
+After a successful support request, **Start another request** clears all fields and refreshes authorized choices in place. Each new request requires its own review and confirmation.
+
+Mobile examples from isolated components with synthetic data and simulated API responses at 390 px include [network actions](qa/network-actions/actions390.png), [reminder draft](qa/network-actions/reminder390.png) and [request review](qa/network-actions/request390.png).
 
 ## Ownership
 Owned by Design and Engineering. Design owns visual direction and usability; Engineering owns implementation quality and component reuse.
 
 ## Last Updated
-July 23, 2026
+December 14, 2026
+
+## Network recommendations
+
+Clear private counts and choices on page hide or connection loss. Recheck access on return. A slow connection offers a manual retry after 15 seconds. Never substitute sample recommendations.
 
 ## Related Documents
 - Architecture: [ARCHITECTURE.md](./ARCHITECTURE.md)
 - Agent rules: [../AGENTS.md](../AGENTS.md)
 - Roadmap: [ROADMAP.md](./ROADMAP.md)
 - Release process: [RELEASE_PROCESS.md](./RELEASE_PROCESS.md)
+
+## Password recovery feedback
+
+Retain the email address after connection failures. Reset the security check after every send attempt and offer an explicit retry if the challenge fails to load or expires. Keep response wording independent of whether an account exists.
 
 ## Theme
 Playbook OS should feel trustworthy, empowering, modern, and student-centered. Interfaces should highlight next actions, progress, verified evidence, and opportunity readiness without overwhelming Scholars or support roles.
@@ -176,3 +200,19 @@ Before adding UI, search existing `components/`, `app/`, and `lib/design-system/
 - Forms must explain why sensitive data is requested.
 - Empty states should educate and offer a next step.
 - Error states should be recoverable when possible.
+
+### Transcript · PGTR-001
+
+Use the shared role dashboard page, hero, metrics and cards. Show the private upload before academic details. Stack labeled table rows in narrow cards, keep tables keyboard-scrollable and omit upload controls from print.
+
+### Transcript loading
+
+The Transcript page requires successful profile, A–G, credential and activity reads before displaying totals or print controls. Failed refreshes preserve the upload review and offer a read-only retry.
+
+### Transcript activity hours
+
+Show reported activity hours as recorded, including zero and fractional values. In the Transcript table, use a dash when hours are unavailable. In the PDF preview, identify the hours as not reported. Apply the same source-field priority as the Record export.
+
+### Scholar primary navigation
+
+Keep Home, Feed, Network, Inbox, and Profile available in the Scholar and Scholar-Athlete desktop sidebar and fixed mobile bar. Home uses the existing role destination. Keep education links and Starting Five in the desktop sidebar and the mobile More tools menu. The mobile shell reserves room below content for the fixed bar.

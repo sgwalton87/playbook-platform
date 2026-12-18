@@ -20,7 +20,13 @@ describe("Feed Video Posts authority", () => {
   });
 
   it("publishes video through canonical feed_posts instead of an image fallback", () => {
-    expect(feedPage).toContain('supabase.storage.from("feed-videos").upload');
+    const upload = readFileSync("lib/supabase/story-upload.ts", "utf8");
+    expect(upload).toContain('owner + "/feed/" + id');
+    expect(upload).toContain('supabase.storage.from(bucket).upload');
+    expect(upload).toContain('upsert: false');
+    expect(upload).not.toContain("getPublicUrl");
+    expect(feedPage).toContain('uploadStoryMedia(userId, id, pendingFile, "video")');
+    expect(upload).toContain('"story-videos"');
     expect(feedPage).toContain('media_type: isVideo ? "video"');
     expect(feedPage).toContain('media_url: videoUrl');
     expect(feedPage).toContain('image_url: imageUrl');

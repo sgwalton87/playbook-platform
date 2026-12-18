@@ -15,7 +15,7 @@ describe("owner-scoped opportunity journey", () => {
       completeMatchDelivery: async input => { calls.push("complete:" + input.matchIds.length); },
       stageDecision: async () => { throw new Error("not used"); }, completeDecision: async () => { throw new Error("not used"); }
     }, { registerIdentity: async () => identity, publish: async () => ["pbos:opportunity"] });
-    const result = await service.discover({ actorId: "scholar-1", ownerId: "scholar-1", approvalId: "approval-1",
+    const result = await service.discover({ role: "SCHOLAR", actorId: "scholar-1", ownerId: "scholar-1", approvalId: "approval-1",
       signals: { skills: ["scientific thinking", "research"], majors: ["Biology"], careers: [], opportunities: [] } });
     expect(result.matches.length).toBeGreaterThan(0);
     expect(result.matches.every(match => match.reasons.length > 0 && match.deliveryState === "DELIVERED")).toBe(true);
@@ -33,7 +33,7 @@ describe("owner-scoped opportunity journey", () => {
       completeDecision: async input => { calls.push("complete:" + input.decision); return { ...durable,
         status: input.decision, deliveryState: "DELIVERED" as const, provenance: input.provenance }; }
     }, { registerIdentity: async () => identity, publish: async () => ["pbos:decision"] });
-    const result = await service.decide({ actorId: "scholar-1", ownerId: "scholar-1", approvalId: "approval-1",
+    const result = await service.decide({ role: "SCHOLAR", actorId: "scholar-1", ownerId: "scholar-1", approvalId: "approval-1",
       matchId: "match-1", decision: "SAVED", requestId: "decision-1" });
     expect(result.status).toBe("SAVED");
     expect(result.provenance).toContain("pbos:decision");
@@ -46,7 +46,7 @@ describe("owner-scoped opportunity journey", () => {
       completeMatchDelivery: async () => undefined, stageDecision: async () => { throw new Error("must not stage"); },
       completeDecision: async () => { throw new Error("must not commit"); } },
       { registerIdentity: async () => { throw new Error("must not register"); }, publish: async () => [] });
-    await expect(service.discover({ actorId: "one", ownerId: "two", approvalId: "approval",
+    await expect(service.discover({ role: "SCHOLAR", actorId: "one", ownerId: "two", approvalId: "approval",
       signals: { skills: ["research"], majors: [], careers: [], opportunities: [] } })).rejects.toThrow("Access denied");
   });
 });

@@ -56,6 +56,7 @@ export default function SupportNetworkMap() {
           ))}
           {!error && userId && network.length === 0 && <p>No active supporters yet. Start by inviting someone to your network.</p>}
         </div>
+        <Link href="/invitations?view=pending" style={{display:"block",marginTop:18}}>View pending invitations</Link>
         <Link href="/invitations" style={{ display: "inline-block", marginTop: 18, padding: 12, background: "#F97316", color: "white", borderRadius: 10, textDecoration: "none", fontWeight: 800 }}>Invite a supporter</Link>
         <p style={{ fontSize: 13 }}>A connection becomes available for direct messaging only when its relationship is active and the messaging authority contract permits it.</p>
       </div>

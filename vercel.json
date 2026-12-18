@@ -2,10 +2,20 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "agent/genesis-scheduled-worker": false,
       "fix/workspace-sharing-recovery": false,
       "fix/workspace-load-recovery": false,
+      "release/pbos-four-ui": false,
+      "agent/pbos-release-worker": false,
+      "agent/genesis-048-requirement-men-03-1c313d5f1c": false,
+      "agent/pbos-queue-*": false,
       "main": false,
-      "agent/genesis-048-requirement-men-03-1c313d5f1c": false
+      "agent/genesis-048-requirement-rec-02-99e8b58305": false,
+      "fix/trusted-local-scholar-qa": false,
+      "test/community-partner-notification-receipt-contract-20261117": false,
+      "security/nextjs-patch-candidate-evidence-20261117": false,
+      "security/nextjs-16-4-6-reviewed-candidate-20261117": false,
+      "security/next-eslint-audit-evidence-20261117": false
     }
   }
 }

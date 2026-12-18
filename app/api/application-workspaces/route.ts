@@ -1,11 +1,12 @@
+import { hasJourneyConfiguration } from "@/lib/pbos/activation-config";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
-import { requireLearnerAuthority, type LearnerRole } from "@/lib/auth/learner-authority";
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { ApplicationWorkspaceJourneyService, APPLICATION_TYPES, type ApplicationTaskInput, type ApplicationType } from "@/lib/pbos/application-workspace-journey";
 import { PlaybookConnector } from "@/pbos/connector/playbook-connector";
 import { PlaybookPbosRuntimeClient } from "@/pbos/connector/pbos-runtime-client";
 import { SignedPlaybookPbosTransport } from "@/pbos/connector/signed-server-transport";
-import type { PlaybookRole } from "@/pbos/connector/contracts";
+import { pbosRoleForLearner } from "@/lib/pbos/learner-role";
 
 function required(name: string): string { const value = process.env[name]; if (!value) throw new Error("Missing protected server configuration: " + name); return value; }
 function runtime() { return new PlaybookPbosRuntimeClient(new SignedPlaybookPbosTransport(required("PBOS_API_URL"), {
@@ -13,28 +14,37 @@ function runtime() { return new PlaybookPbosRuntimeClient(new SignedPlaybookPbos
   keyId: required("PBOS_CONNECTOR_KEY_ID"), secretBase64: required("PBOS_CONNECTOR_SECRET_BASE64")
 })); }
 
-function pbosRoleForLearner(role: LearnerRole): PlaybookRole {
-  return role === "scholar-athlete" ? "SCHOLAR_ATHLETE" : role === "transition-youth" ? "TRANSITION_YOUTH" : "SCHOLAR";
-}
-
 function applicationService(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"]) {
   const client = runtime(); const connector = new PlaybookConnector(client);
   return new ApplicationWorkspaceJourneyService({
     async createPending(input) {
-      const record = await supabase.from("application_workspaces").upsert({ scholar_id: input.ownerId,
-        opportunity_id: input.opportunityId, opportunity_name: input.opportunityName, opportunity_type: input.opportunityType,
-        deadline: input.deadline, status: "building", delivery_state: "PENDING", idempotency_key: input.idempotencyKey,
-        provenance: input.provenance }, { onConflict: "scholar_id,idempotency_key" }).select("id").single();
+      const record = await supabase.rpc("create_application_workspace_receipt", {
+        requested_key: input.idempotencyKey,
+        requested_opportunity_id: input.opportunityId,
+        requested_name: input.opportunityName,
+        requested_type: input.opportunityType,
+        requested_deadline: input.deadline,
+        requested_tasks: input.tasks.map(task => ({
+          task_key: task.key, title: task.title, due_at: task.dueAt ?? input.deadline,
+        })),
+        requested_provenance: input.provenance,
+      }).single<{ workspace_id: string; delivered: boolean; receipt_provenance: string[] }>();
       if (record.error || !record.data) throw new Error(record.error?.message ?? "Application workspace persistence failed.");
-      const tasks = await supabase.from("application_workspace_tasks").upsert(input.tasks.map(task => ({ workspace_id: record.data.id,
-        scholar_id: input.ownerId, task_key: task.key, title: task.title, due_at: task.dueAt ?? input.deadline,
-        status: "TODO", provenance: input.provenance })), { onConflict: "workspace_id,task_key" });
-      if (tasks.error) throw new Error(tasks.error.message); return { workspaceId: record.data.id as string };
+      return {
+        workspaceId: record.data.workspace_id,
+        deliveredProvenance: record.data.delivered ? record.data.receipt_provenance : undefined,
+      };
     },
     async activate(input) {
-      const result = await supabase.from("application_workspaces").update({ delivery_state: "DELIVERED",
-        provenance: input.provenance, updated_at: new Date().toISOString() }).eq("id", input.workspaceId).eq("scholar_id", input.ownerId);
-      if (result.error) throw new Error(result.error.message);
+      const updated = await supabase.from("application_workspaces").update({ delivery_state: "DELIVERED",
+        provenance: input.provenance, updated_at: new Date().toISOString() }).eq("id", input.workspaceId)
+        .eq("scholar_id", input.ownerId).eq("delivery_state", "PENDING").select("provenance").maybeSingle();
+      if (updated.error) throw new Error(updated.error.message);
+      if (updated.data) return updated.data.provenance as string[];
+      const receipt = await supabase.from("application_workspaces").select("provenance").eq("id", input.workspaceId)
+        .eq("scholar_id", input.ownerId).eq("delivery_state", "DELIVERED").single();
+      if (receipt.error || !receipt.data) throw new Error("Application workspace receipt is unavailable.");
+      return receipt.data.provenance as string[];
     },
     async transition(input) {
       if (input.action === "APPLICATION_SUBMITTED") {
@@ -86,7 +96,7 @@ export async function GET() {
     const result = await supabase.from("application_workspaces").select("id,opportunity_id,opportunity_name,opportunity_type,deadline,status,delivery_state,created_at,updated_at,application_workspace_tasks(id,title,due_at,status),application_workspace_documents(id,file_name,media_type,size_bytes,created_at)")
       .eq("scholar_id", user.id).order("updated_at", { ascending: false });
     if (result.error) throw new Error(result.error.message);
-    return NextResponse.json({ workspaces: result.data ?? [] });
+    return NextResponse.json({ writesAvailable: hasJourneyConfiguration("PBOS_APPLICATION_JOURNEY_APPROVAL_ID"), workspaces: result.data ?? [] });
   } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load application workspaces." }, { status: 500 }); }
 }
 
@@ -95,6 +105,7 @@ export async function POST(request: NextRequest) {
     const { supabase, user } = await requireUser();
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     const learnerRole = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    if (!hasJourneyConfiguration("PBOS_APPLICATION_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Creating and updating applications is temporarily unavailable. Please try again later." }, { status: 503 });
     const body = await request.json() as { opportunityId?: unknown; opportunityName?: unknown; opportunityType?: unknown;
       deadline?: unknown; tasks?: unknown; requestId?: unknown };
     const opportunityType = String(body.opportunityType ?? "") as ApplicationType;
@@ -117,6 +128,7 @@ export async function PATCH(request: NextRequest) {
     const { supabase, user } = await requireUser();
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     const learnerRole = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    if (!hasJourneyConfiguration("PBOS_APPLICATION_JOURNEY_APPROVAL_ID")) return NextResponse.json({ error: "Creating and updating applications is temporarily unavailable. Please try again later." }, { status: 503 });
     const body = await request.json() as { workspaceId?: unknown; taskId?: unknown; action?: unknown; requestId?: unknown };
     const action = String(body.action ?? "");
     if (!["TASK_COMPLETED", "TASK_REOPENED", "APPLICATION_SUBMITTED"].includes(action)) return NextResponse.json({ error: "Application action is invalid." }, { status: 400 });

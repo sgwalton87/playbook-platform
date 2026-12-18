@@ -11,6 +11,7 @@ type Course = { slug: string; title: string; pillar: string; status: string; cer
 
 export default function CertificatesPage() {
   const router = useRouter();
+  const [collectionQuery, setCollectionQuery] = useState("");
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,11 +39,29 @@ export default function CertificatesPage() {
   const earned = new Set(credentials.map((credential) => credential.course_slug));
   const locked = courses.filter((course) => !earned.has(course.slug));
 
+
+  const term = collectionQuery.trim().toLowerCase();
+  const visibleEntries = term ? credentials.filter((row) =>
+    (row.credential_name ?? '').toLowerCase().includes(term) ||
+    (row.course_slug ?? '').toLowerCase().includes(term)
+  ) : credentials;
+
   return <PlaybookPage>
     <PlaybookHero eyebrow="Credential Vault" title="Evidence you earned, not decorations you clicked" subtitle="Canonical credentials are issued only after all required course modules are durably complete. Each card points back to stored completion evidence." />
     <PlaybookMetrics><PlaybookMetric label="Earned" value={loading ? "…" : String(credentials.length)} /><PlaybookMetric label="Remaining" value={loading ? "…" : String(locked.length)} /><PlaybookMetric label="Credential source" value="Learning" /></PlaybookMetrics>
     {error && <div role="alert" style={alert}>{error}</div>}
-    {loading ? <div style={state}>Loading credential evidence…</div> : credentials.length === 0 ? <PlaybookCard eyebrow="Credential Vault" title="Your first credential is still ahead"><p style={copy}>Complete every required module in a published Playbook course. The credential is issued automatically by the governed learning transaction.</p><Link href="/courses" style={primaryLink}>Go to Courses →</Link></PlaybookCard> : <PlaybookGrid min={300}>{credentials.map((credential) => { const course = courses.find((item) => item.slug === credential.course_slug); return <PlaybookCard key={credential.id} eyebrow={course?.pillar || "Playbook Credential"} title={credential.credential_name}><div style={seal}>🎓</div><PlaybookPill>Verified completion</PlaybookPill><p style={copy}>Issued {new Date(credential.issued_at).toLocaleDateString()} · {Number(credential.evidence?.completed_modules || 0)} required modules recorded.</p><Link href={`/courses/${credential.course_slug}`} style={secondaryLink}>Review evidence</Link></PlaybookCard>; })}</PlaybookGrid>}
+    {credentials.length > 0 && (
+        <section aria-label="Filter earned certificates" style={{ maxWidth: 1180, margin: "16px auto", padding: 16, borderRadius: 16, background: "#fff", color: "#0f172a" }}>
+          <label style={{ display: "block", fontWeight: 700 }}>
+            Search Certificates
+            <input type="search" value={collectionQuery} onChange={(e) => setCollectionQuery(e.target.value)}
+              placeholder="Enter course name or slug" style={{ display: "block", boxSizing: "border-box", width: "100%", margin: "8px 0", padding: 12, fontSize: 16, borderRadius: 10, border: "1px solid #64748b", color: "#0f172a", background: "#fff" }} />
+          </label>
+          <span role="status">{visibleEntries.length ? visibleEntries.length + " of " + credentials.length + " earned certificates" : "No matching earned certificates. Try another search."}</span>
+          {collectionQuery && <button type="button" onClick={() => setCollectionQuery("")} style={{ marginLeft: 12, padding: 10, cursor: "pointer", borderRadius: 8, background: "#17365d", color: "#fff" }}>Clear search</button>}
+        </section>
+      )}
+    {loading ? <div style={state}>Loading credential evidence…</div> : credentials.length === 0 ? <PlaybookCard eyebrow="Credential Vault" title="Your first credential is still ahead"><p style={copy}>Complete every required module in a published Playbook course. The credential is issued automatically by the governed learning transaction.</p><Link href="/courses" style={primaryLink}>Go to Courses →</Link></PlaybookCard> : <PlaybookGrid min={300}>{visibleEntries.map((credential) => { const course = courses.find((item) => item.slug === credential.course_slug); return <PlaybookCard key={credential.id} eyebrow={course?.pillar || "Playbook Credential"} title={credential.credential_name}><div style={seal}>🎓</div><PlaybookPill>Verified completion</PlaybookPill><p style={copy}>Issued {new Date(credential.issued_at).toLocaleDateString()} · {Number(credential.evidence?.completed_modules || 0)} required modules recorded.</p><Link href={`/courses/${credential.course_slug}`} style={secondaryLink}>Review evidence</Link></PlaybookCard>; })}</PlaybookGrid>}
     {locked.length > 0 && <><section style={sectionHeader}><p style={eyebrow}>Still to earn</p><h2 style={heading}>Locked credentials</h2></section><PlaybookGrid min={280}>{locked.map((course) => <PlaybookCard key={course.slug} eyebrow={course.pillar} title={course.certificate_name}><PlaybookPill>{course.status === "coming_soon" ? "Coming soon" : "Locked"}</PlaybookPill><p style={copy}>{course.status === "coming_soon" ? "Curriculum is not published yet." : "Complete the required course modules to issue this credential."}</p>{course.status === "published" && <Link href={`/courses/${course.slug}`} style={secondaryLink}>Open course</Link>}</PlaybookCard>)}</PlaybookGrid></>}
   </PlaybookPage>;
 }

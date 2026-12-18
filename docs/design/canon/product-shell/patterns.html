@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Playbook • Collection patterns</title>
+<link rel="stylesheet" href="../../../../styles/playbook-tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--pb-bg);color:var(--pb-navy);font:16px/1.5 system-ui,sans-serif}
+header,main{max-width:1120px;margin:auto;padding:24px}
+header,section,article,footer{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header{color:white;background:var(--pb-navy);box-shadow:0 0 0 100vmax var(--pb-navy);clip-path:inset(0 -100vmax)}
+header strong{font-style:italic;font-size:22px;letter-spacing:-1px}
+header img{object-fit:contain;vertical-align:middle}
+small{font-size:14px}
+header small,footer button{margin-left:auto}
+h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.045em;margin:4px 0 18px}
+p,h2{margin:0} h2{font-size:19px}
+label,button,select{font:inherit;font-weight:650}
+button,input,select,label{min-height:46px;border-radius:12px;max-width:100%}
+button,input,select{padding:10px 14px;border:1px solid #758397;background:white;color:inherit}
+input{font:inherit;flex:1;min-width:0}
+input[type=checkbox]{accent-color:var(--pb-orange);width:22px;flex:none}
+button,select,label{cursor:pointer}
+label{display:flex;align-items:center;gap:8px}
+:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+section button{margin-left:auto}section,article{background:white;padding:20px;border-radius:18px;box-shadow:0 6px 24px #071a350a}
+article{margin:12px 0;border-left:5px solid var(--pb-orange)}
+article span{font-weight:700;background:var(--pb-cream);color:#903400;border-radius:32px;padding:6px 12px;margin-left:auto}
+footer{margin:18px 0}
+button:hover{background:var(--pb-cream)}
+@media(max-width:650px){main,header{padding:16px}section button{margin:0}section{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}article span{margin:0}header small{margin:0}footer{gap:6px}}
+</style>
+<header><strong><img alt="" width="44" height="44" src="../../../../public/brand/playbook-logo.png"> PLAYBOOK</strong><small>Design preview · Sample data</small></header>
+<main>
+<label>Explore <select id="surface"></select></label>
+<h1></h1>
+<section aria-label="Filters">
+<label for="query" id="caption">Search</label><input id="query" type="search" placeholder="Search results">
+<label id="toggle"><input id="available" type="checkbox"><span></span></label>
+<button id="clear">Reset</button>
+</section>
+<footer><strong role="status"></strong></footer>
+<div id="results"></div>
+</main>
+<script>
+const screens={
+  Badges:['', ['Community builder','Service','Earned'],['First application','College readiness','Earned']],
+  Certificates:['',['Leadership lab','Community skills','Completed'],['Financial basics','Money skills','Completed']],
+  'Community events':['',['Campus visit','Saturday','On campus'],['Study circle','Tuesday','Online']],
+  Albums:['',['Senior showcase','Class projects','12 photos'],['Campus tour','Campus life','8 photos']],
+  Recruiting:['',['North Valley','Track and field','College'],['Lakeview','Basketball','College']],
+  Store:['Affordable and in stock',['Campus notebook','50 points · Balance 80','In stock',true],['Study kit','120 points · Balance 80','In stock',false],['Team pin','20 points · Balance 80','Sold out',false]],
+  Mentorship:['Open seats only',['First-generation circle','College applications','2 seats left',true],['Design careers','Portfolio advice','Full',false]],
+  Events:['Space available',['Application lab','Thursday · Online','Unlimited',true],['Campus walk','Friday · In person','Full',false],['Career workshop','Monday · Online','3 seats left',true]]
+}
+const el=s=>document.querySelector(s), menu=el('select'), search=el('#query'), check=el('#available')
+for(const key of Object.keys(screens)) menu.add(new Option(key,key))
+function render(){
+  const [filter,...rows]=screens[menu.value]
+  el('h1').textContent=menu.value
+  el('#caption').hidden=search.hidden=!!filter
+  el('#caption').style.display=filter?'none':'flex'
+  el('#toggle').style.display=filter?'flex':'none'
+  el('#toggle span').textContent=filter
+  const matches=rows.filter(([title,detail,status,ok])=>filter?(!check.checked||ok):([title,detail].join(" ")).toLowerCase().includes(search.value.toLowerCase().trim()))
+  el('[role=status]').textContent=matches.length?matches.length+' of '+rows.length+' shown':'No matches. Reset to see all results.'
+  el('#results').replaceChildren(...matches.map(([title,detail,status])=>{
+    const card=document.createElement('article')
+    card.innerHTML='<div><h2></h2><p></p></div><span></span>'
+    card.querySelector('h2').textContent=title
+    card.querySelector('p').textContent=detail
+    card.querySelector('span').textContent=status
+    return card
+  }))
+}
+function reset(){search.value='';check.checked=false;render()}
+menu.onchange=reset
+search.oninput=check.onchange=render
+el('#clear').onclick=()=>{reset();(search.hidden?check:search).focus()}
+render()
+</script>
+</html>

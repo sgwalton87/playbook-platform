@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildRecommenderEmail,
   buildRecommenderRequest,
@@ -63,7 +64,34 @@ describe("PDF Export + Recommender Workflow", () => {
     expect(buildPrintablePortfolioHtml(payload)).toContain("Portfolio Packet");
   });
 
-  it("component is defined", () => {
-    expect(RecommenderWorkflowDashboard).toBeTruthy();
+  it("keeps optional checklist choices local to the mounted dashboard", () => {
+    const { unmount } = render(<RecommenderWorkflowDashboard />);
+    const summary = screen.getByText("Optional recommendation letter checklist");
+    fireEvent.click(summary);
+    const checklist = within(summary.closest("details")!);
+    expect(checklist.getByText(/do not verify evidence, record consent, or change your request/i)).toBeTruthy();
+    const choices = checklist.getAllByRole<HTMLInputElement>("checkbox");
+    expect(choices).toHaveLength(3);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected request"));
+    const storageSpy = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      for (const choice of choices) {
+        expect(choice.form).toBeNull();
+        expect(choice.checked).toBe(false);
+        fireEvent.click(choice);
+      }
+      fireEvent.click(summary);
+      fireEvent.click(summary);
+      expect(choices.every(choice => choice.checked)).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(storageSpy).not.toHaveBeenCalled();
+      unmount();
+      render(<RecommenderWorkflowDashboard />);
+      fireEvent.click(screen.getByText("Optional recommendation letter checklist"));
+      expect(screen.getAllByRole<HTMLInputElement>("checkbox").every(choice => !choice.checked)).toBe(true);
+    } finally {
+      fetchSpy.mockRestore();
+      storageSpy.mockRestore();
+    }
   });
 });

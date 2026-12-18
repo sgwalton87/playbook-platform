@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import ApplicationSupportRequestPanel from "@/components/application-workspace/ApplicationSupportRequestPanel";
 
 import { FormEvent, useEffect, useState } from "react";
@@ -14,12 +15,12 @@ type Workspace = { id: string; opportunity_id: string; opportunity_name: string;
   application_workspace_tasks: Task[]; application_workspace_documents: Document[] };
 type ShareState = { workspace_id: string; consent_status: "active" | "revoked"; outcome_status: string | null };
 
-async function fetchWorkspaces(): Promise<Workspace[]> {
+async function fetchWorkspaces(): Promise<{ rows: Workspace[]; writable: boolean }> {
   const response = await fetch("/api/application-workspaces", { cache: "no-store" });
   if (!response.ok) throw new Error("Unable to load application workspaces.");
   const body = await response.json();
   if (!Array.isArray(body?.workspaces)) throw new Error("Unable to load application workspaces.");
-  return body.workspaces;
+  return { rows: body.workspaces, writable: body.writesAvailable !== false };
 }
 
 type SharingResult = { available: true; shares: Record<string, ShareState> } | { available: false };
@@ -35,6 +36,7 @@ async function fetchMarketplaceShares(): Promise<SharingResult> {
 }
 
 export default function ApplicationWorkspaceDashboard() {
+  const [writable, setWritable] = useState(false);
   const [access, setAccess] = useState<"checking" | "allowed" | "restricted">("checking");
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null); const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(""); const [error, setError] = useState<string | null>(null);
@@ -65,15 +67,15 @@ export default function ApplicationWorkspaceDashboard() {
       if (selectedType && ["college", "scholarship", "internship", "job", "recruiting", "nil", "mentor", "mentorship", "sponsorship", "career", "summer_program", "competition", "grant", "volunteer", "research"].includes(selectedType)) setType(selectedType);
     }, 0);
     let active = true;
-    void Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]).then(([rows, shareRows]) => { if (!active) return; setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
-      setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below.");
+    void Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]).then(([{ rows, writable }, shareRows]) => { if (!active) return; setWritable(writable); setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
+      setMessage(rows.length ? "Application workspaces loaded." : !writable ? "No application workspace yet." : "No application workspace yet. Add an opportunity below to unlock support requests.");
     }).catch(value => { if (active) setError(value instanceof Error ? value.message : "Unable to load application workspaces."); });
     return () => { active = false; window.clearTimeout(initialize); }; }, [access]);
 
-  async function refresh() { const [rows, shareRows] = await Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]); setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
-    setMessage(rows.length ? "Application workspaces loaded." : "No application workspace yet. Start with an opportunity below."); }
+  async function refresh() { const [{ rows, writable }, shareRows] = await Promise.all([fetchWorkspaces(), fetchMarketplaceShares()]); setWritable(writable); setWorkspaces(rows); setShares(shareRows.available ? shareRows.shares : {}); setSharingAvailable(shareRows.available);
+    setMessage(rows.length ? "Application workspaces loaded." : !writable ? "No application workspace yet." : "No application workspace yet. Add an opportunity below to unlock support requests."); }
 
-  async function create(event: FormEvent) { event.preventDefault(); setBusy(true); setError(null); try {
+  async function create(event: FormEvent) { event.preventDefault(); if (!writable) return; setBusy(true); setError(null); try {
     const response = await fetch("/api/application-workspaces", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
       opportunityId: opportunityId || "manual-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), opportunityName: name,
       opportunityType: type, deadline: deadline || null, requestId: crypto.randomUUID() }) });
@@ -110,6 +112,13 @@ export default function ApplicationWorkspaceDashboard() {
     finally { setBusy(false); }
   }
 
+  const formReady = access === "allowed" && workspaces !== null;
+  useEffect(() => {
+    if (formReady && writable && window.location.hash === "#new-application") {
+      document.querySelector<HTMLInputElement>("#new-application input")?.focus();
+    }
+  }, [formReady, writable]);
+
   if (access !== "allowed") return <PlaybookPage>
     <section style={{ maxWidth: 900, margin: "42px auto", padding: 28, background: "#FFFFFF", borderRadius: 20, color: "#0F172A" }} role={access === "restricted" ? "alert" : "status"}>
       <h1>{access === "checking" ? "Checking application workspace access…" : "Scholar-owned application workspaces"}</h1>
@@ -135,12 +144,14 @@ export default function ApplicationWorkspaceDashboard() {
     <PlaybookHero eyebrow="Application Workspace" title="Turn opportunity into action" subtitle="Track deadlines, tasks, private documents, status, and PBOS-governed progress in one durable workspace. Published Marketplace opportunity identity and deadline flow into this workspace without duplicate entry." />
     <div role="status" aria-live="polite" style={status}>{message}</div>{error && <div role="alert" aria-live="assertive" style={alert}>{error}</div>}
     {sharingAvailable === false && <div role="status" style={alert}>Applicant sharing is currently unavailable. Your application workspaces remain accessible. Sharing status could not be verified; existing access may still be active. <button disabled={busy} onClick={() => { setBusy(true); void refresh().catch(() => setError("Unable to refresh application workspaces.")).finally(() => setBusy(false)); }}>Retry sharing status</button></div>}
+    {workspaces.length > 0 && <p><Link href="/application-workspaces?view=request">Start a support request</Link> · Choose an application and review your message before sending.</p>}
     <PlaybookCard eyebrow="New application" title="Start from an opportunity">
-      <form onSubmit={create} aria-label="Create application workspace" style={form}>
-        <label>Opportunity name<input required maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
-        <label>Opportunity type<select value={type} onChange={event => setType(event.target.value)}><option value="college">College</option><option value="scholarship">Scholarship</option><option value="internship">Internship</option><option value="job">Job</option><option value="sponsorship">Sponsorship</option><option value="nil">NIL</option><option value="mentorship">Mentorship</option><option value="recruiting">Recruiting</option><option value="mentor">Mentor</option><option value="career">Career</option><option value="summer_program">Summer program</option><option value="competition">Competition</option><option value="grant">Grant</option><option value="volunteer">Volunteer</option><option value="research">Research</option></select></label>
-        <label>Deadline<input type="date" value={deadline} onChange={event => setDeadline(event.target.value)} /></label>
-        <button disabled={busy} type="submit">{busy ? "Working…" : "Create application workspace"}</button>
+      {!writable && <p role="status" style={privacyCopy}>Creating applications and changing tasks or submission status is temporarily unavailable. You can still review existing workspaces or <Link href="/opportunities">browse opportunities</Link>.</p>}
+      <form id="new-application" onSubmit={create} aria-label="Create application workspace" style={form}>
+        <label style={field}>Opportunity name<input style={control} disabled={!writable} required maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
+        <label style={field}>Opportunity type<select style={control} disabled={!writable} value={type} onChange={event => setType(event.target.value)}><option value="college">College</option><option value="scholarship">Scholarship</option><option value="internship">Internship</option><option value="job">Job</option><option value="sponsorship">Sponsorship</option><option value="nil">NIL</option><option value="mentorship">Mentorship</option><option value="recruiting">Recruiting</option><option value="mentor">Mentor</option><option value="career">Career</option><option value="summer_program">Summer program</option><option value="competition">Competition</option><option value="grant">Grant</option><option value="volunteer">Volunteer</option><option value="research">Research</option></select></label>
+        <label style={field}>Deadline<input style={control} disabled={!writable} type="date" value={deadline} onChange={event => setDeadline(event.target.value)} /></label>
+        <button style={{ ...control, background: writable ? "#10243f" : "#475569", color: "white", fontWeight: 700 }} disabled={!writable || busy} type="submit">{busy ? "Working…" : "Create application workspace"}</button>
       </form>
     </PlaybookCard>
     {workspaces.map(workspace => { const tasks = workspace.application_workspace_tasks ?? []; const completed = tasks.filter(task => task.status === "COMPLETE").length;
@@ -148,19 +159,21 @@ export default function ApplicationWorkspaceDashboard() {
         <h2 id={"workspace-" + workspace.id} style={{ color: "#0F172A" }}>{workspace.opportunity_name}</h2>
         <PlaybookMetrics><PlaybookMetric label="Readiness" value={String(readiness) + "%"} /><PlaybookMetric label="Tasks complete" value={String(completed) + "/" + String(tasks.length)} /><PlaybookMetric label="Deadline" value={workspace.deadline ?? "Not set"} /></PlaybookMetrics>
         <PlaybookGrid><PlaybookCard eyebrow="Tasks" title="Application checklist">{tasks.map(task => <label key={task.id} style={taskRow}>
-          <input type="checkbox" checked={task.status === "COMPLETE"} disabled={busy || workspace.status === "submitted"} onChange={() => transition(workspace.id, task.status === "COMPLETE" ? "TASK_REOPENED" : "TASK_COMPLETED", task.id)} />{task.title}</label>)}</PlaybookCard>
+          <input type="checkbox" checked={task.status === "COMPLETE"} disabled={!writable || busy || workspace.status === "submitted"} onChange={() => transition(workspace.id, task.status === "COMPLETE" ? "TASK_REOPENED" : "TASK_COMPLETED", task.id)} />{task.title}</label>)}</PlaybookCard>
           <PlaybookCard eyebrow="Private documents" title="Application packet"><label>Upload PDF, image, or DOCX<input type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" disabled={busy} onChange={event => upload(workspace.id, event.target.files?.[0])} /></label>
             {(workspace.application_workspace_documents ?? []).map(document => <p key={document.id}>📎 {document.file_name}</p>)}</PlaybookCard>
           <PlaybookCard eyebrow="Status" title="Submission readiness"><PlaybookPill>{workspace.status}</PlaybookPill><p>{workspace.delivery_state === "DELIVERED" ? "PBOS lifecycle connected" : "PBOS delivery pending"}</p>
-            {workspace.status === "ready" && <button disabled={busy} onClick={() => transition(workspace.id, "APPLICATION_SUBMITTED")}>Mark application submitted</button>}</PlaybookCard>
+            {workspace.status === "ready" && <button disabled={!writable || busy} onClick={() => transition(workspace.id, "APPLICATION_SUBMITTED")}>Mark application submitted</button>}</PlaybookCard>
           {workspace.status === "submitted" && <PlaybookCard eyebrow="Applicant Consent" title="Choose whether the organization can review this submission"><p style={privacyCopy}>Submission does not grant access by itself. If this workspace is linked to a published Marketplace listing, you may explicitly share a narrow applicant projection. Private uploaded documents and unrelated Scholar Record data stay private.</p>{!sharingAvailable ? <p>Sharing controls are unavailable until sharing status can be verified.</p> : share?.consent_status === "active" ? <><PlaybookPill>Shared · {share.outcome_status?.replaceAll("_"," ") || "submitted"}</PlaybookPill><button disabled={busy} onClick={() => void setMarketplaceShare(workspace,false)}>Revoke organization access</button></> : <><label><input type="checkbox" checked={Boolean(consent[workspace.id])} onChange={event => setConsent(current => ({ ...current, [workspace.id]: event.target.checked }))} />I consent to share my applicant identity and submission status with the organization for this opportunity. Private documents and other Scholar Record data are excluded.</label><button disabled={busy || !consent[workspace.id]} onClick={() => void setMarketplaceShare(workspace,true)}>Share submitted application with organization</button></>}</PlaybookCard>}
         </PlaybookGrid>
       </section>; })}
-  <ApplicationSupportRequestPanel />
+  {workspaces.length > 0 && <ApplicationSupportRequestPanel />}
   </PlaybookPage>;
 }
 
-const form: React.CSSProperties = { display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", alignItems: "end" };
+const field: React.CSSProperties = { display: "grid", gap: 6, minWidth: 0, color: "#10243f", fontWeight: 700 };
+const control: React.CSSProperties = { minWidth: 0, maxWidth: "100%", width: "100%", boxSizing: "border-box", minHeight: 46, padding: 10, fontSize: 16, borderRadius: 10, border: "1px solid #64748b", background: "white", color: "#10243f" };
+const form: React.CSSProperties = { display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))", alignItems: "end" };
 const section: React.CSSProperties = { marginTop: 28, padding: 20, border: "1px solid #CBD5E1", borderRadius: 18 };
 const taskRow: React.CSSProperties = { display: "flex", gap: 10, alignItems: "center", padding: "8px 0" };
 const status: React.CSSProperties = { padding: 12, margin: "12px 0", color: "#334155" };

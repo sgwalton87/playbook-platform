@@ -1,0 +1,202 @@
+{
+  "college-application-playbook": {
+    "key": "college",
+    "steps": [
+      "List your must-haves",
+      "Compare costs after aid",
+      "Check each deadline"
+    ],
+    "question": "Two schools offer your major. What helps you compare the price?",
+    "choices": [
+      "Compare sticker prices",
+      "Subtract grants from total costs"
+    ],
+    "right": 1,
+    "why": "Grants lower what you pay. Include housing, books and travel in the total.",
+    "narration": [
+      "What do you need to feel at home on campus?",
+      "Compare what you'd pay after grants.",
+      "Put each deadline on your calendar."
+    ]
+  },
+  "captains-mindset": {
+    "key": "captain",
+    "steps": [
+      "Pause after a mistake",
+      "Ask what went wrong",
+      "Agree on one next play"
+    ],
+    "question": "A teammate missed a pass. What helps your team reset?",
+    "choices": [
+      "Ask which signal to use next",
+      "Replay the mistake in front of everyone"
+    ],
+    "right": 0,
+    "why": "A shared signal gives you both a clear next move without blame.",
+    "narration": [
+      "Missed a pass? Take a beat.",
+      "Ask your teammate what they saw.",
+      "Pick a signal for the next play together."
+    ]
+  },
+  "money-in-the-game": {
+    "key": "budget",
+    "steps": [
+      "Start with $60",
+      "Set aside $45 for needs",
+      "That leaves $15"
+    ],
+    "question": "You have $60 and need $45 for travel. Can you also spend $20 on snacks?",
+    "choices": [
+      "Yes, there is room",
+      "No, that is $5 over budget"
+    ],
+    "right": 1,
+    "why": "After travel you have $15. A $20 purchase would leave you $5 short.",
+    "narration": [
+      "You've got sixty dollars for the trip.",
+      "Set aside forty-five for your ride.",
+      "That leaves fifteen dollars. What's your plan?"
+    ]
+  },
+  "mind-of-an-athlete": {
+    "key": "focus",
+    "steps": [
+      "Notice the pressure",
+      "Take a slow breath",
+      "Choose your next cue"
+    ],
+    "question": "With a minute left, which cue is in your control?",
+    "choices": [
+      "Keep my eyes up",
+      "Make the crowd go quiet"
+    ],
+    "right": 0,
+    "why": "A cue you control helps you refocus even when the noise continues.",
+    "narration": [
+      "Crowd getting loud? Notice how you feel.",
+      "Take one slow breath.",
+      "Pick a cue you can control. Eyes up."
+    ]
+  },
+  "social-emotional-foundations": {
+    "key": "feelings",
+    "steps": [
+      "Listen without interrupting",
+      "Name what you heard",
+      "Ask if you got it right"
+    ],
+    "question": "Your friend says practice was rough. What invites them to share?",
+    "choices": [
+      "You sound frustrated. Is that right?",
+      "You should forget about it."
+    ],
+    "right": 0,
+    "why": "Checking your understanding gives your friend room to correct you.",
+    "narration": [
+      "Give your friend room to finish their story.",
+      "Try saying, \u201cSounds like a tough day.\u201d",
+      "Then ask, \u201cDid I get that right?\u201d"
+    ]
+  },
+  "nil-readiness-for-athletes": {
+    "key": "nil",
+    "steps": [
+      "Read the offer",
+      "Check how long it lasts",
+      "Ask who can use your image"
+    ],
+    "question": "A brand asks to use your photo. What should you clarify before agreeing?",
+    "choices": [
+      "Only their follower count",
+      "Where and for how long they can use it"
+    ],
+    "right": 1,
+    "why": "Ask for the terms in writing and review them with a trusted advisor.",
+    "narration": [
+      "A brand wants your photo? Read the offer.",
+      "Check when the agreement ends.",
+      "Ask who can share your image, and where."
+    ]
+  },
+  "civic-engagement-for-young-leaders": {
+    "key": "civic",
+    "steps": [
+      "Find a shared problem",
+      "Listen to your neighbors",
+      "Make a specific request"
+    ],
+    "question": "The park needs better lighting. Which request can the council act on?",
+    "choices": [
+      "Improve everything",
+      "Repair the two lights by the court"
+    ],
+    "right": 1,
+    "why": "A specific location and repair give the council a clear action to consider.",
+    "narration": [
+      "What's one thing your neighborhood needs?",
+      "Ask your neighbors what they've noticed.",
+      "Be specific. Which lights need fixing?"
+    ]
+  },
+  "community-safety-no-bullying": {
+    "key": "safety",
+    "steps": [
+      "Stop the spread",
+      "Check in privately",
+      "Tell a trusted adult"
+    ],
+    "question": "Someone posts a hurtful photo in a team chat. What can you do?",
+    "choices": [
+      "Check on them and get help",
+      "Forward it to ask what happened"
+    ],
+    "right": 0,
+    "why": "Sharing can spread the harm. Offer support privately and involve a trusted adult.",
+    "narration": [
+      "That photo in the group chat? Don't pass it on.",
+      "Check in privately. Ask, \u201cYou okay?\u201d",
+      "Then bring in an adult you trust."
+    ]
+  },
+  "athletes-abroad-global-hub": {
+    "key": "abroad",
+    "steps": [
+      "Check the time difference",
+      "Pick a shared time",
+      "Confirm both local times"
+    ],
+    "question": "Your team is six hours ahead of home. It is 9 AM at home. What time is it there?",
+    "choices": [
+      "3 PM",
+      "3 AM"
+    ],
+    "right": 0,
+    "why": "Add six hours to 9 AM. Confirm the date and time zone before scheduling.",
+    "narration": [
+      "Six hours ahead? Start with nine at home.",
+      "That makes it three in the afternoon for you.",
+      "Confirm both times before you call."
+    ]
+  },
+  "15-week-leadership-program": {
+    "key": "leader",
+    "steps": [
+      "Pick one team goal",
+      "Give everyone a role",
+      "Set a check-in date"
+    ],
+    "question": "Your team wants to welcome new members. Which plan is easier to follow?",
+    "choices": [
+      "Be friendlier sometime",
+      "Pair each newcomer with a buddy on Friday"
+    ],
+    "right": 1,
+    "why": "A specific action and date let your team check whether everyone was included.",
+    "narration": [
+      "Want new teammates to feel welcome?",
+      "Pair each newcomer with a buddy.",
+      "Check in on Friday. How did it go?"
+    ]
+  }
+}

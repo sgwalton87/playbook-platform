@@ -3,11 +3,67 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Mentor directory blocking · December 17, 2026
+
+The [mentor directory block policy](../supabase/migrations/20261217185000_mentor_directory_block_authority.sql) removes searchable support directory rows from authenticated list and direct reads when either account has blocked the other. The policy uses the caller's session and the existing block predicate. Owners retain access to their unpublished directory evidence. Unrelated viewers retain access to searchable rows. Removing a block restores matching only if the directory entry is still published and no reverse block remains.
+
+The [Network and Feed block migration](../supabase/migrations/20261217195300_network_feed_block_authority.sql) applies the same bidirectional block check to Network suggestions, new connection requests and acceptance of pending requests. Recipients can still decline a pending request. The canonical authenticated comment read policy hides replies from blocked authors even when an unrelated account owns the parent story. The parent story's visibility and report access remain governed by their existing policies.
+
+## Record accomplishment stories · December 17, 2026
+
+The [Record accomplishment migration](../supabase/migrations/20261217172000_feed_record_accomplishments.sql) adds four RLS-enabled private relations. Feed Record stories have one consent receipt keyed by Scholar and intent. The receipt records the exact approved fields and audience snapshot. Recipient grants bind each Friend to the current reciprocal Network edge IDs and block revision. A block revision changes on every new block and persists through unblocking. Current-story, author and recipient indexes support read and withdrawal checks. Foreign keys tie receipts and grants to the story and to the appropriate Scholar profiles.
+
+App roles receive narrow RPC access. They have no direct table privileges. Preview creates no story or receipt. Confirmation validates the current source, audience and consent before atomically creating both. A matching retry returns the stored story, and changed intent is rejected. Private reads check the caller's current session, source revision, and any governing Friend grant. Public reads additionally require the same active publication authority that the Scholar used to confirm the story. Removing a source, withdrawing authority, losing a Friend edge or withdrawing the story takes effect at the read boundary. The direct route is uncached and unindexed.
+
+Owner management uses a separate, session-gated listing with an owner-bound cursor. It can withdraw stories beyond the recent Feed window. When recipient authority no longer permits a story's fields, management returns the story identifier and audience without those fields.
+
+The [Feed group authority migration](../supabase/migrations/20261217182000_feed_story_group_authority.sql) adds two private RLS tables for purpose-bound group approvals and time-bounded membership generations. Only the designated steward can invite or remove members and grant or revoke publishing. Members explicitly accept invitations through their own session. Group creation, steward designation and retirement remain governed private database operations. Ordinary app roles have no direct table grants. Members can list their own invitations and memberships. Group membership grants neither Inbox nor support access.
+
+Profile deletion removes all of that Scholar’s Feed group membership generations, including ended memberships. Deleting a steward retires their groups, clears the steward and advances the authority epoch in the same transaction. It preserves an existing retirement date and keeps the group identifier for existing consent receipts. Those groups cannot be reassigned or reopened. Future sharing requires a newly governed group and fresh member consent.
+
+The consent receipt captures only currently opted-in members, the publishing grants and the existing block generations. Each recipient read requires an original, still-current membership and publisher grant in an active group. A new membership or restored publisher grant requires fresh consent. The same gate is used in Feed and direct reads. Revocation may leave another independently valid selected group in effect. Ordinary Feed posts and existing Record story audiences retain their existing rules.
+
+## Public Digital Scholar Record · December 17, 2026
+
+The [publication migration](../supabase/migrations/20261217154200_record_publication.sql) adds four RLS-enabled private relations. The record_publication_authority table attaches verified, expiring eligibility decisions to one Scholar profile. The record_publication_values table attaches a reviewed value and source fingerprint to the owning profile and source. The record_publications table binds an opaque link and exact confirmed selection to that profile and decision. The record_publication_reviews table preserves the internal case reference, reviewer, decision and timestamp. Partial unique indexes enforce a single current eligibility decision and share per Scholar and a single current approval per source and field. Revoked rows remain available for audit. Foreign keys enforce profile ownership, and the live source check enforces source ownership.
+
+Anonymous, authenticated and service-role principals have no direct table privileges. Only an active verification reviewer can record or revoke a verified adult or guardian decision or a reviewed value using the audit-backed command. Reviewers record findings from an already reviewed private case. A self-entered date of birth is insufficient. The reviewer cannot publish for the Scholar. Owner-only RPCs enforce current learner role, actor identity and exact selection consent. Signed-out callers can only resolve a current opaque link and receive the current approved field names and values. Stale source fingerprints, a revoked decision and withdrawn links stop delivery. The HTTP resolver is unlisted, excluded from indexing and uncached.
+
+Use the [publication review workflow](RECORD_PUBLICATION.md) before enabling live publication. Retain decision and consent history during rollback.
+
+## Story access and withdrawal · December 16, 2026
+
+The [withdrawal migration](../supabase/migrations/20261216214000_feed_withdrawal.sql) adds restrictive row-level security to authenticated feed reads. Existing grants still apply. Owners retain their existing access. Other signed-in readers need a visible public post and no block in either direction. Anonymous readers retain access to intentionally public, visible posts.
+
+New uploads use private `story-images` (JPEG, PNG, WebP up to 10 MiB) and `story-videos` (MP4, WebM, QuickTime up to 50 MiB). Only authenticated clients can insert under their own `<account UUID>/feed/<post UUID>`. Clients cannot read, sign or replace these objects directly. The server-only reader checks viewer access, visibility, moderation and the exact post reference before each full or partial response. It disables caching and never returns a storage URL.
+
+The restrictive INSERT policy denies new uploads to `feed-videos` and the feed namespace in `photos`, while preserving owner gallery uploads. It grants no access. Existing public URLs remain a migration risk. Follow the [withdrawal checklist](STORY_WITHDRAWAL.md) before release and keep private buckets closed during rollback.
+
+## Network actions · December 14, 2026
+
+The [network dashboard](ARCHITECTURE.md) uses the existing invitation manager. Its pending view reads only the authenticated learner’s pending support invitations in pages of 20, without invitation codes or tokens. Responses are private and uncached. Withdrawal still uses `withdraw_own_support_invitation`. The existing support request endpoint checks workspace ownership and active task permission on submission. No migration, grant or policy change is needed.
+
+## Profile editor revisions · December 14, 2026
+
+Apply `20261214230000_confirm_profile_changes.sql` before the role and advanced editors. The invoker command uses existing row and column grants. A profile trigger rotates the revision on material changes, including direct edits. Last seen, timestamp and avatar changes are excluded because the form does not save them. Existing rows start with a null revision. An explicit save sends owner, source, revision and a per-edit retry key. A private receipt retains a digest, time, actor, revision and source and cascades on account removal. The private schema must stay outside the REST exposure list. Receipts support replay and are not evidence of identity or legal consent. Revert the app before revoking execute on the new command. Keep revisions and receipts for review. Existing onboarding and avatar workflows remain separate.
+
+## Scholar activity baseline
+
+Playbook OS Engineering · December 16, 2026
+
+[The Scholar activity migration](../supabase/migrations/20261217051000_student_activities_baseline.sql) creates `student_activities` for a clean database. Each row belongs to one Scholar profile and keeps a stable activity UUID, name and fractional or unknown hours. Transcript and the portfolio assembler read the owner-scoped relation. Record export retains each activity UUID, name and hours and excludes private reflections. When total hours are absent, the export uses the recorded volunteer hours, matching Transcript. A recorded total of zero still takes precedence. The owner-and-ID index supports export pagination, and the owner-and-time index supports portfolio ordering.
+
+Row-level security permits reads by the owning onboarded learner. Anonymous and client write privileges are absent. Nothing in this migration grants ingestion or verification authority. A pre-existing relation stops the migration. Before applying it to such an environment, reconcile the schema, read policies and activity identifiers under separate review. If rollback requires restricting access, revoke the authenticated SELECT grant without dropping activity rows.
+
+## Reviewed achievement revisions
+
+Apply `20261214220000_revise_achievement.sql` after reviewed creation. The signed-in learner supplies the saved timestamp and a unique request ID. The command locks the active parent and achievement, checks consent and stores a private digest receipt. Concurrent stale edits fail. Direct learner updates and deletes are blocked. A revision invalidates existing issuer matches. Removal hides the achievement and timeline entries while preserving underlying history. This is not permanent erasure. On rollback, revert the UI first and revoke execute on both revision functions. Keep receipt history and restrictive policies.
+
 ## Ownership
 Owned by Playbook OS Engineering. Database changes that affect privacy, RLS, or production operations require platform review.
 
 ## Last Updated
-July 23, 2026
+December 16, 2026
 
 ## Related Documents
 - Architecture: [ARCHITECTURE.md](./ARCHITECTURE.md)
@@ -58,6 +114,18 @@ The Starting Five graph records trusted relationships around a Scholar. It suppo
 - Trust
 
 Graph edges should define actor, recipient, role, status, scope, timestamps, and revocation behavior. Relationship data should be auditable because it determines access to sensitive Scholar information.
+
+## Shared-group message reads
+
+Existing conversation and attachment read policies use current conversation authority and the bilateral user block. During an active block, group participants cannot read each other's authored messages or attachment metadata through the database, and the private Storage policy follows that metadata decision. Read receipts omit hidden messages and exclude blocked participants from the corresponding read counts. Ordinary group membership, sends and unrelated participants' reads continue. Reporting a group message by ID requires the same visibility before the governed reporting function updates or returns the row.
+
+This boundary covers new reads and new Storage authorization. At the trusted group message delivery transition, the notification trigger excludes blocked sender-recipient pairs from new outbox rows. Pending, failed and digest group notices check the current bilateral block, recorded block intervals and current group authority before delivery. A denied notice is suppressed before it can become a new in-app notification. A member leaving suppresses their queued group notices even if they later rejoin. Previously issued Storage URLs and live presence remain separate.
+
+The Inbox subscribes to an owner-only revision containing no message or block details. Block and group-access changes clear the rendered group snapshot before another authorized read, and stale responses cannot restore that snapshot. Supervised group response expiry also clears the visible data.
+
+The supervised cohort adds private program, assigned reviewer, assigned adult, age review and consent records. Discovery and contact use distinct guardian permission and Scholar opt-in. New verification does not inherit choices, and affected participants lose access on revocation or expiry. The synthetic cohort is provisioned only by fixtures in the acceptance preflight. An assigned verifier can record completed verification or withdraw it, but cannot provide a participant's consent. A guardian preference exposes no message, Record, identity document or guardian contact details. Supervised programs require private groups. Anonymous group reads keep the existing public-group policy, and public identity projections omit supervised participants for other viewers. Membership departures invalidate the departing account and the affected supervised audience. Consent and Inbox views discard their cached data on invalidation and refresh at the next authority deadline. Group notices queued before a contact-consent withdrawal or review revocation remain ineligible after access is regranted, even when no delivery check ran during the interruption.
+
+Ending a block records a private interval. Each group viewer must explicitly reopen available history before seeing currently authorized messages from the other participant. Messages recorded during any blocked interval stay hidden after reopening. The database uses its own insertion time for new group messages and keeps per-viewer reopen receipts private. Message, attachment, report and receipt reads continue to require current group authority.
 
 ## Evidence Model
 Evidence is represented as durable proof attached to records, achievements, reflections, courses, applications, recommendations, and outcomes. Evidence examples include:
@@ -140,6 +208,8 @@ The active schema is migration-defined under `supabase/migrations/`. The platfor
 | Notifications | notification events, recipient preferences, delivery state |
 | Rewards and economy | coin ledger, reward events, store redemptions, brand campaign data |
 | Academic and athlete readiness | transcript-derived records, A-G progress, athlete OS data |
+
+The `create_application_workspace_receipt` function inserts the workspace and checklist atomically under the caller's existing learner RLS policies. The existing unique index on `(scholar_id, idempotency_key)` serializes first inserts. A matching retry reads the existing row and checklist without updating them. Changed input and incomplete legacy receipts fail closed. Anonymous callers have no execution grant. See the [application workspace journey](integrations/PBOS-APPLICATION-WORKSPACE-JOURNEY.md).
 
 ## Relationships
 Relationships should be explicit and enforceable:
@@ -287,6 +357,14 @@ A Storage trigger prevents deletion or moving existing verification objects, inc
 
 Release coordination: apply the additive retention and communication schema first, preserving legacy owner upload-list access. Deploy the matching app, then apply the separate admin-read cutover migration. The old uploader depends on owner Storage SELECT, so the restrictive read cutover must follow the app release. Rollback must account for retained documents and archive events; do not drop retained data.
 
+## Evidence issuer authority · December 14, 2026
+
+Playbook OS Engineering · ARCH-09 · [Isolated tests](../tests/unit/application-workspace/record-evidence-authority.test.ts).
+
+Migration 20261214200000 adds private, expiring assignments for a single issuer and a single revision of evidence and its achievement. It grants no assignments and exposes no client provisioning path. Independent issuer vetting and assignment remain operational prerequisites. An organization reviewer or relationship label does not qualify automatically. Verify dependencies on the Record history migrations before rollout.
+
+The assigned issuer calls decide_record_evidence to issue or permanently withdraw a decision. Only current_record_evidence establishes current trust for the signed-in owner. Historical reported status alone cannot establish trust. Revision changes, expiry, withdrawal, deletion, and archival remove current eligibility. Existing claim events retain the history under the previous retention rules. Assignment indexes cover issuer and evidence. Never restore self-verification as a rollback. Disable use of the new functions and preserve historical claims if a release must be withdrawn.
+
 ## Verification communication transaction — October 28, 2026
 
 The human review command wraps the existing governed verification RPC and atomically writes applicant-facing context, private admin notes and an immutable communication payload with a derived account recipient. Additional information maps to an under-review request plus an explicit `needs_information` workflow state. Ten allowlisted reasons and six decline reasons are validated independently of the browser. Final approvals require current retained evidence, applicant declarations, human registration/safeguarding resolution and explicit scope acknowledgement. New submissions or changed declarations invalidate prior human review eligibility.
@@ -296,3 +374,50 @@ The human review command wraps the existing governed verification RPC and atomic
 Release uses an additive compatibility phase followed by `20261028192445_brand_document_admin_read_cutover` after the app is live. See [the release sequence](releases/2026-10-28_BRAND_VERIFICATION_RELEASE.md). The original retain migration no longer removes legacy owner SELECT by itself. The final restrictive read policy still provides the requested admin-only content access.
 
 Versioned consent is participant-owned and appended through `accept_verification_community_policy` (no client mutation/delete). `brand_registry_research_events` is an admin-owned, restricted append-only derived research audit: source URLs, time, status, model and conservative internal confidence; it never replaces `brand_partner_registry_reviews` human determinations. No automated expiry; governance retention/archive procedures apply.
+
+## Reviewed Record achievements · December 14, 2026
+
+Playbook OS Engineering · ARCH-10, ARCH-05, CSR-05 · [Authorization tests](../tests/unit/application-workspace/reviewed-achievement.test.ts).
+
+The Record form submits a draft only on confirmation. Apply 20261214190000 after confirming the atomic command from 20261021023624 and the onboarded learner helper exist. The new invoker RPC uses the session actor and a private transaction with the existing actor/request primary key. Consent time and source are nullable on historical receipts. Replays do not backfill consent. Active learner ownership gates reads and the previous direct insert path and unreviewed RPC are closed. Deploy the UI and SQL together. Old clients must refresh. On rollback, restore the previous access rules only with explicit approval and retain the receipts. Downstream recommendation events remain best effort.
+
+## Current evidence on My Record · December 14, 2026
+
+Playbook OS Engineering · ARCH-09 and ARCH-10 · [Issuer and withdrawal tests](../tests/unit/application-workspace/record-evidence-authority.test.ts).
+
+Migration 20261214210000 requires the active learner helper and the 20261214200000 issuer functions. It restricts direct Record access to active owners who completed learner onboarding and denies self-attested timeline writes. The security-invoker function reads the current evidence of one achievement through existing indexes and RLS. It returns only evidence titles and issuance times. No historical flag is accepted as proof. Each check reads fresh decisions. The screen labels results as a snapshot and clears them when hidden. No assignments or existing rows change.
+
+## Assigned evidence decisions · December 14, 2026
+
+Apply `20261214231000_assigned_record_decisions.sql` after the existing issuer scope migration. The issuer page lists the assignment reference, matching achievement and evidence titles, expiry and decision state only for the authenticated independent issuer. The existing decision function locks and validates the scope. Verify against independently provided records. No files, learner identifiers or notes are returned. Provisioning is separate. Roll back the page before revoking execute on both new list functions. Preserve all decision history.
+
+### Current support access · December 14, 2026
+
+Playbook Engineering · [Migration](../supabase/migrations/20261215001000_current_support_access.sql) · ARCH-02 and ARCH-10
+
+Existing support conversations accept the explicit messaging permission or support_tasks for inbox access, reporting and notification checks. Creating a new support conversation and delegated application requests require the matching Scholar, active status, no end date and the support_tasks permission. A bound supporter ID takes precedence over the invitation email. Existing network and group checks remain in place. No row rewrite, new index or data deletion. Restore the previous policies and helper together only after an access review. This change does not recall previously downloaded files.
+
+The support_relationships.permissions column stores JSONB. Use JSON.stringify for array operands of Supabase contains filters. Passing a JavaScript array directly generates PostgreSQL array syntax and breaks helper counts and support lookups.
+
+### Foreground support context invalidation · December 16, 2026
+
+Playbook OS Engineering · ARCH-02 · [Migration](../supabase/migrations/20261217012000_support_context_invalidations.sql) · [Foreground verification](SUPPORT_CONTEXT_FOREGROUND.md).
+
+`public.support_context_invalidations` stores one signal per supporter. The UUID primary key and unique `supporter_id` each have a backing index. `supporter_id` references `auth.users(id)` with cascading delete. The `revision` counter starts at one and increments when a related support relationship changes. The signal contains the supporter reference and revision. It carries no Scholar identifier, permissions or relationship details.
+
+Row-level security permits authenticated supporters to select only their own row by matching `supporter_id` to `auth.uid()`. Anonymous roles have no table access, and browser roles have no write grants. The private trigger function runs after inserts, updates and deletes on `public.support_relationships`. It updates the signal for each affected supporter. The migration adds the table to the `supabase_realtime` publication when that publication exists and lists tables explicitly. The foreground subscriber uses the signal to discard cached context and re-read current authority through the existing access checks.
+
+### Assignment expiry in the issuer view
+
+The open review queue removes expired assignments, cancels their confirmations, and checks the clock again before submitting. The server and database still enforce scope, issuer identity and expiry independently.
+
+### Money Lab rooms · December 15, 2026
+Learning Engineering owns [the workshop migration](../supabase/migrations/20261215010000_money_lab_rooms.sql). One transient JSON snapshot per room holds versioned game state, aliases, hashed room-specific memberships and distinct participation events. The host foreign key cascades on account deletion. Unique code digest, host and expiry indexes support enrollment and cleanup. RLS and explicit revocation deny browser reads and writes. The server grants no general table interface. Conditional updates by ID and revision serialize simultaneous marks and buzzes. Closing deletes the room. Access expires in two hours. The next creation deletes expired rows. Expiry is not guaranteed physical erasure at two hours. Before release, approve retention and any additional scheduled purge. No aid credentials or eligibility data belong here.
+
+The money_lab_store function requires a signed-in caller and a separate server-only room capability verified against the singleton digest in money_lab_access. The authenticated Supabase session calls this fixed-function interface. No database-wide service key is used. The server verifies actor and membership before projecting a snapshot or accepting a command. Only a current operator may create a room and only its host may close it. Revoke access by disabling the feature and clearing its dedicated digest. Re-provision and redeploy in coordination with Engineering.
+
+### Workshop accounts
+
+Migration `20261215120000_workshop_finance.sql` adds an unexposed `workshop_finance` schema for the nonprofit. RLS is enabled with no client policies or table grants. The only API is `public.workshop_finance_command(text,text,jsonb)`, a security definer function with a fixed search path. The server presents a high-entropy capability checked against a SHA-256 digest in the singleton gate. Staff operations also check the session user against operators and the active admin/founder profile on every call. Guest, queue and scheduled operations trust the server capability. Keep that key out of logs, client bundles, SQL history and traces. Never expose the schema through PostgREST.
+
+Partners own dated bookings and append-only notes. Unique contact, booking, signed reference and provider invoice constraints prevent exact duplicates. Each booking owns queue entries keyed by event and payment allocations keyed by provider ID. Notes, allocations and oldest invoice checks have lookup indexes. Row locks serialize submissions, decisions, invoice reservations and mail claims. Changes to historical payments hold reconciliation. No student joins, bank account values, OAuth credentials or signed files belong in these tables. The initial migration provisions no access. See [release procedure](releases/workshop-finance.md) for activation and rollback.

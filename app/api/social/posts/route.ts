@@ -62,6 +62,15 @@ export async function DELETE(req: NextRequest) {
     const deleted = (data || {}) as DeletedPost;
     const cleanupErrors: string[] = [];
 
+    const media = deleted.media_type === "video" ? deleted.media_url : deleted.image_url;
+    if (deleted.id === postId && media === "/api/social/media/" + postId) {
+      try {
+        await removeOwnedFeedMedia(deleted.media_type === "video" ? "story-videos" : "story-images", user.id + "/feed/" + postId, user.id);
+      } catch {
+        cleanupErrors.push("Private object removal pending");
+      }
+    }
+
     const imagePath = storagePathForOwner(deleted.image_url, "photos", user.id);
     if (imagePath) {
       try {

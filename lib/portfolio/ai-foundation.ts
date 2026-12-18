@@ -1,3 +1,5 @@
+import {earnedCredits} from "../scholar/academic-values";
+import { buildPortfolioAIContext } from "./services/ai";
 import { Portfolio } from "./types";
 
 type AnyRecord = Record<string, unknown>;
@@ -103,6 +105,24 @@ function labels(rows: unknown, keys: string[]): string[] {
     : [];
 }
 
+const CERTIFICATE_LABEL_KEYS = ["certificate_name", "title", "name", "course_slug"];
+
+export function scholarshipCertificateLabels(rows: unknown): string[] {
+  if (!Array.isArray(rows)) return [];
+  const seenIds = new Set<string>();
+  const evidence: string[] = [];
+  for (const row of rows as AnyRecord[]) {
+    const title = label(row, CERTIFICATE_LABEL_KEYS);
+    if (!title) continue;
+    const sourceId = row.id;
+    const id = typeof sourceId === "string" || typeof sourceId === "number" ? text(sourceId) : null;
+    if (id && seenIds.has(id)) continue;
+    if (id) seenIds.add(id);
+    evidence.push(title);
+  }
+  return evidence;
+}
+
 function numberValue(value: unknown): number {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -115,9 +135,7 @@ function unique(values: string[]): string[] {
 export function buildCanonicalAcademicSummary(portfolio: Portfolio, assembled: AnyRecord): CanonicalAcademicSummary {
   const transcriptRows = assembled.transcript || assembled.courses || assembled.transcriptRows || [];
   const courses = labels(transcriptRows, ["course_title", "course_name", "title", "name"]);
-  const credits = Array.isArray(transcriptRows)
-    ? transcriptRows.reduce((sum: number, row: AnyRecord) => sum + numberValue(row["credits"] ?? row["credit"]), 0)
-    : 0;
+  const credits = earnedCredits(transcriptRows);
 
   return {
     gpa: { weighted: text(portfolio.academics.weightedGpa), unweighted: text(portfolio.academics.unweightedGpa) },
@@ -125,7 +143,7 @@ export function buildCanonicalAcademicSummary(portfolio: Portfolio, assembled: A
     goals: { dreamSchool: text(portfolio.academics.dreamSchool), intendedMajor: text(portfolio.academics.intendedMajor) },
     transcript: {
       courses,
-      credits: credits > 0 ? credits : null,
+      credits,
       readinessSignals: unique([
         portfolio.academics.weightedGpa ? "weighted_gpa_available" : "weighted_gpa_missing",
         portfolio.academics.unweightedGpa ? "unweighted_gpa_available" : "unweighted_gpa_missing",
@@ -136,12 +154,12 @@ export function buildCanonicalAcademicSummary(portfolio: Portfolio, assembled: A
 }
 
 export function buildCanonicalAIProfile(assembled: AnyRecord): CanonicalAIProfile {
-  const portfolio = assembled.portfolio as Portfolio;
+  const portfolio = buildPortfolioAIContext(assembled.portfolio as Portfolio);
   const academics = buildCanonicalAcademicSummary(portfolio, assembled);
   const activities = labels(assembled.activities, ["title", "activity_name", "name", "activity_type"]);
   const leadership = labels(assembled.activities, ["role_title", "leadership_role", "position"]);
   const badges = labels(assembled.badgeRows || assembled.badges, ["name", "badge_name", "id"]);
-  const certificates = labels(assembled.certificates, ["certificate_name", "title", "name", "course_slug"]);
+  const certificates = labels(assembled.certificates, CERTIFICATE_LABEL_KEYS);
   const athletics = portfolio.athletics || {};
   const name = portfolio.identity.fullName || [portfolio.identity.firstName, portfolio.identity.lastName].filter(Boolean).join(" ") || "Scholar";
   const education = unique([portfolio.identity.school, portfolio.identity.graduationYear ? `Class of ${portfolio.identity.graduationYear}` : null].filter((item): item is string => Boolean(item)));
@@ -149,12 +167,13 @@ export function buildCanonicalAIProfile(assembled: AnyRecord): CanonicalAIProfil
   const athleticSignals = unique([athletics.sport, athletics.position, athletics.recruitingStatus].filter((item): item is string => Boolean(item)));
   const xp = numberValue(assembled.xp ?? (assembled.rawProfile as AnyRecord | undefined)?.xp);
   const coins = numberValue(assembled.coins ?? (assembled.rawProfile as AnyRecord | undefined)?.coins);
-  const matchingInputs = unique([...academicSignals, ...activities, ...leadership, ...certificates, ...badges]);
+  const scholarshipCertificates = scholarshipCertificateLabels(assembled.certificates);
+  const matchingInputs = unique([...academicSignals, ...activities, ...leadership, ...scholarshipCertificates, ...badges]);
   const completionPercentValue = ((assembled.intelligence as AnyRecord | undefined)?.completion as AnyRecord | undefined)?.percent;
   const completionPercent = typeof completionPercentValue === "number" ? completionPercentValue : null;
 
   const resume: CanonicalResumeObject = { name, headline: portfolio.identity.bio || portfolio.career.idealProfession || "Emerging scholar", education, academics, activities, leadership, athletics: athleticSignals, badges, certificates };
-  const scholarship: CanonicalScholarshipObject = { scholarId: portfolio.identity.id, academicSignals, activities, leadership, serviceSignals: activities.filter((activity) => /service|volunteer|community/i.test(activity)), badges, certificates, matchingInputs };
+  const scholarship: CanonicalScholarshipObject = { scholarId: portfolio.identity.id, academicSignals, activities, leadership, serviceSignals: activities.filter((activity) => /service|volunteer|community/i.test(activity)), badges, certificates: scholarshipCertificates, matchingInputs };
   const recruiting: CanonicalRecruitingObject = { scholarId: portfolio.identity.id, identity: { name, school: portfolio.identity.school || null, graduationYear: portfolio.identity.graduationYear || null }, athletics, academics, activities, recruitingInputs: unique([...athleticSignals, ...academicSignals, ...activities]) };
   const studentSnapshot: CanonicalStudentSnapshot = { scholarId: portfolio.identity.id, name, location: [portfolio.identity.city, portfolio.identity.state].filter(Boolean).join(", ") || null, grade: portfolio.identity.grade || null, school: portfolio.identity.school || null, graduationYear: portfolio.identity.graduationYear || null, completionPercent, xp, coins, strengths: unique([...leadership, ...badges, ...certificates]).slice(0, 8), nextBestInputs: unique([academics.transcript.courses.length === 0 ? "Add transcript courses" : "Review transcript readiness", activities.length === 0 ? "Add activities" : "Update activity impact", certificates.length === 0 ? "Add certificates" : "Share certificates"]) };
 

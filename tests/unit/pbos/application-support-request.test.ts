@@ -17,7 +17,7 @@ describe("application-to-authorized-support journey", () => {
           authorityContext: [], provenance: "identity:" + userId, active: true }, mappedAt: new Date() }),
       publishRequest: async (_identity, input) => { calls.push("publish:" + input.relationshipId); return ["pbos:support-request"]; }
     });
-    const output = await service.request({ actorId: "scholar-1", scholarId: "scholar-1", workspaceId: "workspace-1",
+    const output = await service.request({ role: "SCHOLAR", actorId: "scholar-1", scholarId: "scholar-1", workspaceId: "workspace-1",
       relationship, category: "RECOMMENDATION", summary: "Please review my recommendation request.",
       approvalId: "approval-1", idempotencyKey: "scholar-1:request-1" });
     expect(calls).toEqual(["save:workspace-1", "publish:relationship-1", "deliver:request-1"]);
@@ -25,12 +25,12 @@ describe("application-to-authorized-support journey", () => {
   });
 
   it("rejects cross-owner, inactive, and under-authorized relationships before persistence", async () => {
-    expect(() => authorizeSupportRelationship({ actorId: "other", scholarId: "scholar-1", approvalId: "approval", relationship })).toThrow("Access denied");
-    expect(() => authorizeSupportRelationship({ actorId: "scholar-1", scholarId: "scholar-1", approvalId: "approval",
+    expect(() => authorizeSupportRelationship({ role: "SCHOLAR", actorId: "other", scholarId: "scholar-1", approvalId: "approval", relationship })).toThrow("Access denied");
+    expect(() => authorizeSupportRelationship({ role: "SCHOLAR", actorId: "scholar-1", scholarId: "scholar-1", approvalId: "approval",
       relationship: { ...relationship, status: "removed" } })).toThrow("not active and authorized");
     const service = new ApplicationSupportRequestService({ createRequest: async () => { throw new Error("must not persist"); },
       markDelivered: async () => undefined }, { registerIdentity: async () => { throw new Error("must not register"); }, publishRequest: async () => [] });
-    await expect(service.request({ actorId: "scholar-1", scholarId: "scholar-1", workspaceId: "workspace-1",
+    await expect(service.request({ role: "SCHOLAR", actorId: "scholar-1", scholarId: "scholar-1", workspaceId: "workspace-1",
       relationship: { ...relationship, permissions: ["view_progress"] }, category: "OTHER", summary: "Need help",
       approvalId: "approval", idempotencyKey: "key" })).rejects.toThrow("not active and authorized");
   });

@@ -13,6 +13,7 @@ import {
 
 export default function CommunityEventsPage() {
   const [userId, setUserId] = useState("");
+  const [collectionQuery, setCollectionQuery] = useState("");
   const [events, setEvents] = useState<LegacyValue[]>([]);
   const [title, setTitle] = useState("Financial Literacy Night");
   const [location, setLocation] = useState("");
@@ -57,6 +58,14 @@ export default function CommunityEventsPage() {
     await load();
   }
 
+  const term = collectionQuery.trim().toLowerCase();
+  const visibleEntries = term ? events.filter((row) =>
+    (row.title ?? '').toLowerCase().includes(term) ||
+    (row.description ?? '').toLowerCase().includes(term) ||
+    (row.location ?? '').toLowerCase().includes(term) ||
+    (row.event_type ?? '').toLowerCase().includes(term)
+  ) : events;
+
   return (
     <PlaybookPage>
       <PlaybookHero
@@ -79,8 +88,19 @@ export default function CommunityEventsPage() {
         </div>
       </PlaybookCard>
 
+      {events.length > 0 && (
+        <section aria-label="Filter community events" style={{ maxWidth: 1180, margin: "16px auto", padding: 16, borderRadius: 16, background: "#fff", color: "#0f172a" }}>
+          <label style={{ display: "block", fontWeight: 700 }}>
+            Search Events
+            <input type="search" value={collectionQuery} onChange={(e) => setCollectionQuery(e.target.value)}
+              placeholder="Event title, description, location, or type" style={{ display: "block", boxSizing: "border-box", width: "100%", margin: "8px 0", padding: 12, fontSize: 16, borderRadius: 10, border: "1px solid #64748b", color: "#0f172a", background: "#fff" }} />
+          </label>
+          <span role="status">{visibleEntries.length ? visibleEntries.length + " of " + events.length + " community events" : "No matching community events. Try another search."}</span>
+          {collectionQuery && <button type="button" onClick={() => setCollectionQuery("")} style={{ marginLeft: 12, padding: 10, cursor: "pointer", borderRadius: 8, background: "#17365d", color: "#fff" }}>Clear search</button>}
+        </section>
+      )}
       <PlaybookGrid>
-        {events.map((event) => (
+        {visibleEntries.map((event) => (
           <PlaybookCard key={event.id} eyebrow={event.event_type} title={event.title}>
             <p style={body}>{event.description || "No description yet."}</p>
             <p style={body}>📍 {event.location || "Location TBD"}</p>

@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import CategoryEditor from "@/components/network/CategoryEditor";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import { PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
 import { supabase } from "@/lib/supabaseClient";
 
 type DirectoryPerson = { id: string; username: string | null; full_name: string | null; first_name: string | null; last_name: string | null; role: string | null; avatar_url: string | null; school: string | null; sport: string | null };
 type SuggestedPerson = DirectoryPerson & { mutual_count: number | string };
-type Person = DirectoryPerson & { name: string; connected: boolean; requested: boolean; incoming: boolean; outgoingRequestId: string | null; incomingRequestId: string | null; publicProfileLinkable: boolean; mutualCount: number; suggestedRank: number | null };
+type Person = DirectoryPerson & { name: string; connectionId: string | undefined; ownerId: string; connected: boolean; requested: boolean; incoming: boolean; outgoingRequestId: string | null; incomingRequestId: string | null; publicProfileLinkable: boolean; mutualCount: number; suggestedRank: number | null };
 type Tab = "suggested" | "discover" | "connected" | "requests";
 
 function personName(person: DirectoryPerson) { return person.full_name || [person.first_name, person.last_name].filter(Boolean).join(" ") || person.username || "Playbook member"; }
@@ -33,7 +34,7 @@ export default function ConnectionsPage() {
     if (!user) { router.replace("/login?next=/connections"); return; }
     const normalizedSearch = discoverySearch.trim();
     const [connectionsResult, sentResult, incomingResult, directoryResult, suggestedResult] = await Promise.all([
-      supabase.from("user_connections").select("connected_user_id").eq("user_id", user.id),
+      supabase.from("user_connections").select("id,connected_user_id").eq("user_id", user.id),
       supabase.from("connection_requests").select("id,recipient_id").eq("requester_id", user.id).eq("status", "pending"),
       supabase.from("connection_requests").select("id,requester_id").eq("recipient_id", user.id).eq("status", "pending"),
       supabase.rpc("get_public_network_directory", { search_text: normalizedSearch || null, result_limit: 100 }),
@@ -41,7 +42,8 @@ export default function ConnectionsPage() {
     ]);
     const firstError = connectionsResult.error || sentResult.error || incomingResult.error || directoryResult.error || suggestedResult.error;
     if (firstError) throw new Error(firstError.message);
-    const connectedIds = new Set((connectionsResult.data || []).map((row) => row.connected_user_id));
+    const connections = new Map<string, string>((connectionsResult.data || []).map((row) => [row.connected_user_id, row.id]));
+    const connectedIds = new Set(connections.keys());
     const sentRequests = new Map((sentResult.data || []).map((row) => [row.recipient_id, row.id]));
     const incomingRequests = new Map((incomingResult.data || []).map((row) => [row.requester_id, row.id]));
     const relationshipIds = [...new Set([...connectedIds, ...sentRequests.keys(), ...incomingRequests.keys()])];
@@ -85,6 +87,8 @@ export default function ConnectionsPage() {
     const next = [...byId.values()].map((person): Person => ({
       ...person,
       name: personName(person),
+      ownerId: user.id,
+      connectionId: connections.get(person.id),
       connected: connectedIds.has(person.id),
       requested: sentRequests.has(person.id),
       incoming: incomingRequests.has(person.id),
@@ -153,7 +157,11 @@ export default function ConnectionsPage() {
     <div role="status" aria-live="polite" style={status}>{loading ? "Loading…" : message}</div>
     {error && <div role="alert" style={alert}>{error} <button onClick={() => void loadNetwork(tab === "discover" ? search : "")}>Retry</button></div>}
     <section style={toolbar} aria-label="Network controls"><div style={tabs}>{(["suggested", "discover", "connected", "requests"] as Tab[]).map((value) => <button key={value} type="button" onClick={() => setTab(value)} aria-pressed={tab === value} style={tab === value ? activeTab : tabButton}>{value === "suggested" ? "Suggested" : value === "discover" ? "Discover" : value === "connected" ? "Connected" : "Requests"}</button>)}</div><input aria-label="Search network" placeholder="Search name, role, school, or sport" value={search} onChange={(event) => setSearch(event.target.value)} style={searchInput} /></section>
-    {!loading && visible.length === 0 ? <PlaybookCard eyebrow="Network" title={tab === "suggested" ? "No suggestions yet" : "Nothing in this view yet"}><p style={copy}>{tab === "suggested" ? "Suggestions appear only when you share at least one connection with a public, consented member who is not already connected to you and has no pending request with you. Use Discover to find other Playbook members." : "Public discovery respects profile visibility and active publication consent. Existing and pending connection partners remain resolvable through a separate relationship-aware identity boundary."}</p></PlaybookCard> : <PlaybookGrid min={280}>{visible.map((person) => <PlaybookCard key={person.id} eyebrow={roleLabel(person.role)} title={person.name}><div style={identityRow}><ProfileAvatar src={person.avatar_url} name={person.name} size={54} /><div><p style={copy}>{person.school || "Playbook Network"}{person.sport ? ` · ${person.sport}` : ""}</p>{person.username && (person.publicProfileLinkable ? <Link href={`/u/${person.username}`} style={profileLink}>@{person.username}</Link> : <span style={privateIdentity}>@{person.username} · Private profile</span>)}<p style={mutualCopy}>{person.mutualCount === 1 ? "1 mutual connection" : `${person.mutualCount} mutual connections`}</p></div></div><div style={actions}>{person.suggestedRank !== null && !person.connected && !person.incoming && !person.requested && <PlaybookPill>Suggested because of mutual connections</PlaybookPill>}{person.connected ? <><PlaybookPill>Connected</PlaybookPill><Link href={`/messages?peer=${encodeURIComponent(person.id)}`} style={messageLink}>Message</Link><button disabled={busy === person.id} onClick={() => void mutate("disconnect", person)} style={secondaryButton}>Disconnect</button></> : person.incoming ? <><button disabled={busy === person.id} onClick={() => void mutate("accept", person)} style={primaryButton}>Accept</button><button disabled={busy === person.id} onClick={() => void mutate("decline", person)} style={secondaryButton}>Decline</button></> : person.requested ? <><PlaybookPill>Requested</PlaybookPill><button disabled={busy === person.id} onClick={() => void mutate("cancel", person)} style={secondaryButton}>Cancel request</button></> : <button disabled={busy === person.id} onClick={() => void mutate("connect", person)} style={primaryButton}>Connect</button>}</div></PlaybookCard>)}</PlaybookGrid>}
+    {!loading && visible.length === 0 ? <PlaybookCard eyebrow="Network" title={tab === "suggested" ? "No suggestions yet" : "Nothing in this view yet"}><p style={copy}>{tab === "suggested" ? "Suggestions appear only when you share at least one connection with a public, consented member who is not already connected to you and has no pending request with you. Use Discover to find other Playbook members." : "Public discovery respects profile visibility and active publication consent. Existing and pending connection partners remain resolvable through a separate relationship-aware identity boundary."}</p></PlaybookCard> : <PlaybookGrid min={280}>{visible.map((person) => <PlaybookCard key={person.id} eyebrow={roleLabel(person.role)} title={person.name}><div style={identityRow}><ProfileAvatar src={person.avatar_url} name={person.name} size={54} /><div><p style={copy}>{person.school || "Playbook Network"}{person.sport ? ` · ${person.sport}` : ""}</p>{person.username && (person.publicProfileLinkable ? <Link href={`/u/${person.username}`} style={profileLink}>@{person.username}</Link> : <span style={privateIdentity}>@{person.username} · Private profile</span>)}<p style={mutualCopy}>{person.mutualCount === 1 ? "1 mutual connection" : `${person.mutualCount} mutual connections`}</p></div></div><div style={actions}>{person.suggestedRank !== null && !person.connected && !person.incoming && !person.requested && <PlaybookPill>Suggested because of mutual connections</PlaybookPill>}{person.connected ? <><PlaybookPill>Connected</PlaybookPill><Link href={`/messages?peer=${encodeURIComponent(person.id)}`} style={messageLink}>Message</Link><button disabled={busy === person.id} onClick={() => void mutate("disconnect", person)} style={secondaryButton}>Disconnect</button></> : person.incoming ? <><button disabled={busy === person.id} onClick={() => void mutate("accept", person)} style={primaryButton}>Accept</button><button disabled={busy === person.id} onClick={() => void mutate("decline", person)} style={secondaryButton}>Decline</button></> : person.requested ? <><PlaybookPill>Requested</PlaybookPill><button disabled={busy === person.id} onClick={() => void mutate("cancel", person)} style={secondaryButton}>Cancel request</button></> : <button disabled={busy === person.id} onClick={() => void mutate("connect", person)} style={primaryButton}>Connect</button>}</div>
+      {tab === "connected" && person.connectionId && (
+        <CategoryEditor key={person.connectionId} connectionId={person.connectionId} ownerId={person.ownerId} name={person.name} />
+      )}
+    </PlaybookCard>)}</PlaybookGrid>}
   </PlaybookPage>;
 }
 

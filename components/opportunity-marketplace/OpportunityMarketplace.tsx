@@ -35,7 +35,7 @@ type PublishedOpportunity = {
   published_at: string;
 };
 
-type OpportunityResponse = { matches?: Match[]; match?: Match; error?: string };
+type OpportunityResponse = { writesAvailable?: boolean; matches?: Match[]; match?: Match; error?: string };
 type CatalogResponse = { opportunities?: PublishedOpportunity[]; error?: string };
 type CatalogFilter = "all" | PublishedOpportunity["opportunity_type"];
 
@@ -80,7 +80,9 @@ function typeLabel(type: PublishedOpportunity["opportunity_type"]) {
 }
 
 export default function OpportunityMarketplace() {
+  const [catalogState, setCatalogState] = useState<"loading" | "ready" | "failed">("loading");
   const [catalog, setCatalog] = useState<PublishedOpportunity[]>([]);
+  const [writable, setWritable] = useState(false);
   const [matches, setMatches] = useState<Match[]>([]);
   const [catalogFilter, setCatalogFilter] = useState<CatalogFilter>("all");
   const [guidanceFilter, setGuidanceFilter] = useState<"ACTIVE" | "SAVED" | "DISMISSED">("ACTIVE");
@@ -90,19 +92,21 @@ export default function OpportunityMarketplace() {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      fetch("/api/marketplace/opportunities", { cache: "no-store" }).then(catalogJson),
-      fetch("/api/pbos/opportunities", { cache: "no-store" }).then(responseJson),
-    ]).then(([catalogBody, guidanceBody]) => {
+    void fetch("/api/marketplace/opportunities", { cache: "no-store" }).then(catalogJson).then(body => {
       if (!active) return;
-      setCatalog(catalogBody.opportunities ?? []);
-      setMatches(guidanceBody.matches ?? []);
-      setCatalogMessage((catalogBody.opportunities ?? []).length ? "Published Marketplace opportunities loaded." : "No published Marketplace opportunities yet.");
-      setGuidanceMessage((guidanceBody.matches ?? []).length ? "PBOS readiness guidance loaded." : "No saved readiness guidance yet.");
-    }).catch((error) => {
+      setCatalogState("ready");
+      setCatalog(body.opportunities ?? []);
+      setCatalogMessage(body.opportunities?.length ? "Published Marketplace opportunities loaded." : "No published Marketplace opportunities yet.");
+    }).catch(() => { if (active) { setCatalogState("failed"); setCatalogMessage("Published listings could not be loaded. Please reload the page."); } });
+    void fetch("/api/pbos/opportunities", { cache: "no-store" }).then(responseJson).then(body => {
       if (!active) return;
-      const message = error instanceof Error ? error.message : "Opportunity loading failed.";
-      setCatalogMessage(message); setGuidanceMessage(message);
+      setWritable(body.writesAvailable !== false);
+      setMatches(body.matches ?? []);
+      setGuidanceMessage(body.writesAvailable === false
+        ? "Refreshing, saving and dismissing guidance are temporarily unavailable. You can still browse published listings."
+        : body.matches?.length ? "PBOS readiness guidance loaded." : "No saved readiness guidance yet.");
+    }).catch(() => {
+      if (active) setGuidanceMessage("Readiness guidance could not be loaded. Please reload the page.");
     }).finally(() => { if (active) setBusy(null); });
     return () => { active = false; };
   }, []);
@@ -146,8 +150,8 @@ export default function OpportunityMarketplace() {
     <PlaybookPage>
       <PlaybookHero eyebrow="Opportunity Marketplace" title="Real opportunities. Clear readiness guidance." subtitle="Browse human-reviewed Marketplace listings from verified organizations. Separately, use PBOS readiness guidance to understand pathways, strengths, gaps, and next steps. Playbook does not present AI/readiness templates as real opportunities." />
       <PlaybookMetrics>
-        <PlaybookMetric label="Published listings" value={busy === "load" ? "…" : String(catalog.length)} />
-        <PlaybookMetric label="Opportunity types" value={String(new Set(catalog.map((item) => item.opportunity_type)).size)} />
+        <PlaybookMetric label="Published listings" value={catalogState === "failed" ? "Unavailable" : catalogState === "loading" ? "…" : String(catalog.length)} />
+        <PlaybookMetric label="Opportunity types" value={catalogState !== "ready" ? "—" : String(new Set(catalog.map((item) => item.opportunity_type)).size)} />
         <PlaybookMetric label="Readiness guidance" value={String(activeGuidance)} />
         <PlaybookMetric label="Saved guidance" value={String(savedGuidance)} />
       </PlaybookMetrics>
@@ -164,7 +168,7 @@ export default function OpportunityMarketplace() {
         <nav aria-label="Marketplace listing types" style={filters}>
           {(["all","internship","job","sponsorship","nil","scholarship","mentorship"] as CatalogFilter[]).map((value) => <button key={value} type="button" aria-pressed={catalogFilter === value} onClick={() => setCatalogFilter(value)} style={catalogFilter === value ? activeFilter : filterButton}>{value === "all" ? "All listings" : value === "nil" ? "NIL" : value[0].toUpperCase() + value.slice(1)}</button>)}
         </nav>
-        {busy === "load" ? <PlaybookCard eyebrow="Marketplace" title="Loading published opportunities"><p style={copy}>Connecting to the canonical Marketplace Opportunity Catalog…</p></PlaybookCard> : visibleCatalog.length === 0 ? <PlaybookCard eyebrow="Marketplace" title="No published listings in this view"><p style={copy}>Try another filter. Playbook does not fabricate opportunities to fill an empty state.</p></PlaybookCard> : <PlaybookGrid min={340}>{visibleCatalog.map((opportunity) => <PlaybookCard key={opportunity.id} eyebrow={`${opportunity.organization_name} · ${typeLabel(opportunity.opportunity_type)}`} title={opportunity.title}>
+        {catalogState === "failed" ? null : catalogState === "loading" ? <PlaybookCard eyebrow="Marketplace" title="Loading published opportunities"><p style={copy}>Connecting to the canonical Marketplace Opportunity Catalog…</p></PlaybookCard> : visibleCatalog.length === 0 ? <PlaybookCard eyebrow="Marketplace" title="No published listings in this view"><p style={copy}>Try another filter. Playbook does not fabricate opportunities to fill an empty state.</p></PlaybookCard> : <PlaybookGrid min={340}>{visibleCatalog.map((opportunity) => <PlaybookCard key={opportunity.id} eyebrow={`${opportunity.organization_name} · ${typeLabel(opportunity.opportunity_type)}`} title={opportunity.title}>
           <div style={pillRow}>{opportunity.deadline ? <PlaybookPill>Deadline {opportunity.deadline}</PlaybookPill> : <PlaybookPill>Open deadline</PlaybookPill>}{opportunity.location ? <PlaybookPill>{opportunity.location}</PlaybookPill> : null}</div>
           <p style={copy}>{opportunity.description}</p>
           {opportunity.compensation_summary ? <p style={copy}><strong>Compensation / award:</strong> {opportunity.compensation_summary}</p> : null}
@@ -175,16 +179,16 @@ export default function OpportunityMarketplace() {
       </section>
 
       <section aria-labelledby="readiness-guidance-heading" style={guidanceSection}>
-        <div style={sectionHeader}><div><p style={eyebrow}>PBOS Opportunity Intelligence</p><h2 id="readiness-guidance-heading" style={heading}>Readiness guidance</h2></div><button type="button" onClick={() => void discoverGuidance()} disabled={busy !== null} style={primaryButton}>{busy === "discover" ? "Analyzing…" : "Refresh my guidance"}</button></div>
+        <div style={sectionHeader}><div><p style={eyebrow}>PBOS Opportunity Intelligence</p><h2 id="readiness-guidance-heading" style={heading}>Readiness guidance</h2></div><button type="button" onClick={() => void discoverGuidance()} disabled={!writable || busy !== null} style={primaryButton}>{busy === "discover" ? "Analyzing…" : "Refresh my guidance"}</button></div>
         <p style={guidanceNotice}><strong>Not a real listing.</strong> These cards are derived readiness guidance based on authorized Scholar signals. They do not represent an employer, scholarship fund, sponsor, NIL deal, or mentorship opening.</p>
         <p role="status" aria-live="polite" style={status}>{guidanceMessage}</p>
         <nav aria-label="Readiness guidance views" style={filters}>{(["ACTIVE","SAVED","DISMISSED"] as const).map((value) => <button key={value} type="button" aria-pressed={guidanceFilter === value} onClick={() => setGuidanceFilter(value)} style={guidanceFilter === value ? activeFilter : filterButton}>{value === "ACTIVE" ? "Current" : value[0] + value.slice(1).toLowerCase()}</button>)}</nav>
-        {visibleGuidance.length === 0 ? <PlaybookCard eyebrow="Readiness guidance" title="Nothing in this view yet"><p style={copy}>Use “Refresh my guidance” or strengthen your Scholar Record. Playbook will not invent recommendations to fill the screen.</p></PlaybookCard> : <PlaybookGrid min={320}>{visibleGuidance.map((match) => <PlaybookCard key={match.id} eyebrow={`Readiness guidance · ${match.type}`} title={match.title}>
+        {visibleGuidance.length === 0 ? !writable ? null : <PlaybookCard eyebrow="Readiness guidance" title="Nothing in this view yet"><p style={copy}>Use “Refresh my guidance” or strengthen your Scholar Record. Playbook will not invent recommendations to fill the screen.</p></PlaybookCard> : <PlaybookGrid min={320}>{visibleGuidance.map((match) => <PlaybookCard key={match.id} eyebrow={`Readiness guidance · ${match.type}`} title={match.title}>
           <div style={pillRow}><PlaybookPill>{match.score}% readiness alignment</PlaybookPill><PlaybookPill>Derived guidance</PlaybookPill></div>
           <p style={copy}>{match.description}</p>
           <section><h3 style={subheading}>Why this guidance appeared</h3><ul style={list}>{match.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></section>
           <section><h3 style={subheading}>Suggested next steps</h3><ul style={list}>{match.nextSteps.map((step) => <li key={step}>{step}</li>)}</ul></section>
-          <div style={actions}><button type="button" disabled={busy === match.id} aria-pressed={match.status === "SAVED"} onClick={() => void decide(match,"SAVED")} style={saveButton}>{match.status === "SAVED" ? "Saved ✓" : "Save guidance"}</button><button type="button" disabled={busy === match.id} onClick={() => void decide(match,"DISMISSED")} style={dismissButton}>Dismiss</button></div>
+          <div style={actions}><button type="button" disabled={!writable || busy !== null} aria-pressed={match.status === "SAVED"} onClick={() => void decide(match,"SAVED")} style={saveButton}>{match.status === "SAVED" ? "Saved ✓" : "Save guidance"}</button><button type="button" disabled={!writable || busy !== null} onClick={() => void decide(match,"DISMISSED")} style={dismissButton}>Dismiss</button></div>
         </PlaybookCard>)}</PlaybookGrid>}
       </section>
     </PlaybookPage>

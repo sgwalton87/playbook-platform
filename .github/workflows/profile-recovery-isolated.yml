@@ -19,6 +19,7 @@ on:
       - "tests/acceptance/role-onboarding-activation.spec.ts"
       - "tests/acceptance/role-signup-email-verification.spec.ts"
       - "tests/acceptance/helpers/**"
+      - "scripts/qa/community-evidence.mjs"
       - "supabase/**"
       - ".github/workflows/profile-recovery-isolated.yml"
   workflow_dispatch:
@@ -60,7 +61,7 @@ jobs:
         run: |
           grep -q "^\\[auth.email\\]$" supabase/config.toml
           grep -q "^enable_confirmations = true$" supabase/config.toml
-      - name: Reserve nondefault disposable Supabase ports
+      - name: Choose available Supabase ports outside the ephemeral range
         shell: bash
         run: |
           python3 - <<'PY'
@@ -69,6 +70,11 @@ jobs:
           contents = p.read_text()
           import re
           import socket
+          import errno
+          import os
+          # Image pulls can consume ephemeral ports after these probes close.
+          low, high = map(int, Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split())
+          candidates = (n for n in range(25420, 32000) if not low <= n <= high)
           # Rewrite only the runner's disposable config, never a hosted project.
           # SMTP/POP3 exposure must not collide with another service on the runner.
           # Hold every probe open until all ports are chosen and check wildcard binds,
@@ -78,15 +84,27 @@ jobs:
           try:
               for old_port in range(54320, 54327):
                   listener = socket.socket()
-                  listener.bind(("0.0.0.0", 0 if old_port in (54325, 54326) else old_port + 1100))
+                  for port in candidates:
+                      try:
+                          listener.bind(("0.0.0.0", port))
+                          break
+                      except OSError as exc:
+                          if exc.errno != errno.EADDRINUSE:
+                              raise
+                  else:
+                      raise SystemExit("No free non-ephemeral Supabase port")
                   probes.append(listener)
                   new_port = listener.getsockname()[1]
                   chosen.append(new_port)
+                  if old_port == 54324:
+                      mail_port = new_port
                   contents, count = re.subn(rf"(?m)^(port|shadow_port|smtp_port|pop3_port) = {old_port}$",
                                            lambda match: f"{match[1]} = {new_port}", contents)
                   if count != 1:
                       raise SystemExit(f"Unexpected local port configuration for {old_port}")
               p.write_text(contents)
+              with open(os.environ["GITHUB_ENV"], "a") as env:
+                  print(f"PBOS_QA_MAIL_URL=http://127.0.0.1:{mail_port}", file=env)
               print("Disposable Supabase ports checked available:", chosen)
           finally:
               for listener in probes:
@@ -119,10 +137,11 @@ jobs:
             'SUPABASE_SERVICE_ROLE_KEY='+pairs.SERVICE_ROLE_KEY,
             'PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000',
             'PBOS_ALLOW_SYNTHETIC_AUTH_WRITE=YES',
-            'PBOS_QA_MAIL_URL=http://127.0.0.1:55424',
             'NEXT_PUBLIC_HCAPTCHA_SITE_KEY=10000000-ffff-ffff-ffff-000000000001'
           ].join('\n')+'\n');
           NODE
+      - name: Verify community evidence with anonymous and two authenticated sessions
+        run: node scripts/qa/community-evidence.mjs
       - name: Provision and verify all 15 disposable role QA accounts
         run: node scripts/qa/provision-role-test-accounts.mjs
       - name: Build app against local database
@@ -137,6 +156,8 @@ jobs:
           done
           tail -n 100 /tmp/pbos-profile-recovery-app.log
           exit 1
+      - name: Install PDF text extraction for Scholar download assertions
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Certify Family onboarding profile save and reload first

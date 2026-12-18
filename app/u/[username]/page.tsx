@@ -1,8 +1,10 @@
 "use client";
 
+import { uploadStoryMedia } from "@/lib/supabase/story-upload";
+
 import Image from "next/image";
 import ScholarOpportunityGraphSection from "@/components/scholar/ScholarOpportunityGraphSection";
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import ProfileAvatar from "@/components/ProfileAvatar";
@@ -42,9 +44,73 @@ function SmallCertCard({cert}:{cert:LegacyValue}) {
 }
 
 export default function PublicProfilePage() {
+  const { username } = useParams<{ username: string }>();
+  return <ProfileSession key={username} username={username} />;
+}
+
+function ProfileSession({ username }: { username: string }) {
+  const [generation, setGeneration] = useState(0);
+  const [away, setAway] = useState(false);
+  const owner = useRef("");
+  const refresh = useCallback(() => {
+    owner.current = "";
+    setGeneration(value => value + 1);
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    let viewer: string | undefined;
+    function leave() {
+      setAway(true);
+      refresh();
+    }
+    function resume() {
+      if (document.hidden) return;
+      setAway(false);
+      // A file picker returns focus to the composer. Preserve a same-owner draft.
+      const expected = owner.current;
+      if (!expected) return refresh();
+      void supabase.auth.getUser().then(({ data }) => {
+        if (!disposed && owner.current === expected && data.user?.id !== expected) refresh();
+      }).catch(() => { if (!disposed && owner.current === expected) refresh(); });
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) resume();
+    }
+    function visibility() {
+      if (!document.hidden) resume();
+      else if (!owner.current) leave();
+    }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const next = session?.user.id ?? "";
+      if (event === "SIGNED_OUT" || (viewer !== undefined && viewer !== next)) refresh();
+      viewer = next;
+    });
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", restore);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      disposed = true;
+      data.subscription.unsubscribe();
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [refresh]);
+
+  const markOwner = useCallback((id: string) => { owner.current = id; }, []);
+  if (away) return null;
+  return <ProfileView key={generation} username={username} markOwner={markOwner} refresh={refresh} />;
+}
+
+function ProfileView({username, markOwner, refresh}: {
+  username: string;
+  markOwner: (id: string) => void;
+  refresh: () => void;
+}) {
   const router=useRouter();
-  const params=useParams();
-  const username=params?.username as string;
   const postFileRef=useRef<HTMLInputElement>(null);
   const galleryFileRef=useRef<HTMLInputElement>(null);
   const [viewerId,setViewerId]=useState("");
@@ -64,14 +130,17 @@ export default function PublicProfilePage() {
   const [uploading,setUploading]=useState(false);
 
   useEffect(()=>{
+    let active=true;
     (async()=>{
       const{data:userData}=await supabase.auth.getUser();
+      if(!active)return;
       const authenticatedUserId=userData.user?.id||"";
       if(authenticatedUserId)setViewerId(authenticatedUserId);
 
       const{data:profileData,error}=await supabase
         .rpc("get_public_scholar_profile",{requested_username:username})
         .maybeSingle();
+      if(!active)return;
       if(error||!profileData){setLoading(false);return;}
 
       const[{data:certData},{data:badgeData},{data:feedData}]=await Promise.all([
@@ -89,6 +158,8 @@ export default function PublicProfilePage() {
         ...profileBadges.map((name:string)=>({id:`profile-${name}`,displayName:name})),
         ...(badgeData||[]).map((item:LegacyValue)=>({id:item.id,displayName:item.badges?.name})),
       ].filter(b=>b.displayName);
+      if(!active)return;
+      if(authenticatedUserId===profileData.id)markOwner(authenticatedUserId);
       setProfile(profileData);
       setCertificates(certData||[]);
       setBadges(combinedBadges);
@@ -103,33 +174,28 @@ export default function PublicProfilePage() {
         .map((f:LegacyValue)=>supabase.storage.from("photos").getPublicUrl(`${galleryPrefix}/${f.name}`).data.publicUrl);
       setGallery([...photoPostUrls,...storageUrls]);
       setLoading(false);
-    })();
-  },[username]);
+    })().catch(()=>{
+      if(active){setProfile(null);setLoading(false);}
+    });
+    return ()=>{active=false;};
+  },[username,markOwner]);
 
   useEffect(()=>{
     if(!profile?.id)return;
     const channel=supabase.channel(`public-profile-${profile.id}`)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"feed_posts",filter:`user_id=eq.${profile.id}`},(payload)=>{
+        if(viewerId!==profile.id)return refresh();
         if(payload.new.visibility!=="public"&&viewerId!==profile.id)return;
         setPosts(curr=>curr.some(p=>p.id===payload.new.id)?curr:[payload.new,...curr]);
         if(payload.new.image_url)setGallery(prev=>[payload.new.image_url,...prev]);
       })
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"certificates",filter:`user_id=eq.${profile.id}`},(payload)=>{
+        if(viewerId!==profile.id)return refresh();
         setCertificates(curr=>curr.some(c=>c.id===payload.new.id)?curr:[payload.new,...curr]);
       })
       .subscribe();
     return()=>{supabase.removeChannel(channel);};
-  },[profile?.id,viewerId]);
-
-  const uploadPhoto=async(photoFile:File,folder:"feed"|"gallery"):Promise<string|null>=>{
-    if(!viewerId||!profile?.id||viewerId!==profile.id)return null;
-    const ext=(photoFile.name.split(".").pop()||"jpg").replace(/[^a-zA-Z0-9]/g,"").toLowerCase()||"jpg";
-    const stem=photoFile.name.replace(/\.[^.]+$/,"").replace(/[^a-zA-Z0-9_-]/g,"-").slice(0,80)||"photo";
-    const filename=`${viewerId}/${folder}/${Date.now()}-${stem}.${ext}`;
-    const{error}=await supabase.storage.from("photos").upload(filename,photoFile,{cacheControl:"3600",upsert:false});
-    if(error){console.error(error.message);return null;}
-    return supabase.storage.from("photos").getPublicUrl(filename).data.publicUrl;
-  };
+  },[profile?.id,viewerId,refresh]);
 
   const handleFileSelect=(e:React.ChangeEvent<HTMLInputElement>)=>{
     const f=e.target.files?.[0];if(!f)return;
@@ -142,9 +208,15 @@ export default function PublicProfilePage() {
     if(viewerId!==profile.id){alert("You can only post from your own profile.");return;}
     setPosting(true);
     let imageUrl:string|null=null;
-    if(pendingFile){imageUrl=await uploadPhoto(pendingFile,"feed");if(imageUrl)setGallery(prev=>[imageUrl!,...prev]);}
-    const{data,error}=await supabase.from("feed_posts").insert({user_id:viewerId,post_type:"text",title:newPost.trim()?"Community Post":null,body:newPost.trim(),image_url:imageUrl,visibility:"public"}).select("*").single();
+    const id=crypto.randomUUID();
+    try {
+      if(pendingFile)imageUrl=await uploadStoryMedia(viewerId,id,pendingFile,"image");
+    } catch {
+      setPosting(false);alert("Photo upload failed.");return;
+    }
+    const{data,error}=await supabase.from("feed_posts").insert({id,user_id:viewerId,media_type:imageUrl?"image":null,post_type:"text",title:newPost.trim()?"Community Post":null,body:newPost.trim(),image_url:imageUrl,visibility:"public"}).select("*").single();
     if(error){alert(error.message);setPosting(false);return;}
+    if(imageUrl)setGallery(prev=>[imageUrl!,...prev]);
     if(data)setPosts(curr=>curr.some(p=>p.id===data.id)?curr:[data,...curr]);
     setNewPost("");setPendingPhoto(null);setPendingFile(null);
     if(postFileRef.current)postFileRef.current.value="";
@@ -155,8 +227,15 @@ export default function PublicProfilePage() {
     const f=e.target.files?.[0];if(!f)return;
     if(!viewerId||!profile?.id||viewerId!==profile.id)return;
     setUploading(true);
-    const url=await uploadPhoto(f,"gallery");
-    if(url){setGallery(prev=>[url,...prev]);await supabase.from("feed_posts").insert({user_id:viewerId,post_type:"photo",body:"",image_url:url,visibility:"public"});}
+    try {
+      const id=crypto.randomUUID();
+      const url=await uploadStoryMedia(viewerId,id,f,"image");
+      const {error}=await supabase.from("feed_posts").insert({id,user_id:viewerId,post_type:"photo",body:"",image_url:url,media_type:"image",visibility:"public"});
+      if(error)throw error;
+      setGallery(prev=>prev.includes(url)?prev:[url,...prev]);
+    } catch {
+      alert("Gallery photo could not be published.");
+    }
     if(galleryFileRef.current)galleryFileRef.current.value="";
     setUploading(false);
   };

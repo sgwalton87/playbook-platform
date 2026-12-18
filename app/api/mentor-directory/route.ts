@@ -29,10 +29,19 @@ export async function GET(req: NextRequest) {
 
     const q = req.nextUrl.searchParams.get("q")?.toLowerCase() || "";
     const role = req.nextUrl.searchParams.get("role") || "";
+    const { data: ownProfile, error: ownProfileError } = await supabase
+      .from("support_directory_profiles")
+      .select("mentor_availability")
+      .eq("user_id", user.id)
+      .eq("searchable", true)
+      .maybeSingle();
+    if (ownProfileError) throw new Error(ownProfileError.message);
+
     let query = supabase
       .from("support_directory_profiles")
-      .select("id,user_id,role,display_name,organization,expertise,searchable,created_at")
+      .select("id,user_id,role,display_name,organization,expertise,searchable,created_at,mentor_availability")
       .eq("searchable", true)
+      .or("mentor_availability.is.null,mentor_availability.eq.open")
       .order("display_name");
     if (role) query = query.eq("role", role);
 
@@ -45,10 +54,26 @@ export async function GET(req: NextRequest) {
         .join(" ").toLowerCase().includes(q);
     });
 
-    return NextResponse.json({ mentors: filtered });
+    return NextResponse.json({ mentors: filtered, ownProfile });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load support directory." }, { status: 400 });
   }
+}
+
+export async function PATCH(req: NextRequest) {
+  const { supabase, user } = await requireUser();
+  if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+
+  const body = await req.json().catch(() => null);
+  const availability = body?.availability;
+  if (availability !== null && availability !== "open" && availability !== "at_capacity") {
+    return NextResponse.json({ error: "Choose a valid availability status." }, { status: 400 });
+  }
+
+  const { data: updated, error } = await supabase.rpc("set_mentor_directory_availability", { availability });
+  if (error) return NextResponse.json({ error: "Unable to save availability." }, { status: 500 });
+  if (!updated) return NextResponse.json({ error: "A searchable directory profile is required." }, { status: 403 });
+  return NextResponse.json({ availability });
 }
 
 export async function POST(req: NextRequest) {

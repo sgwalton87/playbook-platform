@@ -47,13 +47,14 @@ begin
   end if;
 end $$;
 
-create temporary table feed_scroll_ids(owner_id uuid, other_id uuid, newest_id uuid, second_id uuid, third_id uuid, private_id uuid) on commit drop;
+create temporary table feed_scroll_ids(owner_id uuid, other_id uuid, owner_session uuid, newest_id uuid, second_id uuid, third_id uuid, private_id uuid) on commit drop;
 grant select on feed_scroll_ids to anon, authenticated;
 
 do $$
 declare
   owner_id uuid := gen_random_uuid();
   other_id uuid := gen_random_uuid();
+  owner_session uuid := gen_random_uuid();
   newest_id uuid := 'ffffffff-ffff-ffff-ffff-fffffffffff4';
   second_id uuid := 'ffffffff-ffff-ffff-ffff-fffffffffff3';
   third_id uuid := 'ffffffff-ffff-ffff-ffff-fffffffffff2';
@@ -62,6 +63,7 @@ begin
   insert into auth.users(id,email) values
     (owner_id,'feed-scroll-owner@example.invalid'),
     (other_id,'feed-scroll-other@example.invalid');
+  insert into auth.sessions(id,user_id) values (owner_session,owner_id);
   insert into public.profiles(id,username) values
     (owner_id,'feed_scroll_owner'),
     (other_id,'feed_scroll_other');
@@ -72,7 +74,7 @@ begin
     (third_id,other_id,'community','Third public','public','2099-01-02T00:00:00Z'),
     (private_id,owner_id,'community','Owner private','private','2099-01-01T00:00:00Z');
 
-  insert into feed_scroll_ids values(owner_id,other_id,newest_id,second_id,third_id,private_id);
+  insert into feed_scroll_ids values(owner_id,other_id,owner_session,newest_id,second_id,third_id,private_id);
 end $$;
 
 -- Anonymous paging sees only public rows, with deterministic continuation.
@@ -115,6 +117,8 @@ declare
 begin
   select * into ids from feed_scroll_ids;
   perform set_config('request.jwt.claim.sub',ids.owner_id::text,true);
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub',ids.owner_id,'session_id',ids.owner_session)::text,true);
 
   select array_agg(id order by created_at desc,id desc)
     into visible_ids

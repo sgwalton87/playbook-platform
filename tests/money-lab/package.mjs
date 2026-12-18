@@ -1,0 +1,13 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {buildSync} from 'esbuild';
+import {resources} from '../../lib/money-lab/resources.mjs';
+import sharp from 'sharp';
+const mark='data:image/png;base64,'+(await sharp('../../public/assets/playbook-P.png').resize({height:168}).png().toBuffer()).toString('base64');
+const qr='data:image/svg+xml;base64,'+readFileSync('../../lib/money-lab/calkids.svg').toString('base64');
+const js=buildSync({entryPoints:['../../lib/money-lab/client.mjs'],write:false,bundle:true,platform:'browser',format:'iife'}).outputFiles[0].text;
+const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Claim Your Future • Playbook</title><style>:root{--mark:url('+mark+')}</style><style>'+readFileSync('../../lib/money-lab/style.css','utf8')+'</style><header><div><strong><i class="mark"></i>PLAYBOOK / MONEY LAB</strong> Local workshop • Fictional practice</div></header><main>';
+const end='</main><div id="project" hidden></div><div class="paper"></div>';
+const recordings=Array.from({length:24},(_,i)=>'data:audio/mpeg;base64,'+readFileSync('../../lib/money-lab/audio/'+i+'.mp3').toString('base64'));
+for(const mode of ['live','offline','solo'])writeFileSync(mode+'.html',html+end+'<script>window.recordings='+JSON.stringify(recordings)+';window.qr="'+qr+'";window.practice='+(mode!=='live')+';window.soloOnly='+(mode==='solo')+';'+js.replaceAll('</script','<\\/script')+'</script></html>');
+const guide=buildSync({stdin:{contents:`import {resources} from '../../lib/money-lab/resources.mjs';document.querySelector('main').innerHTML=resources().replace('QR_SOURCE','${qr}')`,resolveDir:process.cwd()},write:false,bundle:true,platform:'browser'}).outputFiles[0].text;
+writeFileSync('cash.html',html+resources(Infinity).replace('QR_SOURCE',qr)+'</main><script>'+guide+'</script></html>');

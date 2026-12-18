@@ -1,0 +1,57 @@
+// @vitest-environment node
+import { PGlite } from "@electric-sql/pglite";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+
+const migration = (name: string) => readFileSync("supabase/migrations/" + name, "utf8");
+
+it("denies role edits and replays when write permission is withdrawn during a signed-in session", async () => {
+  const db = new PGlite();
+  const owner = randomUUID();
+  const key = randomUUID();
+  const save = (id = owner, request = key, revision: string | null = null) =>
+    db.query<{ result: { saved: boolean; revision: string } }>(
+      "select public.confirm_profile_changes($1,$2,$3,'role',$4,true) as result",
+      [id, revision, request, { first_name: "Maple", onboarding_data: { first_name: "Maple" } }],
+    );
+
+  try {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create schema private;
+      create schema auth;
+      grant usage on schema auth, private to authenticated;
+      create function auth.uid() returns uuid language sql as $$select '${owner}'::uuid$$;
+      create table profiles (
+        id uuid primary key, role text, profile_mode text, first_name text, onboarding_data jsonb
+      );
+      insert into profiles (id, role) values ('${owner}', 'scholar');
+      alter table profiles enable row level security;
+      create policy own_profile on profiles to authenticated using (id = auth.uid());
+      grant select, update(first_name, onboarding_data) on profiles to authenticated;
+    `);
+    await db.exec(migration("20261214230000_confirm_profile_changes.sql"));
+    await db.exec(migration("20261216001100_advanced_profile_role_resolution.sql"));
+    await db.exec("set role authenticated");
+    const first = (await save()).rows[0].result;
+    expect(first.saved).toBe(true);
+    // Keep the owner signed in with read access and withdraw only UPDATE.
+    await db.exec(`
+      reset role;
+      create policy restrict_edits on profiles as restrictive for update
+        to authenticated using (false) with check (false);
+      set role authenticated;
+    `);
+    expect((await db.query("select id from profiles")).rows).toEqual([{ id: owner }]);
+    await expect(save()).rejects.toMatchObject({ code: "42501" });
+    await expect(save(owner, randomUUID(), first.revision)).rejects.toMatchObject({ code: "42501" });
+    expect((await db.query("select editor_revision from profiles")).rows)
+      .toEqual([{ editor_revision: first.revision }]);
+    expect((await db.query("select request_id from private.profile_edit_receipts")).rows)
+      .toEqual([{ request_id: key }]);
+  } finally {
+    await db.close();
+  }
+}, 30_000);
