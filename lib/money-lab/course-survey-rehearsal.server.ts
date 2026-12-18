@@ -1,6 +1,9 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { requireUser } from "@/lib/supabase/server";
+import { deriveCourseSurveySlot } from "./course-survey-writer.server";
 import { createAuthenticatedCourseSurveySubmission } from "./authenticated-course-survey.server";
 import { createCourseRevisionPublisher, createPinnedCourseLessonDigestReader, createPinnedCourseManifestReader } from "./course-publication-manifest.server";
 import { createCourseSurveyExactCompletionProof } from "./course-survey-exact-completion.server";
@@ -79,6 +82,20 @@ export function createCourseSurveyRehearsal(binding: RehearsalBinding | null = n
     return { scope, manifest, marker, firstContent, evidence, proof, reader };
   }
 
+  async function surveyContext(query: Query, course: NonNullable<Awaited<ReturnType<typeof withCourse>>>) {
+    if (!binding) return null;
+    const { scope } = course;
+    const mapping = await binding.surveyMapping(query, scope);
+    if (!mapping || mapping.revision !== scope.revision) return null;
+    const snapshot = await course.evidence(scope.courseSlug, scope.revision);
+    const completed = await course.proof.project(scope, snapshot);
+    const state = completed.kind === "verified-completed" ? "verified-completed"
+      : course.marker === "marked" ? "started"
+      : scope.entryCoverage === "verified-since-enrollment" && snapshot?.evidence.length === 0
+        ? "verified-before-first-content" : "unknown";
+    return { mapping, state } as const;
+  }
+
   const entry = createStagedCourseEntry(binding ? {
     withLockedEntry(target, visit) {
       return binding.transaction(async query => {
@@ -109,14 +126,9 @@ export function createCourseSurveyRehearsal(binding: RehearsalBinding | null = n
         const course = await withCourse(query, target);
         if (!course) return "unavailable";
         const { scope } = course;
-        const mapping = await binding.surveyMapping(query, scope);
-        if (!mapping || mapping.revision !== scope.revision) return "unavailable";
-        const snapshot = await course.evidence(scope.courseSlug, scope.revision);
-        const completed = await course.proof.project(scope, snapshot);
-        const state = completed.kind === "verified-completed" ? "verified-completed"
-          : course.marker === "marked" ? "started"
-          : scope.entryCoverage === "verified-since-enrollment" && snapshot?.evidence.length === 0
-            ? "verified-before-first-content" : "unknown";
+        const context = await surveyContext(query, course);
+        if (!context) return "unavailable";
+        const { mapping, state } = context;
         return write({
           learnerId: scope.participantKey, courseSlug: scope.courseSlug, publishedRevision: scope.revision,
           enrollment: scope.status, mapping, timing: { revision: scope.revision, state },
@@ -128,6 +140,32 @@ export function createCourseSurveyRehearsal(binding: RehearsalBinding | null = n
   return {
     entry,
     survey,
+    /** Server-side projection only. Never return the private scope from the callback to a client. */
+    async projectSurveyOffer<T>(courseSlug: string, project: (
+      scope: Enrollment, phase: "before" | "after", survey: SurveyRef, query: Query,
+    ) => Promise<T | null>): Promise<T | null> {
+      if (!binding) return null;
+      try {
+        const { supabase, user } = await requireUser();
+        if (!user || user.is_anonymous === true) return null;
+        await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+        return await binding.transaction(async query => {
+          const course = await withCourse(query, { learnerId: user.id, courseSlug });
+          if (!course) return null;
+          const context = await surveyContext(query, course);
+          if (!context) return null;
+          const phase = context.state === "verified-before-first-content" ? "before"
+            : context.state === "verified-completed" ? "after" : null;
+          if (!phase) return null;
+          const slot = deriveCourseSurveySlot(binding.fingerprintKey, { ...course.scope, phase });
+          const { rows } = await query(
+            "select exists (select 1 from course_survey_private.receipts where slot=$1::text) as present", [slot],
+          );
+          if (rows.length !== 1 || rows[0].present !== false) return null;
+          return project(course.scope, phase, context.mapping[phase], query);
+        });
+      } catch { return null; }
+    },
     async publish(courseSlug: string, sequence: number) {
       if (!binding) return "unavailable" as const;
       try {

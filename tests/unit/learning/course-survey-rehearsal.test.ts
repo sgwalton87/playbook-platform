@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { requireUser } from "@/lib/supabase/server";
+import { createCourseSurveyApplication } from "../../../lib/money-lab/course-survey-application.server";
 import { createCourseSurveyRehearsal } from "../../../lib/money-lab/course-survey-rehearsal.server";
 
 vi.mock("server-only", () => ({}));
@@ -181,6 +182,77 @@ describe("synthetic end-to-end course survey rehearsal", () => {
     expect(await unattached.survey("unused", before)).toBe("unavailable");
     expect(await unattached.publish("unused", 1)).toBe("unavailable");
     expect(await unattached.consumeVerifiedModuleEvent("unused")).toEqual({ event: "unavailable", completion: "unverified" });
+    expect(requireUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("default-unbound application disclosure and current coverage", () => {
+  function app(courseSlug: string, releaseId = "approved-release-one", ambiguous = false) {
+    const mapping = { courseSlug, revision, before: { id: "fixture-before", version: 1 }, after: { id: "fixture-after", version: 1 } };
+    return createCourseSurveyApplication({
+      rehearsal: binding,
+      coveredReleases: async () => [{
+        releaseId, catalogRevision: "catalog-current",
+        preflight: { ok: true, revision: "catalog-current", publishedCount: ambiguous ? 2 : 1, issues: [] },
+        mappings: ambiguous ? [mapping, mapping] : [mapping],
+      }],
+      catalog: {
+        lookup: (survey, version) => ({
+          id: survey, version, title: "Synthetic optional survey",
+          phase: survey === "fixture-before" ? "baseline" : "post",
+          questions: [{ id: "focus", prompt: "Synthetic confidence?", kind: "dropdown", required: false,
+            choices: [{ id: "choice-1", label: "Ready", internal: "do-not-disclose" }] }],
+        }),
+        validateAnswers: binding.validateAnswers,
+      },
+    });
+  }
+
+  it("offers only whitelisted questions, binds the token to current release/learner, and hides answered phases", async () => {
+    signIn();
+    const course = "application-disclosure";
+    await setup(course);
+    const current = app(course);
+    const offer = await current.offer(course);
+    expect(offer).toEqual({
+      phase: "before", optional: true, title: "Synthetic optional survey", offerToken: expect.stringMatching(/^[a-f0-9]{64}$/),
+      questions: [{ id: "focus", prompt: "Synthetic confidence?", type: "dropdown", choices: [{ id: "choice-1", label: "Ready" }] }],
+    });
+    if (!offer) throw new Error("Missing synthetic offer");
+    const body = { ...before, offerToken: offer.offerToken };
+    expect(await app(course, "changed-release").submit(course, body)).toBe("unavailable");
+    expect(await current.submit(course, { ...body, revision })).toBe("unavailable");
+    signIn("unrelated-learner");
+    expect(await current.offer(course)).toBeNull();
+    expect(await current.submit(course, body)).toBe("unavailable");
+    signIn();
+    expect(await current.submit(course, body)).toBe("saved");
+    expect(await current.offer(course)).toBeNull();
+    expect(await current.lesson(course, moduleKeys[0], revision)).toMatchObject({ kind: "lesson" });
+    expect(await current.submit(course, body)).toBe("saved");
+    expect(await event(course, moduleKeys[0])).toMatchObject({ completion: "unverified" });
+    expect(await current.offer(course)).toBeNull();
+    expect(await event(course, moduleKeys[1])).toMatchObject({ completion: "recorded" });
+    const feedback = await current.offer(course);
+    expect(feedback?.phase).toBe("after");
+    if (!feedback) throw new Error("Missing synthetic feedback");
+    expect(await current.submit(course, { ...after, offerToken: feedback.offerToken })).toBe("saved");
+    expect(await current.offer(course)).toBeNull();
+  });
+
+  it("treats missing or ambiguous coverage neutrally without blocking course metadata or lesson delivery", async () => {
+    signIn();
+    const course = "application-ambiguous";
+    await setup(course);
+    const ambiguous = app(course, "approved-release-one", true);
+    expect(await ambiguous.offer(course)).toBeNull();
+    expect(await ambiguous.entry(course)).toMatchObject({ kind: "metadata" });
+    expect(await ambiguous.lesson(course, moduleKeys[0], revision)).toMatchObject({ kind: "lesson" });
+    expect(await dispositions(course)).toEqual([]);
+    const unbound = createCourseSurveyApplication();
+    vi.mocked(requireUser).mockClear();
+    expect(await unbound.offer(course)).toBeNull();
+    expect(await unbound.submit(course, { ...before, offerToken: "a".repeat(64) })).toBe("unavailable");
     expect(requireUser).not.toHaveBeenCalled();
   });
 });
