@@ -46,6 +46,10 @@ async function transitionOutbox(
 }
 
 async function deliver(supabase: RequestSupabase, userId: string, outbox: Outbox) {
+  const authority = await supabase.rpc("check_notification_delivery", { requested_outbox_id: outbox.id });
+  if (authority.error) throw new Error(authority.error.message);
+  if (authority.data !== true) return { notification: null, suppressed: true };
+
   const event = normalizeNotificationEvent({ ...outbox.event_payload, eventKey: outbox.event_key, type: outbox.event_type });
   const preference = await supabase.from("pbos_notification_preferences").select("mode").eq("owner_id", userId)
     .eq("notification_type", event.type).maybeSingle();
@@ -63,7 +67,7 @@ async function deliver(supabase: RequestSupabase, userId: string, outbox: Outbox
     requested_outbox_id: outbox.id,
   });
   if (finalized.error) throw new Error(finalized.error.message);
-  return { notification: finalized.data, suppressed: false };
+  return { notification: finalized.data, suppressed: !finalized.data };
 }
 
 export async function GET() {
