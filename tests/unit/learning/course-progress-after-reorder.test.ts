@@ -22,7 +22,6 @@ function learner(modules: Row[]) {
       { user_id: "peer", course_slug: slug, module_key: "saving", completed_at: completedAt },
     ],
     learning_module_responses: [],
-    learning_credentials: [],
   };
   function from(table: string) {
     let rows = tables[table];
@@ -44,7 +43,13 @@ function learner(modules: Row[]) {
       get data() { return rows; },
     };
   }
-  return { user: { id: "owner" }, supabase: { from } };
+  const rpc = async (name: string, args: { p_expected_owner: string; p_course: string | null }) => {
+    expect(name).toBe("read_my_course_credential_standing");
+    expect(args.p_expected_owner).toBe("owner");
+    expect([null, slug]).toContain(args.p_course);
+    return { data: [], error: null };
+  };
+  return { user: { id: "owner" }, supabase: { from, rpc } };
 }
 
 it("keeps credit on the same lesson through insertion, reordering and a change in required status", async () => {

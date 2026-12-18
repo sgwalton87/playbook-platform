@@ -51,7 +51,9 @@ export async function assertLearningSources(page: Page, admin: SupabaseClient, r
       expect(result.headers()["cache-control"]).toContain("no-store");
       const data = await result.json();
       const course = url === detail ? data : data.courses.find((row:{slug:string})=>row.slug===slug);
-      expect(course.credential.id).toBe(own.learning_credentials);
+      expect(course.credential).toMatchObject({
+        id:own.learning_credentials, standing:"active", standing_version:0, standing_since:expect.any(String),
+      });
       expect(course.credential).not.toHaveProperty("evidence");
       expect(JSON.stringify(data)).not.toContain(foreign.learning_credentials);
     }
@@ -68,7 +70,10 @@ export async function assertLearningSources(page: Page, admin: SupabaseClient, r
       return;
     }
     expect(data.requirements).toContainEqual({sourceId:own.ag_progress, subject:slug, yearsCompleted:0, yearsRequired:2});
-    expect(data.credentials).toContainEqual({sourceId:own.learning_credentials, name:"Practice certificate", issuedAt:expect.any(String)});
+    expect(data.credentials).toContainEqual({
+      sourceId:own.learning_credentials, name:"Practice certificate", issuedAt:expect.any(String),
+      standing:"active", standingVersion:0, standingSince:expect.any(String),
+    });
     expect(data.badges).toContainEqual({sourceId:own.achievement_badges, name:"Practice badge"});
   }
 
