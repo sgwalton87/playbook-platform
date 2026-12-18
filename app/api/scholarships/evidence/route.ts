@@ -1,3 +1,4 @@
+import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { projectScholarshipEvidence } from "@/lib/scholar/scholarship-evidence";
 import { requireUser } from "@/lib/supabase/server";
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
   try {
     const [profile, credentials, badges, activities] = await Promise.all([
       supabase.from("profiles").select("grade,weighted_gpa,gpa,unweighted_gpa").eq("id", owner).maybeSingle(),
-      readRows("learning_credentials", "id,credential_name", "user_id"),
+      loadCourseCredentialRecords(supabase, owner),
       readRows("achievement_badges", "id,badge_name", "user_id"),
       readRows("student_activities", "id,activity_name,activity_type", "student_id"),
     ]);

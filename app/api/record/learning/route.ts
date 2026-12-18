@@ -1,3 +1,4 @@
+import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import { requireUser } from "@/lib/supabase/server";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { sourceRecord } from "@/lib/scholar/source-record";
@@ -36,7 +37,7 @@ export async function GET(request:Request) {
   try {
     const [agProgress,certificates,badges] = await Promise.all([
       rows("ag_progress","id,subject,years_completed,years_required"),
-      rows("learning_credentials","id,credential_name,issued_at"),
+      loadCourseCredentialRecords(supabase,user.id),
       rows("achievement_badges","id,badge_name"),
     ]);
     try {

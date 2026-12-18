@@ -83,3 +83,20 @@ end;
 $$;
 revoke all on function credential_rehearsal.append_decision(uuid, integer, uuid, uuid, uuid, uuid, text)
 from public, anon, authenticated;
+
+-- Owner-scoped read contract for the isolated rehearsal; never expose raw case information.
+-- History and eligibility are two presentations of this same statement snapshot.
+create function credential_rehearsal.owner_credential_status()
+returns table (credential_id uuid, issued_at timestamptz, current_status text, status_version integer, status_since timestamptz)
+language sql stable security invoker set search_path = pg_catalog as $$
+  select c.id, c.issued_at,
+         case when event.action = 'withdraw' then 'withdrawn' else 'active' end,
+         coalesce(event.version, 0), coalesce(event.decided_at, c.issued_at)
+  from public.learning_credentials c
+  left join lateral (
+    select d.action, d.version, d.decided_at from credential_rehearsal.decisions d
+    where d.credential_id = c.id order by d.version desc limit 1
+  ) event on true
+  where c.user_id = (select auth.uid());
+$$;
+revoke all on function credential_rehearsal.owner_credential_status() from public, anon, authenticated;
