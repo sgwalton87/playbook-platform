@@ -27,6 +27,7 @@ it("limits availability updates to the searchable owner and preserves the visibi
       "202608160026_support_directory_publication_hardening.sql",
       "20261217185000_mentor_directory_block_authority.sql",
       "20261218025000_mentor_directory_availability.sql",
+      "20261218040323_mentor_directory_fit.sql",
     ]) {
       await db.exec(readFileSync(`supabase/migrations/${migration}`, "utf8"));
     }
@@ -41,6 +42,12 @@ it("limits availability updates to the searchable owner and preserves the visibi
     const save = async (status: string | null) => (await db.query(
       "select public.set_mentor_directory_availability($1) as saved", [status],
     )).rows;
+    const saveFit = async (goals: string[], modalities: string[]) => (await db.query(
+      "select public.set_mentor_directory_fit($1, $2) as saved", [goals, modalities],
+    )).rows;
+    const publishedFit = async () => (await db.query(
+      "select mentor_goals, mentor_modalities from public.support_directory_profiles where searchable",
+    )).rows;
     const matches = async () => (await db.query(`
       select display_name, mentor_availability from public.support_directory_profiles
       where searchable and (mentor_availability is null or mentor_availability = 'open')
@@ -48,14 +55,22 @@ it("limits availability updates to the searchable owner and preserves the visibi
 
     await db.exec("set role anon;");
     await expect(save("open")).rejects.toThrow();
+    await expect(saveFit(["academic_planning"], ["virtual"])).rejects.toThrow();
     await actAs(viewer);
     expect(await matches()).toEqual([{ display_name: "River", mentor_availability: null }]);
     expect(await save("at_capacity")).toEqual([{ saved: false }]);
+    expect(await saveFit(["academic_planning"], ["virtual"])).toEqual([{ saved: false }]);
     await actAs(unpublished);
     expect(await save("open")).toEqual([{ saved: false }]);
+    expect(await saveFit(["academic_planning"], ["virtual"])).toEqual([{ saved: false }]);
 
     await actAs(owner);
     await expect(save("invented")).rejects.toThrow();
+    await expect(saveFit(["free text"], ["virtual"])).rejects.toThrow();
+    expect(await saveFit(["academic_planning", "academic_planning"], ["virtual"])).toEqual([{ saved: true }]);
+    await actAs(viewer);
+    expect(await publishedFit()).toEqual([{ mentor_goals: ["academic_planning"], mentor_modalities: ["virtual"] }]);
+    await actAs(owner);
     expect(await save("at_capacity")).toEqual([{ saved: true }]);
     await actAs(viewer);
     expect(await matches()).toEqual([]);
@@ -66,9 +81,15 @@ it("limits availability updates to the searchable owner and preserves the visibi
     await db.exec(`reset role; insert into private.test_blocks values ('${viewer}', '${owner}');`);
     await actAs(viewer);
     expect(await matches()).toEqual([]);
+    expect(await publishedFit()).toEqual([]);
     await actAs(owner);
     expect(await save(null)).toEqual([{ saved: true }]);
     expect(await matches()).toEqual([{ display_name: "River", mentor_availability: null }]);
+    await db.exec("update public.support_directory_profiles set searchable = false where searchable;");
+    await db.exec("reset role");
+    expect((await db.query(
+      "select mentor_goals, mentor_modalities from public.support_directory_profiles where display_name = 'River'",
+    )).rows).toEqual([{ mentor_goals: [], mentor_modalities: [] }]);
   } finally {
     await db.close();
   }

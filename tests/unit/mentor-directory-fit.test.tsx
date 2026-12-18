@@ -65,3 +65,51 @@ it("lets a searchable profile owner save capacity and refreshes the result list"
     method: "PATCH", body: JSON.stringify({ availability: "at_capacity" }),
   }));
 });
+
+it("requires every chosen goal and the exact modality without sending search choices", async () => {
+  const mentors = [
+    { id: "1", role: "mentor", display_name: "River", mentor_goals: ["academic_planning", "career_exploration"], mentor_modalities: ["virtual"] },
+    { id: "2", role: "mentor", display_name: "Ash", mentor_goals: ["academic_planning"], mentor_modalities: ["virtual"] },
+    { id: "3", role: "mentor", display_name: "Lake", mentor_goals: ["academic_planning", "career_exploration"], mentor_modalities: ["in_person"] },
+    { id: "4", role: "mentor", display_name: "Oak", mentor_goals: [], mentor_modalities: [] },
+  ];
+  const search = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ mentors }) });
+  vi.stubGlobal("fetch", search);
+
+  render(<MentorConnectPage />);
+  await screen.findByText("River");
+  expect(screen.getByText("Goals not listed")).toBeTruthy();
+  expect(screen.getByText("Modality not listed")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Academic planning" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Career exploration" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Meeting modality" }), { target: { value: "virtual" } });
+  expect(screen.getByText("River")).toBeTruthy();
+  expect(screen.queryByText("Ash")).toBeNull();
+  expect(screen.queryByText("Lake")).toBeNull();
+  expect(screen.queryByText("Oak")).toBeNull();
+  expect(screen.getByText("Published goals match: Academic planning, Career exploration")).toBeTruthy();
+  expect(screen.getByText("Published modality matches: Virtual")).toBeTruthy();
+  expect(search).toHaveBeenCalledTimes(1);
+});
+
+it("publishes fit only after an explicit save by the directory owner", async () => {
+  const owner = { id: "owner", mentor_availability: null, mentor_goals: [], mentor_modalities: [] };
+  const search = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ mentors: [], ownProfile: owner }) })
+    .mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ mentors: [], ownProfile: owner }) });
+  vi.stubGlobal("fetch", search);
+
+  render(<MentorConnectPage />);
+  await screen.findByRole("heading", { name: "Goals and meeting modality" });
+  const goals = screen.getByRole("group", { name: "Goals I support" });
+  const modalities = screen.getByRole("group", { name: "Modalities I offer" });
+  fireEvent.click(within(goals).getByRole("checkbox", { name: "Academic planning" }));
+  fireEvent.click(within(modalities).getByRole("checkbox", { name: "Virtual" }));
+  expect(search).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Save published mentor fit" }));
+  await screen.findByText("Mentor fit saved.");
+  expect(search).toHaveBeenNthCalledWith(2, "/api/mentor-directory", expect.objectContaining({
+    method: "PATCH", body: JSON.stringify({ fit: { goals: ["academic_planning"], modalities: ["virtual"] } }),
+  }));
+});

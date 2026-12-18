@@ -429,3 +429,9 @@ Migration `20261218025000_mentor_directory_availability.sql` adds nullable `ment
 `public.set_mentor_directory_availability(availability text)` updates only this column on the caller's already searchable profile. The fixed-search-path security-definer function binds the target to `auth.uid()`. It accepts null to clear the status and returns false when the caller has no searchable profile to update. EXECUTE is granted to `authenticated` after revoking default grants from PUBLIC, `anon`, and `authenticated`.
 
 Directory reads keep the existing RLS and block policy. Mentor Connect excludes rows at capacity and displays availability for the remaining results. Direct table-write and publication policies are unchanged.
+
+### Mentor Connect goals and meeting modality · December 17, 2026
+
+The `mentor_goals` and `mentor_modalities` arrays on `public.support_directory_profiles` store the searchable profile owner's explicitly selected tags. Goals are academic planning, career exploration, and application preparation. Modalities are virtual and in person. Empty arrays mean unlisted. The table checks constrain allowed values.
+
+The authenticated `public.set_mentor_directory_fit(goals text[], modalities text[])` command binds updates to the caller's searchable directory profile and normalizes duplicate values. The trigger clears both arrays when an entry is not searchable, so a new publication needs a fresh mentor selection. The existing directory policies continue to determine visibility and blocking. Scholar fit selections filter authorized results in the browser and are not stored.
