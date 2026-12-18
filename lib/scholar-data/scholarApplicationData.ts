@@ -19,6 +19,24 @@ function titles(rows: Row[] = []) {
   return rows.map(row => label(row?.title, row?.name)).filter(Boolean).map(title => ({ title }));
 }
 
+function datedApplicationItems(rows: Row[] = [], kind: "certificate" | "evidence") {
+  return rows.flatMap(row => {
+    if (!row) return [];
+    if (kind === "certificate" && row.standing != null && row.standing !== "active") return [];
+    if (kind === "evidence" && (row.verification_state === "revoked" || row.verification_state === "withdrawn")) {
+      return [];
+    }
+    const title = kind === "certificate"
+      ? label(row.credential_name, row.certificate_name, row.title, row.name)
+      : label(row.title, row.name);
+    if (!title) return [];
+    const sourceId = typeof row.id === "number" && Number.isSafeInteger(row.id)
+      ? String(row.id)
+      : label(row.id) || null;
+    return [{ title, sourceId, issuedAt: label(row.issued_at) || null }];
+  });
+}
+
 // Only pass previously authorized rows. Never spread a source row into an engine.
 export function buildCompassFromScholarData(input: Input) {
   return { goals: titles(input.goals), courses: titles(input.courses) };
@@ -32,8 +50,8 @@ export function buildScholarApplicationData(input: Input) {
     headline: label(p.headline) || "Emerging scholar and future-ready leader",
     education: school ? [school] : [],
     ...buildCompassFromScholarData(input),
-    certificates: titles(input.certificates),
-    evidence: titles(input.evidence),
+    certificates: datedApplicationItems(input.certificates, "certificate"),
+    evidence: datedApplicationItems(input.evidence, "evidence"),
     athletics: (input.athletics || []).map(row => label(row?.sport, row?.title)).filter(Boolean).map(sport => ({ sport })),
   };
 }
