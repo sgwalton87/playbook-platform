@@ -4,6 +4,7 @@ import { isMentorGoal, isMentorModality } from "@/lib/mentor-directory-fit";
 import { requireUser } from "@/lib/supabase/server";
 
 type MentorDirectoryProfile = {
+  user_id: string;
   display_name?: string | null;
   role?: string | null;
   organization?: string | null;
@@ -55,7 +56,33 @@ export async function GET(req: NextRequest) {
         .join(" ").toLowerCase().includes(q);
     });
 
-    return NextResponse.json({ mentors: filtered, ownProfile });
+    const current = new Set<string>();
+    const withdrawn = new Set<string>();
+    const blocked = new Set<string>();
+    const pageSize = 200;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data: relationships, error: relationshipError } = await supabase
+        .from("support_relationships")
+        .select("supporter_id,status,ended_at")
+        .eq("scholar_id", user.id)
+        .order("id")
+        .range(offset, offset + pageSize - 1);
+      if (relationshipError) throw new Error("Unable to check current support relationships.");
+
+      for (const relationship of relationships ?? []) {
+        if (!relationship.supporter_id) continue;
+        if (relationship.status === "blocked") blocked.add(relationship.supporter_id);
+        else if (relationship.status === "active" && !relationship.ended_at) current.add(relationship.supporter_id);
+        else withdrawn.add(relationship.supporter_id);
+      }
+      if ((relationships?.length ?? 0) < pageSize) break;
+    }
+
+    const mentors = filtered
+      .filter(({ user_id }) => !blocked.has(user_id) && (!withdrawn.has(user_id) || current.has(user_id)))
+      .map((person) => ({ ...person, trustedSupporter: current.has(person.user_id) }))
+      .sort((a, b) => Number(b.trustedSupporter) - Number(a.trustedSupporter));
+    return NextResponse.json({ mentors, ownProfile }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load support directory." }, { status: 400 });
   }
