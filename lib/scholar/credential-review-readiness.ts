@@ -5,11 +5,13 @@
  */
 type Receipt = {
   noticeRevision: number;
+  accessibleAt: number;
   responseDueAt: number;
   access: "confirmed" | "disputed" | "unavailable";
 };
 
 type Response =
+  | { state: "unknown" }
   | { state: "none" }
   | { state: "pending-review"; noticeRevision: number }
   | { state: "reviewed"; noticeRevision: number; reviewedAt: number };
@@ -23,7 +25,7 @@ export type CredentialReviewPacket = {
 };
 
 export type CredentialReviewReadiness =
-  | { status: "hold"; reason: "invalid-evidence" | "notice-not-verified" | "accommodation-pending" | "response-not-reviewed" }
+  | { status: "hold"; reason: "invalid-evidence" | "notice-not-verified" | "accommodation-pending" | "response-not-verified" | "response-not-reviewed" }
   | { status: "awaiting-response"; dueAt: number }
   | { status: "ready-for-human-review" };
 
@@ -38,14 +40,19 @@ export function classifyCredentialReviewPacket(packet: CredentialReviewPacket): 
   if (receipt?.noticeRevision !== packet.noticeRevision || receipt.access !== "confirmed") {
     return { status: "hold", reason: "notice-not-verified" };
   }
-  if (!timestamp(receipt.responseDueAt)) return { status: "hold", reason: "invalid-evidence" };
+  if (!timestamp(receipt.accessibleAt) || !timestamp(receipt.responseDueAt) ||
+      receipt.accessibleAt > packet.observedAt || receipt.responseDueAt <= receipt.accessibleAt) {
+    return { status: "hold", reason: "invalid-evidence" };
+  }
   if (packet.accommodationPending) return { status: "hold", reason: "accommodation-pending" };
   const { response } = packet;
+  if (response.state === "unknown") return { status: "hold", reason: "response-not-verified" };
   if (response.state !== "none" && response.noticeRevision !== packet.noticeRevision) {
     return { status: "hold", reason: "invalid-evidence" };
   }
   if (response.state === "pending-review") return { status: "hold", reason: "response-not-reviewed" };
-  if (response.state === "reviewed" && (!timestamp(response.reviewedAt) || response.reviewedAt > packet.observedAt)) {
+  if (response.state === "reviewed" && (!timestamp(response.reviewedAt) ||
+      response.reviewedAt < receipt.accessibleAt || response.reviewedAt > packet.observedAt)) {
     return { status: "hold", reason: "invalid-evidence" };
   }
   if (packet.observedAt < receipt.responseDueAt) {
