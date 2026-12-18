@@ -17,6 +17,9 @@ export async function GET(request:Request) {
   } catch {return reply(403);}
   const {data,error}=await supabase.rpc("current_achievement_evidence",{target});
   if(error || !Array.isArray(data))return reply(503);
+  try {
+    await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
+  } catch {return reply(403);}
   const items=data.slice(0,10).map(({title,issued_at})=>({title,issuedAt:issued_at}));
   return reply(200,{items,more:data.length>10});
 }

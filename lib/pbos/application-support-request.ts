@@ -16,7 +16,8 @@ export interface SupportRelationshipEvidence {
 
 export interface ApplicationSupportRepository {
   createRequest(input: { scholarId: string; workspaceId: string; relationshipId: string; category: SupportCategory;
-    summary: string; idempotencyKey: string; provenance: readonly string[] }): Promise<{ requestId: string }>;
+    summary: string; idempotencyKey: string; provenance: readonly string[] }): Promise<{ requestId: string; delivered?: readonly string[] }>;
+  claimDispatch(requestId: string): Promise<boolean>;
   markDelivered(input: { scholarId: string; requestId: string; provenance: readonly string[] }): Promise<void>;
 }
 
@@ -54,11 +55,21 @@ export class ApplicationSupportRequestService {
     const saved = await this.repository.createRequest({ scholarId: input.scholarId, workspaceId: input.workspaceId,
       relationshipId: authority.relationshipId, category: input.category, summary,
       idempotencyKey: input.idempotencyKey, provenance: baseProvenance });
-    const runtimeProvenance = await this.runtime.publishRequest(identity, { requestId: saved.requestId,
-      workspaceId: input.workspaceId, relationshipId: authority.relationshipId, category: input.category,
-      correlationId: input.idempotencyKey });
-    const provenance = [...baseProvenance, ...runtimeProvenance, input.approvalId];
-    await this.repository.markDelivered({ scholarId: input.scholarId, requestId: saved.requestId, provenance });
-    return { requestId: saved.requestId, state: "OPEN" as const, provenance };
+    const { requestId } = saved;
+    if (saved.delivered) return { requestId, state: "OPEN" as const, provenance: saved.delivered };
+    const pending = { requestId, state: "DELIVERY_UNCONFIRMED" as const, provenance: baseProvenance };
+    if (!await this.repository.claimDispatch(requestId)) return pending;
+
+    try {
+      const runtimeProvenance = await this.runtime.publishRequest(identity, { requestId,
+        workspaceId: input.workspaceId, relationshipId: authority.relationshipId, category: input.category,
+        correlationId: input.idempotencyKey });
+      const provenance = [...baseProvenance, ...runtimeProvenance, input.approvalId];
+      await this.repository.markDelivered({ scholarId: input.scholarId, requestId, provenance });
+      return { requestId, state: "OPEN" as const, provenance };
+    } catch {
+      // The receiver may have accepted the request before the acknowledgement was lost.
+      return pending;
+    }
   }
 }

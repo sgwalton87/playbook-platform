@@ -37,3 +37,17 @@ it("checks identity on every request and strips private issuer fields",async()=>
   expect((await get(id)).status).toBe(403);
   expect(rpc).toHaveBeenCalledTimes(1);
 });
+
+it("withholds evidence when permission changes while the lookup is running", async () => {
+  const id=crypto.randomUUID();
+  const db={from:vi.fn().mockReturnThis(),select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),
+    maybeSingle:vi.fn().mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:true}})
+      .mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:false}}),
+    rpc:vi.fn().mockResolvedValue({data:[{title:"Withheld",issued_at:"2026-01-01"}]})};
+  session.mockResolvedValue({user:{id},supabase:db});
+  const response=await GET(new Request("https://example.org/api/record/evidence?achievement="+id,
+    {headers:{"x-record-owner":id}}));
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({});
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+});

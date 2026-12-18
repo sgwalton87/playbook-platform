@@ -7,7 +7,7 @@ Specify the existing Compass engine and its safe extension as Playbook's explain
 Owned by Playbook OS Engineering.
 
 ## Last Updated
-July 25, 2026
+December 17, 2026
 
 ## Related Documents
 - [Intelligence architecture](./ARCHITECTURE.md)
@@ -26,7 +26,9 @@ Help a Scholar understand momentum, gaps, goals, relevant opportunities, and pra
 - **Existing modules:** reasoning, goals, recommendations, next steps, and explainability under [`lib/compass/`](../../lib/compass/).
 - **Validation:** [`tests/unit/compass/`](../../tests/unit/compass/) and related intelligence tests.
 
-There is no dedicated Compass database table or API route. That is current state, not evidence that a duplicate record store is needed.
+Compass marks guidance provisional when a signal is missing. The engine averages available signals and preserves an explicit zero. Compass hides the numeric percentage while any input is missing. Record evidence opens through the existing private achievement evidence endpoint, which rechecks eligibility and returns current issuer verification only.
+
+A Scholar can defer a recommendation until a local date and time, resume it early, or clear its date after it returns. Deferrals persist per account and recommendation. A due recommendation returns while Compass is open or on a later visit. Deferrals send no messages or reminders. Application support opens the existing review and confirmation form.
 
 ## Current Capabilities
 Compass deterministically composes reusable academic and opportunity engines. Recommendations include reasons and next steps. A simple score explanation protects against a wholly opaque result.

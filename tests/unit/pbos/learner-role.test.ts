@@ -26,7 +26,7 @@ it.each([
   await service.discover({ ...actor, signals: {skills:[],majors:[],careers:[],opportunities:[]} });
   await expect(service.decide({ ...actor, matchId:"match", requestId:"request", decision:"SAVED" })).rejects.toThrow("stop at decision");
   const support = new ApplicationSupportRequestService({
-    createRequest: async () => { throw new Error("stop at request"); }, markDelivered: unused
+    createRequest: async () => { throw new Error("stop at request"); }, claimDispatch: async () => true, markDelivered: unused
   }, { ...registers, publishRequest: unused });
   await expect(support.request({ ...actor, scholarId:"fixture", workspaceId:"ws", category:"OTHER",
     summary:"Test request", idempotencyKey:"fixture-key", relationship:{ relationshipId:"test", scholarId:"fixture",
