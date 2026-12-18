@@ -27,7 +27,7 @@ function datedApplicationItems(rows: Row[] = [], kind: "certificate" | "evidence
       return [];
     }
     const title = kind === "certificate"
-      ? label(row.credential_name, row.certificate_name, row.title, row.name)
+      ? label(row.credential_name, row.certificate_name, row.title, row.name, row.course_slug)
       : label(row.title, row.name);
     if (!title) return [];
     const sourceId = typeof row.id === "number" && Number.isSafeInteger(row.id)
