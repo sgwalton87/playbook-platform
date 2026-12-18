@@ -39,9 +39,15 @@ New uploads use private `story-images` (JPEG, PNG, WebP up to 10 MiB) and `story
 
 The restrictive INSERT policy denies new uploads to `feed-videos` and the feed namespace in `photos`, while preserving owner gallery uploads. It grants no access. Existing public URLs remain a migration risk. Follow the [withdrawal checklist](STORY_WITHDRAWAL.md) before release and keep private buckets closed during rollback.
 
-## Network actions · December 14, 2026
+## Network actions · December 17, 2026
 
-The [network dashboard](ARCHITECTURE.md) uses the existing invitation manager. Its pending view reads only the authenticated learner’s pending support invitations in pages of 20, without invitation codes or tokens. Responses are private and uncached. Withdrawal still uses `withdraw_own_support_invitation`. The existing support request endpoint checks workspace ownership and active task permission on submission. No migration, grant or policy change is needed.
+The [network dashboard](ARCHITECTURE.md) uses the existing invitation manager. Its pending view reads only the authenticated learner’s pending support invitations in pages of 20, without invitation codes or tokens. Responses are private and uncached. Withdrawal still uses `withdraw_own_support_invitation`. The existing support request endpoint checks workspace ownership and active task permission on submission.
+
+The [network choice migration](../supabase/migrations/20261218051822_network_action_choices.sql) creates `private.network_action_choices`. The composite primary key indexes one row per `(owner_id, action_key)`. The owner references `auth.users(id)` with cascading deletion. Rows store the current choice, one prior choice for undo and a revision UUID. They contain no recipient, message or free text.
+
+Row-level security is enabled. Public, anonymous and authenticated callers have no direct table grants. Only the authenticated application role receives execution grants on the invoker RPC `public.network_action_choice` and its private security-definer helper. Both use an empty search path. The helper derives the owner from `auth.uid()`, rejects a different owner or incomplete learner onboarding and restricts the action and command values. Writes lock existing rows and require the expected revision. A concurrent first insert cannot replace an existing decision. A choice neither sends a request nor changes support permissions.
+
+Apply the migration before the [decision controls](ENGINEERING/NETWORK_ACTION_CHOICES.md). For rollback, remove the control and revoke execution on both functions while preserving saved choices.
 
 ## Profile editor revisions · December 14, 2026
 
