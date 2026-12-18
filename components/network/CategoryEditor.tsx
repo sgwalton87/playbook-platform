@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 const defaults = ["Favorites", "Friends", "Classmates", "Teammates", "Clubs & Organizations", "Career Connections", "Study Groups"];
 const colors = playbookTheme.colors;
 type Snapshot = { labels: string[]; revision: string | null };
-type Props = { connectionId: string; ownerId: string; name: string };
+type Props = { connectionId: string; ownerId: string; name: string; onSave?: () => void };
 
 function valid(value: unknown): value is Snapshot {
   return !!value && typeof value === "object" && "labels" in value && Array.isArray(value.labels)
@@ -15,7 +15,7 @@ function valid(value: unknown): value is Snapshot {
     && "revision" in value && (value.revision === null || typeof value.revision === "string");
 }
 
-export default function CategoryEditor({ connectionId, ownerId, name }: Props) {
+export default function CategoryEditor({ connectionId, ownerId, name, onSave }: Props) {
   const [saved, setSaved] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
   const [custom, setCustom] = useState("");
@@ -66,6 +66,7 @@ export default function CategoryEditor({ connectionId, ownerId, name }: Props) {
       setSaved(value);
       setDraft(value.labels);
       setState(write ? "saved" : "editing");
+      if (write) onSave?.();
     } catch {
       if (token === generation.current.value) setState(write ? "retry" : saved ? "conflict" : "failed");
     }
