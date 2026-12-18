@@ -106,7 +106,11 @@ it("preserves a single credential and badge and never re-awards learning credit 
       values ('retry-practice', 'last', 1, 'Last', 'Summary', 'Practice');
       set role authenticated;
     `);
-    const complete = async () => (await db.query(
+    type Completion = {
+      module_completed: boolean; course_completed: boolean; coins_awarded: number; xp_awarded: number;
+      credential_id: string | null; badge_id: string | null;
+    };
+    const complete = async () => (await db.query<Completion>(
       "select * from public.complete_learning_module('retry-practice', 'last')",
     )).rows[0];
     const first = await complete();
