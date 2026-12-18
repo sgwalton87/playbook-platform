@@ -69,7 +69,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       interactionResponses?: unknown;
       checkpointIndex?: unknown;
     };
-    const moduleKey = String(body.moduleKey ?? "").trim();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return privateResponse({ error: "A learning request is required." }, { status: 400 });
+    }
+    if (body.action !== undefined && body.action !== "save-work" && body.action !== "complete") {
+      return privateResponse({ error: "Unknown learning action." }, { status: 400 });
+    }
+    const moduleKey = typeof body.moduleKey === "string" ? body.moduleKey.trim() : "";
     if (!moduleKey) return privateResponse({ error: "Module is required." }, { status: 400 });
 
     if (body.action === "save-work") {
@@ -85,7 +91,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       return privateResponse({ ok: true, assessment: result.data?.[0] || null });
     }
 
-    const reflection = body.reflection == null ? null : String(body.reflection).trim();
+    if (body.reflection != null && typeof body.reflection !== "string") {
+      return privateResponse({ error: "Reflection must be text." }, { status: 400 });
+    }
+    const reflection = typeof body.reflection === "string" ? body.reflection.trim() : null;
     const result = await supabase.rpc("complete_learning_module", {
       requested_course_slug: slug,
       requested_module_key: moduleKey,
