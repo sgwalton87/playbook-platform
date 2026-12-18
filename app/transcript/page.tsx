@@ -53,6 +53,7 @@ export default function TranscriptPage() {
         certificate_name: credential.credential_name,
         issued_at: credential.issued_at,
         evidence: credential.evidence,
+        standing: credential.standing,
       }));
       setProfile(p);
       const record = buildScholarRecord({ profile: p, agProgress: ag || [], certificates: certs, activities: acts || [] });
@@ -116,7 +117,7 @@ export default function TranscriptPage() {
         ...(row?.courses_taken??[]),row?.current_course?row.current_course+" (in progress)":""
       ].filter(Boolean).join("   /   ");
     })},
-    {title:"Credentials",lines:certificates.map(c=>[c.certificate_name||c.course_slug,c.issued_at?.slice(0,10)].filter(Boolean).join("   /   "))},
+    {title:"Credentials",lines:certificates.map(c=>[c.certificate_name||c.course_slug,c.issued_at?.slice(0,10), c.standing === "withdrawn" ? "Withdrawn" : "Active at export"].filter(Boolean).join("   /   "))},
     {title:"Activities",lines:activities.map(a=>[a.name,a.type,a.organization,a.reportedHours == null ? "Hours not reported" : a.reportedHours + " hours"].filter(Boolean).join("   /   "))}
   ].filter(section=>section.lines.length);
   return (
@@ -175,7 +176,7 @@ export default function TranscriptPage() {
             <div className={styles.scroll} role="region" aria-label="Credentials" tabIndex={0}>
               <table><thead><tr><th>Credential</th><th>Issued</th><th>Status</th></tr></thead>
                 <tbody>{certificates.map(c => <tr key={c.id}><th scope="row">{c.certificate_name || c.course_slug}</th>
-                  <td data-label="Issued">{c.issued_at ? new Date(c.issued_at).toLocaleDateString() : "—"}</td><td data-label="Status">Completion recorded</td></tr>)}</tbody>
+                  <td data-label="Issued">{c.issued_at ? new Date(c.issued_at).toLocaleDateString() : "—"}</td><td data-label="Status">{c.standing === "withdrawn" ? "Withdrawn" : "Active"}</td></tr>)}</tbody>
               </table>
             </div>
           </PlaybookCard>}

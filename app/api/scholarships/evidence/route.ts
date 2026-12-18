@@ -1,4 +1,4 @@
-import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
+import { activeCourseCredentials, loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { projectScholarshipEvidence } from "@/lib/scholar/scholarship-evidence";
 import { requireUser } from "@/lib/supabase/server";
@@ -37,15 +37,19 @@ export async function GET(request: Request) {
   try {
     const [profile, credentials, badges, activities] = await Promise.all([
       supabase.from("profiles").select("grade,weighted_gpa,gpa,unweighted_gpa").eq("id", owner).maybeSingle(),
-      loadCourseCredentialRecords(supabase, owner),
-      readRows("achievement_badges", "id,badge_name", "user_id"),
+      loadCourseCredentialRecords(supabase, owner, { fields: "course" }),
+      readRows("achievement_badges", "id,badge_name,source_type,source_id", "user_id"),
       readRows("student_activities", "id,activity_name,activity_type", "student_id"),
     ]);
     if (profile.error || !profile.data) return unavailable(503);
 
     const current = await supabase.auth.getUser();
     if (current.error || current.data.user?.id !== owner || !await allowed()) return unavailable(403);
-    return Response.json(projectScholarshipEvidence(profile.data, credentials, badges, activities), { headers });
+    const activeCredentials = activeCourseCredentials(credentials);
+    const activeCourses = new Set(activeCredentials.map(row => row.course_slug).filter(Boolean));
+    const currentBadges = badges.filter(badge => badge.source_type !== "course" ||
+      (typeof badge.source_id === "string" && activeCourses.has(badge.source_id)));
+    return Response.json(projectScholarshipEvidence(profile.data, activeCredentials, currentBadges, activities), { headers });
   } catch {
     return unavailable(503);
   }

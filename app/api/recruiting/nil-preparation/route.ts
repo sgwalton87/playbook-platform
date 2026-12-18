@@ -66,7 +66,7 @@ export async function GET() {
       learning: {
         moneyInTheGameRequiredModules: requiredModules.length,
         moneyInTheGameCompletedModules: completedRequired.size,
-        moneyInTheGameCredential: credentialsResult !== null,
+        moneyInTheGameCredential: credentialsResult?.standing === "active",
         nilReadinessCourseStatus: nilCourse?.status === "published"
           ? "published"
           : nilCourse?.status === "coming_soon"

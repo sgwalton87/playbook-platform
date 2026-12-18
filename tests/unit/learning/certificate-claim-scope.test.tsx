@@ -12,28 +12,26 @@ vi.mock("next/navigation", () => { const router={replace:fixture.replace}; retur
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
     auth: { getUser: async () => ({data:{user:{id:"fictional-owner"}}}) },
-    from: (table: string) => ({
-      select: () => table === "learning_credentials" ? {
-        eq: (key: string, value: string) => {
-          fixture.scopedTo(key,value);
-          return {order:() => ({limit:fixture.credentials})};
-        },
-      } : {in: () => ({order: async () => ({data:[],error:null})})},
-    }),
+    rpc: (_:string,args:{p_expected_owner:string}) => {
+    fixture.scopedTo("user_id",args.p_expected_owner);
+    return fixture.credentials();
+  },
+  from: () => ({ select: () => ({ in: () => ({ order: async () => ({data:[],error:null}) }) }) }),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 it("labels platform completions without independent verification and preserves same-title records", async () => {
   fixture.credentials.mockResolvedValue({data:[
-    {id:"one",credential_name:"Workshop",course_slug:"budget",issued_at:"2026-12-12",evidence:{completed_modules:2}},
-    {id:"two",credential_name:"Workshop",course_slug:"saving",issued_at:"2026-12-13",evidence:null},
+    {id:"one",credential_name:"Workshop",course_slug:"budget",issued_at:"2026-12-12",completed_modules:2,standing:"active",standing_version:0,standing_since:"2026-12-12"},
+    {id:"two",credential_name:"Workshop",course_slug:"saving",issued_at:"2026-12-13",standing:"withdrawn",standing_version:1,standing_since:"2026-12-14"},
   ],error:null});
   render(<CertificatesPage/>);
   await screen.findByText(/2 required modules recorded\./);
   expect(screen.getAllByRole("heading",{name:"Workshop"})).toHaveLength(2);
   expect(screen.getAllByText("Playbook course completion")).toHaveLength(2);
   expect(screen.queryByText("Verified completion")).toBeNull();
+  expect(screen.getByText("Withdrawn")).toBeTruthy();
   expect(screen.getByText(/Module count not available\./)).toBeTruthy();
   expect(screen.getAllByRole("link",{name:"Review evidence"}).map(x=>x.getAttribute("href"))).toEqual(["/courses/saving","/courses/budget"]);
   expect(fixture.scopedTo).toHaveBeenCalledWith("user_id","fictional-owner");

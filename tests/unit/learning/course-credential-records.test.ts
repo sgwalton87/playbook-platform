@@ -1,62 +1,51 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
-import { loadCourseCredentialRecords, loadSingleCourseCredentialRecord } from "@/lib/scholar/course-credential-records";
+import { activeCourseCredentials, loadCourseCredentialRecords, loadSingleCourseCredentialRecord } from "@/lib/scholar/course-credential-records";
 
+const meta = {standing:"active", standing_version:0, standing_since:"2026-12-18T00:00:00Z"} as const;
 function reader(pages: unknown[]) {
-  const lookups = { from: vi.fn(), select: vi.fn(), eq: vi.fn(), gt: vi.fn(), order: vi.fn(), limit: vi.fn() };
-  const query = { ...lookups, then: (resolve: (result: unknown) => unknown) => Promise.resolve(pages.shift()).then(resolve) };
-  for (const fn of Object.values(lookups)) fn.mockReturnValue(query);
-  return { client: query as unknown as SupabaseClient, lookups };
+  const rpc=vi.fn(async () => pages.shift());
+  return {client:{rpc} as unknown as SupabaseClient,rpc};
 }
 
-it("reads only issuance fields for the signed-in owner across a page boundary", async () => {
-  const first = Array.from({ length: 100 }, (_, index) => ({ id: `a${String(index).padStart(3, "0")}` }));
-  const last = { id: "b", credential_name: "A course", issued_at: "2026-12-18", private_note: "excluded" };
-  const { client, lookups } = reader([{ data: first }, { data: [last] }]);
-  const records = await loadCourseCredentialRecords(client, "fictional-scholar");
-  expect(records).toHaveLength(101);
-  expect(records.at(-1)).toEqual({ id: "b", credential_name: "A course", issued_at: "2026-12-18" });
-  expect(lookups.eq.mock.calls).toEqual([["user_id", "fictional-scholar"], ["user_id", "fictional-scholar"]]);
-  expect(lookups.select).toHaveBeenCalledWith("id,credential_name,issued_at");
-  expect(lookups.gt).toHaveBeenCalledExactlyOnceWith("id", "a099");
+it("uses the owner-bound standing projection across page boundaries without disclosing raw evidence", async () => {
+  const first = Array.from({ length: 100 }, (_, i) => ({ ...meta,id:`a${String(i).padStart(3, "0")}` }));
+  const last = { ...meta,id:"b",credential_name:"A course",issued_at:"2026-12-18",private_note:"excluded" };
+  const {client,rpc}=reader([{data:first},{data:[last]}]);
+  const rows=await loadCourseCredentialRecords(client,"fictional-scholar");
+  expect(rows).toHaveLength(101);
+  expect(rows.at(-1)).toEqual({...meta,id:"b",credential_name:"A course",issued_at:"2026-12-18"});
+  expect(rpc.mock.calls).toEqual([
+    ["read_my_course_credential_standing",{p_expected_owner:"fictional-scholar",p_after:null,p_course:null,p_fields:"basic"}],
+    ["read_my_course_credential_standing",{p_expected_owner:"fictional-scholar",p_after:"a099",p_course:null,p_fields:"basic"}],
+  ]);
 });
 
-it("fails closed rather than returning partial records or copying a provider error", async () => {
-  const first = Array.from({ length: 100 }, (_, index) => ({ id: `a${String(index).padStart(3, "0")}` }));
-  for (const bad of [{ data: [{ id: "a099" }] }, { error: "private detail" }, { data: null }]) {
-    const { client } = reader([{ data: first }, bad]);
-    await expect(loadCourseCredentialRecords(client, "fictional-scholar")).rejects.toThrow("Course credential records unavailable.");
+it("does not fall back to issuance if standing is unavailable or invalid", async () => {
+  for (const bad of [{data:[{id:"a"}]},{data:[{...meta,id:"a",standing:"withdrawn"}]},{error:"provider secret"},{data:null}]) {
+    const {client}=reader([bad]);
+    await expect(loadCourseCredentialRecords(client,"scholar")).rejects.toThrow("Course credential records unavailable.");
   }
 });
 
-it("refuses a missing owner before making a request", async () => {
-  const { client, lookups } = reader([]);
-  await expect(loadCourseCredentialRecords(client, " ")).rejects.toThrow("Course credential records unavailable.");
-  expect(lookups.from).not.toHaveBeenCalled();
+it("rejects missing owners and duplicate issuance for a single course", async () => {
+  const {client,rpc}=reader([{data:[{...meta,id:"a"},{...meta,id:"b"}]}]);
+  await expect(loadCourseCredentialRecords(client," ")).rejects.toThrow("Course credential records unavailable.");
+  expect(rpc).not.toHaveBeenCalled();
+  await expect(loadSingleCourseCredentialRecord(client,"scholar","money-in-the-game","id"))
+    .rejects.toThrow("Course credential records unavailable.");
+  expect(rpc).toHaveBeenCalledWith("read_my_course_credential_standing",expect.objectContaining({
+    p_expected_owner:"scholar",p_course:"money-in-the-game",p_fields:"id",
+  }));
 });
 
-it("uses an exact course and minimum fields for NIL's issuance lookup", async () => {
-  const { client, lookups } = reader([{ data: [{ id: "a" }] }]);
-  expect((await loadSingleCourseCredentialRecord(client, "scholar", "money-in-the-game", "id"))?.id).toBe("a");
-  expect(lookups.eq.mock.calls).toEqual([["user_id", "scholar"], ["course_slug", "money-in-the-game"]]);
-  expect(lookups.select).toHaveBeenCalledWith("id");
-});
-
-it("treats conflicting issuance rows as unavailable rather than picking one", async () => {
-  const { client } = reader([{ data: [{ id: "a" }, { id: "b" }] }]);
-  await expect(loadSingleCourseCredentialRecord(client, "scholar", "money-in-the-game")).rejects.toThrow(
-    "Course credential records unavailable.",
-  );
-});
-
-it("includes evidence only when explicitly requested for learner-facing history", async () => {
-  const row = { id: "one", course_slug: "finance", credential_name: "Money Lab", issued_at: "2026-12-18", evidence: { completed_modules: 2 } };
-  const { client, lookups } = reader([{ data: [row] }, { data: [row] }]);
-  expect(await loadCourseCredentialRecords(client, "scholar", { fields: "evidence" })).toEqual([row]);
-  expect(await loadCourseCredentialRecords(client, "scholar", { fields: "course" })).toEqual([
-    { id: "one", course_slug: "finance", credential_name: "Money Lab", issued_at: "2026-12-18" },
-  ]);
-  expect(lookups.select.mock.calls).toEqual([
-    ["id,credential_name,issued_at,course_slug,evidence"], ["id,credential_name,issued_at,course_slug"],
-  ]);
+it("retains withdrawn history while excluding it from active evidence", async () => {
+  const {client}=reader([{data:[
+    {...meta,id:"a",completed_modules:2},
+    {...meta,id:"b",standing:"withdrawn",standing_version:1},
+  ]}]);
+  const history=await loadCourseCredentialRecords(client,"scholar",{fields:"evidence"});
+  expect(history.map(row=>row.standing)).toEqual(["active","withdrawn"]);
+  expect(history[0].evidence).toEqual({completed_modules:2});
+  expect(activeCourseCredentials(history).map(row=>row.id)).toEqual(["a"]);
 });

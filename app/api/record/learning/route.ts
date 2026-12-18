@@ -44,7 +44,7 @@ export async function GET(request:Request) {
       await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
     } catch { return fail(403); }
     const {version,requirements,credentials,badges:awards} = sourceRecord({agProgress,certificates,badges});
-    return Response.json({version,requirements,credentials,badges:awards},{headers:{
+    return Response.json({version,exportedAt:new Date().toISOString(),requirements,credentials,badges:awards},{headers:{
       ...headers,"Content-Disposition":'attachment; filename="playbook-learning.json"',
     }});
   } catch { return fail(503); }

@@ -44,6 +44,7 @@ beforeAll(async () => {
   await apply("202608160033_canonical_learning_schema.sql");
   await apply("20261218103007_m40_private_credential_reviewer_roster.sql");
   await apply("20261218103331_m40_private_credential_decision_transaction.sql");
+  await apply("20261218103901_m40_owner_credential_standing_projection.sql");
   await db.exec(`
     insert into learning_courses (slug,title,description,pillar,certificate_name)
       values ('fixture','Practice','Synthetic','Finance','Practice');
@@ -63,6 +64,38 @@ beforeAll(async () => {
   `);
 }, 35000);
 afterAll(async () => { await db.close(); });
+async function ownerStanding() {
+  await session(10);
+  await db.exec("set role authenticated");
+  try {
+    return (await db.query("select id,standing,standing_version,completed_modules from public.read_my_course_credential_standing($1)",
+      [id(10)])).rows;
+  } finally {
+    await db.exec("reset role");
+  }
+}
+
+it("gives authenticated learners only their own approved status fields, never reviewer data", async () => {
+  expect(await ownerStanding()).toEqual([{id:id(1),standing:"active",standing_version:0,completed_modules:null}]);
+  await session(11);
+  await db.exec("set role authenticated");
+  try {
+    await expect(db.query("select * from public.read_my_course_credential_standing($1)",[id(10)]))
+      .rejects.toMatchObject({code:"42501"});
+    expect((await db.query("select * from public.read_my_course_credential_standing($1)",[id(11)])).rows).toEqual([]);
+  } finally {
+    await db.exec("reset role");
+  }
+  await session(10);
+  await db.exec("set role anon");
+  try {
+    await expect(db.query("select * from public.read_my_course_credential_standing($1)",[id(10)]))
+      .rejects.toMatchObject({code:"42501"});
+  } finally {
+    await db.exec("reset role");
+  }
+});
+
 
 it("installs disabled even for the fixture owner, and exposes neither the write nor private records to app roles", async () => {
   await session(21);
@@ -97,10 +130,13 @@ it("uses the private roster transactionally, preserves issuance and rewards, and
   expect((await db.query("select count(*)::int as n from credential_governance.credential_decisions")).rows).toEqual([{n:0}]);
   expect((await record()).rows).toEqual([{ decision_version:1, current_status:"withdrawn", replayed:false }]);
   expect((await record()).rows).toEqual([{ decision_version:1, current_status:"withdrawn", replayed:true }]);
+  expect(await ownerStanding()).toEqual([{id:id(1),standing:"withdrawn",standing_version:1,completed_modules:null}]);
+  await session(21);
   await expect(record(61, 1, 81)).rejects.toMatchObject({ code: "42501" });
   await session(22);
   await expect(record(61, 1, 80)).rejects.toMatchObject({ code: "22023" });
   expect((await record(61, 1, 81)).rows).toEqual([{ decision_version:2, current_status:"active", replayed:false }]);
+  expect(await ownerStanding()).toEqual([{id:id(1),standing:"active",standing_version:2,completed_modules:null}]);
   await session(21);
   expect((await record()).rows).toEqual([{ decision_version:1, current_status:"active", replayed:true }]);
   await expect(db.exec("delete from credential_governance.credential_decisions")).rejects.toMatchObject({code:"55000"});
