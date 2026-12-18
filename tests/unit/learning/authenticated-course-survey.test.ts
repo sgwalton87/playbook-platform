@@ -77,10 +77,8 @@ describe("authenticated optional course survey handoff", () => {
   it("rejects missing and contradictory timing, mapping, enrollment and participant scope", async () => {
     signIn();
     for (const overrides of [
-      { timing: { revision, state: "started" } },
       { timing: { revision, state: "unknown" } },
       { timing: { revision: "old", state: "verified-before-first-content" } },
-      { timing: { revision, state: "verified-completed" } },
       { mapping: { revision: "old", before, after } },
       { learnerId: "other-learner" },
       { courseSlug: "other-course" },
@@ -90,6 +88,14 @@ describe("authenticated optional course survey handoff", () => {
       expect(await run(slug, { phase: "before", disposition: "skipped" })).toBe("unavailable");
       expect(query).not.toHaveBeenCalled();
     }
+  });
+
+  it.each(["started", "verified-completed"] as const)("does not write a baseline in %s state", async (state) => {
+    signIn();
+    const { run, query } = fixture({ timing: { revision, state } });
+    query.mockResolvedValue({ rows: [] });
+    expect(await run(slug, { phase: "before", disposition: "skipped" })).toBe("unavailable");
+    expect(query).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("receipts where slot"), [expect.any(String)]);
   });
 
   it("requires verified completion for after; never requires a baseline", async () => {
