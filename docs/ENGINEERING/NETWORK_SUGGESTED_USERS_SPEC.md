@@ -3,6 +3,8 @@
 Status: Implementation-scoped
 Owner: Playbook Platform / Network shared service
 Phase: 5 — Network
+Last updated: December 17, 2026 Pacific
+Related: [Database handbook](../DATABASE.md)
 
 ## Purpose
 
@@ -54,6 +56,7 @@ No suggestion may be shown without an observable reason derived from canonical d
 - Suggested Users must never make a private/unpublished profile discoverable.
 - Suggested Users must inherit the existing bounded Network projection and least-privilege RPC boundaries.
 - Client code must not read another member's connection graph directly.
+- The mutual-count RPC omits a member when either participant has blocked the other. This applies whether the member would otherwise qualify through publication consent or an authorized relationship.
 
 ## Empty state
 
