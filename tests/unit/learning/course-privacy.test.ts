@@ -63,3 +63,20 @@ it.each([
     error: "Complete Money 101 for Athletes first, then return to Build Your First Budget and try again.",
   });
 });
+
+it.each([
+  { action: "draft", moduleKey: "first" },
+  { action: null, moduleKey: "first" },
+  { moduleKey: ["first"] },
+  { moduleKey: "first", reflection: { text: "Never coerce a draft object to completion text." } },
+  null,
+])("does not issue completion or rewards from an invalid request", async (body) => {
+  const rpc = vi.fn();
+  login.mockResolvedValueOnce({ user: { id: "learner" }, supabase: { rpc } });
+  const response = await save(new NextRequest("https://example.invalid/api/learning/courses/test", {
+    method: "POST", body: JSON.stringify(body),
+  }), context);
+  expect(response.status).toBe(400);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(rpc).not.toHaveBeenCalled();
+});
