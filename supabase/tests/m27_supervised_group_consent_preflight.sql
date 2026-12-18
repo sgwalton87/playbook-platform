@@ -6,7 +6,7 @@ create temporary table cohort (
 );
 insert into cohort select gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),
   gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid();
-grant select on cohort to authenticated;
+grant select on cohort to anon,authenticated;
 insert into auth.users(id,email)
 select id,id || '@example.invalid' from cohort
 cross join lateral unnest(array[child,guardian,reviewer,supervisor,outsider,underage]) u(id);
@@ -18,6 +18,52 @@ insert into public.group_members(group_id,profile_id)
 select group_id,id from cohort cross join lateral unnest(array[child,supervisor,underage]) u(id);
 insert into private.supervised_group_programs select group_id,'US-CA','M27-v1',now()+interval '30 days' from cohort;
 insert into private.supervised_group_reviewers select group_id,reviewer from cohort;
+
+create temporary table public_group(id uuid);
+insert into public_group values (gen_random_uuid());
+grant select on public_group to anon;
+insert into public.groups(id,name,creator_id,is_private)
+select public_group.id,'Synthetic public group',cohort.outsider,false from public_group cross join cohort;
+update public.profiles set profile_visibility='public'
+where id in (select child from cohort union select outsider from cohort);
+insert into public.public_profile_publication_consents(scholar_id,consent_version,consented_at)
+select child,'public-profile-v1',statement_timestamp() from cohort
+union all select outsider,'public-profile-v1',statement_timestamp() from cohort;
+
+do $$
+begin
+  begin
+    update public.groups set is_private=false where id=(select group_id from cohort);
+    raise exception 'Supervised group could be made public';
+  exception when check_violation then null; end;
+  begin
+    insert into private.supervised_group_programs
+    select id,'US-CA','M27-v1',statement_timestamp()+interval '1 day' from public_group;
+    raise exception 'Public group could be provisioned for supervision';
+  exception when check_violation then null; end;
+end;
+$$;
+
+set local role anon;
+do $$
+declare f cohort%rowtype;
+begin
+  select * into f from cohort;
+  if exists (select 1 from public.groups where id=f.group_id)
+    or not exists (select 1 from public.groups where id=(select id from public_group)) then
+    raise exception 'Anonymous group visibility changed outside the supervised boundary';
+  end if;
+  if exists (select 1 from public.get_public_member_identities(array[f.child]))
+    or exists (select 1 from public.get_public_scholar_identities(array[f.child]))
+    or exists (select 1 from public.get_public_scholar_profile(replace(f.child::text,'-','')))
+    or not exists (select 1 from public.get_public_member_identities(array[f.outsider]))
+    or not exists (select 1 from public.get_public_scholar_identities(array[f.outsider]))
+    or not exists (select 1 from public.get_public_scholar_profile(replace(f.outsider::text,'-',''))) then
+    raise exception 'Anonymous identity projection exposed a supervised profile or hid the public control';
+  end if;
+end;
+$$;
+reset role;
 
 set local role authenticated;
 do $$
@@ -125,4 +171,19 @@ begin
 end;
 $$;
 reset role;
+create temporary table departure_revisions as
+select viewer_id,revision from public.group_inbox_invalidations
+where viewer_id in (select child from cohort union select supervisor from cohort);
+delete from public.group_members using cohort
+where group_members.group_id=cohort.group_id and group_members.profile_id=cohort.supervisor;
+do $$
+begin
+  if (select count(*) from departure_revisions)<>2
+     or exists (select 1 from departure_revisions d
+       left join public.group_inbox_invalidations i using(viewer_id)
+       where i.revision is null or i.revision<=d.revision) then
+    raise exception 'Supervised author departure did not invalidate all affected Inbox viewers';
+  end if;
+end;
+$$;
 rollback;

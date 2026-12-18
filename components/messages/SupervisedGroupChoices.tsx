@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { scheduleAuthorizationDeadline } from "@/lib/messages/authorization-deadline";
 
 type Purpose = "discovery" | "contact";
 type Choice = {
   case_id: string; group_id: string; actor_kind: "scholar" | "guardian";
-  discovery: boolean; contact: boolean; group_name: string | null; can_contact: boolean;
+  discovery: boolean; contact: boolean; group_name: string | null; can_contact: boolean; authorized_until: string;
 };
 
 async function readChoices(signal?: AbortSignal): Promise<Choice[]> {
@@ -22,14 +23,25 @@ export function SupervisedGroupChoices({ onChange }: { onChange: () => void }) {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (document.hidden || !navigator.onLine) return;
     const request = new AbortController();
     void readChoices(request.signal).then(rows => {
-      if (!request.signal.aborted) setChoices(rows);
+      if (!request.signal.aborted) {
+        setChoices(rows.filter(row => Date.parse(row.authorized_until) > Date.now()));
+      }
     }).catch(() => {
       if (!request.signal.aborted) setError(true);
     });
     return () => request.abort();
   }, []);
+
+  useEffect(() => {
+    if (!choices.length) return;
+    return scheduleAuthorizationDeadline(
+      Math.min(...choices.map(choice => Date.parse(choice.authorized_until))),
+      onChange,
+    );
+  }, [choices, onChange]);
 
   async function update(choice: Choice, purpose: Purpose, allowed: boolean) {
     setBusy(true);
@@ -42,7 +54,6 @@ export function SupervisedGroupChoices({ onChange }: { onChange: () => void }) {
       });
       if (!response.ok) throw new Error("Group permissions are unavailable.");
       onChange();
-      setChoices(await readChoices());
     } catch {
       setError(true);
     } finally {

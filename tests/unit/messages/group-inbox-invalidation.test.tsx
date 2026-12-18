@@ -14,7 +14,6 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: { channel: () => subscription, removeChannel: vi.fn() },
 }));
-vi.mock("@/components/messages/SupervisedGroupChoices", () => ({ SupervisedGroupChoices: () => null }));
 vi.mock("@/components/ui", () => ({
   PlaybookHero: () => null,
   PlaybookPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
@@ -67,4 +66,33 @@ it("clears rendered group content on an owner-only invalidation and discards a s
   act(() => setStatus("CHANNEL_ERROR"));
   expect(screen.queryByText("Unaffected member")).toBeNull();
   expect(group).toHaveBeenCalledTimes(3);
+});
+
+it("clears choice labels and discards a superseded verification response", async () => {
+  const stale = Promise.withResolvers<Response>();
+  const choice = (name: string) => Response.json({ choices: [{
+    case_id: name, group_id: "synthetic-cohort", actor_kind: "scholar",
+    discovery: true, contact: true, group_name: name, can_contact: true,
+    authorized_until: new Date(Date.now() + 60_000).toISOString(),
+  }] });
+  const consent = vi.fn().mockResolvedValueOnce(choice("Original verification"))
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce(choice("Replacement verification"));
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    if (input === "/api/groups/consent") return consent();
+    return Response.json({ conversations: [] });
+  }));
+  render(<VerifiedViewerContext.Provider value="viewer"><InboxV2 /></VerifiedViewerContext.Provider>);
+  await act(async () => subscription.subscribe.mock.calls[0][0]("SUBSCRIBED"));
+  await screen.findByRole("link", { name: "Open Original verification" });
+
+  const [, , invalidate] = subscription.on.mock.calls[1];
+  act(() => invalidate());
+  expect(screen.queryByRole("link", { name: "Open Original verification" })).toBeNull();
+  await act(async () => invalidate());
+  expect(await screen.findByRole("link", { name: "Open Replacement verification" })).toBeTruthy();
+  await act(async () => stale.resolve(choice("Original verification")));
+  expect(screen.queryByRole("link", { name: "Open Original verification" })).toBeNull();
+  act(() => subscription.subscribe.mock.calls[0][0]("CHANNEL_ERROR"));
+  expect(screen.queryByRole("link", { name: "Open Replacement verification" })).toBeNull();
 });

@@ -76,11 +76,11 @@ as $$
   );
 $$;
 revoke all on function private.is_supervised_group_participant(uuid) from public,anon,authenticated;
-grant execute on function private.is_supervised_group_participant(uuid) to anon,authenticated;
+grant execute on function private.is_supervised_group_participant(uuid) to authenticated;
 
 -- A pilot participant is discoverable through the scoped cohort, subject to consent.
 create policy "Keep supervised identities inside scoped discovery" on public.profiles
-as restrictive for select to anon,authenticated
+as restrictive for select to authenticated
 using (id=(select auth.uid()) or not private.is_supervised_group_participant(id));
 
 create function private.supervised_group_deadline(p_group_id uuid, p_subject_id uuid, p_purpose text)
@@ -129,7 +129,7 @@ security definer
 set search_path = ''
 as $$ select private.supervised_group_allows(p_group_id,auth.uid(),'discovery'); $$;
 revoke all on function private.may_discover_group(uuid) from public,anon,authenticated;
-grant execute on function private.may_discover_group(uuid) to anon, authenticated;
+grant execute on function private.may_discover_group(uuid) to authenticated;
 
 create function private.may_discover_group_member(p_group_id uuid, p_subject_id uuid)
 returns boolean
@@ -150,11 +150,243 @@ grant execute on function private.may_discover_group_member(uuid,uuid) to authen
 
 -- Restrictive policies keep the existing membership and visibility checks in force.
 create policy "Supervised group discovery" on public.groups
-as restrictive for select to anon,authenticated
+as restrictive for select to authenticated
 using (private.may_discover_group(id));
 create policy "Supervised group roster discovery" on public.group_members
 as restrictive for select to authenticated
 using (private.may_discover_group_member(group_id,profile_id));
+
+-- Anonymous reads use the existing row-local is_private policy. A program
+-- can only be created on an already private group and cannot be made public.
+create function private.require_private_supervised_group()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1 from public.groups where id=new.group_id and is_private is true for update
+  ) then
+    raise exception 'A supervised program requires a private group.' using errcode='23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.require_private_supervised_group() from public,anon,authenticated;
+create trigger require_private_supervised_group
+before insert or update of group_id on private.supervised_group_programs
+for each row execute function private.require_private_supervised_group();
+
+create function private.prevent_public_supervised_group()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from private.supervised_group_programs where group_id=old.id) then
+    raise exception 'A supervised group cannot be made public.' using errcode='23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.prevent_public_supervised_group() from public,anon,authenticated;
+create trigger prevent_public_supervised_group
+before update of is_private on public.groups
+for each row when (old.is_private is true and new.is_private is not true)
+execute function private.prevent_public_supervised_group();
+
+-- Public profile lookup and identity projections bypass table RLS by design.
+-- Keep their existing publication checks and omit supervised identities for
+-- everyone except the profile owner.
+create or replace function private.get_public_scholar_profile(requested_username text)
+returns table(
+  id uuid,
+  username text,
+  full_name text,
+  first_name text,
+  last_name text,
+  role text,
+  avatar_url text,
+  cover_url text,
+  bio text,
+  location text,
+  city text,
+  state text,
+  school text,
+  sport text,
+  grad_year integer,
+  grade text,
+  gpa numeric,
+  weighted_gpa text,
+  unweighted_gpa text,
+  academic_gpa text,
+  sat_score text,
+  act_score text,
+  intended_major text,
+  dream_school text,
+  "position" text,
+  height text,
+  weight text,
+  dominant_hand text,
+  jersey_number text,
+  travel_team text,
+  club_team text,
+  coach_name text,
+  highlight_reel_url text,
+  hudl text,
+  youtube text,
+  tiktok text,
+  instagram text,
+  twitter text,
+  linkedin text,
+  ideal_profession text,
+  desired_salary_range text,
+  recruiting_status text,
+  desired_college_level text,
+  favorite_quote text,
+  xp integer,
+  coin_balance integer,
+  profile_visibility text
+)
+language sql
+stable
+security definer
+set search_path=''
+as $$
+  select
+    p.id,
+    p.username,
+    p.full_name,
+    case when p.id=auth.uid() then p.first_name else null end,
+    case when p.id=auth.uid() then p.last_name else null end,
+    private.normalize_playbook_profile_role(coalesce(p.profile_mode,p.role,p.requested_role)) as role,
+    p.avatar_url,
+    p.cover_url,
+    p.bio,
+    case when p.id=auth.uid() then p.location else null end,
+    case when p.id=auth.uid() then p.city else null end,
+    case when p.id=auth.uid() then p.state else null end,
+    case when p.id=auth.uid() then p.school else null end,
+    p.sport,
+    case when p.id=auth.uid() then p.grad_year else null end,
+    case when p.id=auth.uid() then p.grade else null end,
+    case when p.id=auth.uid() then p.gpa else null end,
+    case when p.id=auth.uid() then p.weighted_gpa else null end,
+    case when p.id=auth.uid() then p.unweighted_gpa else null end,
+    case when p.id=auth.uid() then p.academic_gpa else null end,
+    case when p.id=auth.uid() then p.sat_score else null end,
+    case when p.id=auth.uid() then p.act_score else null end,
+    p.intended_major,
+    p.dream_school,
+    p.position,
+    case when p.id=auth.uid() then p.height else null end,
+    case when p.id=auth.uid() then p.weight else null end,
+    case when p.id=auth.uid() then p.dominant_hand else null end,
+    case when p.id=auth.uid() then p.jersey_number else null end,
+    case when p.id=auth.uid() then p.travel_team else null end,
+    case when p.id=auth.uid() then p.club_team else null end,
+    case when p.id=auth.uid() then p.coach_name else null end,
+    p.highlight_reel_url,
+    p.hudl,
+    p.youtube,
+    p.tiktok,
+    p.instagram,
+    p.twitter,
+    p.linkedin,
+    case when p.id=auth.uid() then p.ideal_profession else null end,
+    case when p.id=auth.uid() then p.desired_salary_range else null end,
+    case when p.id=auth.uid() then p.recruiting_status else null end,
+    case when p.id=auth.uid() then p.desired_college_level else null end,
+    p.favorite_quote,
+    case when p.id=auth.uid() then p.xp else null end,
+    case when p.id=auth.uid() then p.coin_balance else null end,
+    coalesce(p.profile_visibility,'private')
+  from public.profiles p
+  where not private.user_block_exists(auth.uid(), p.id)
+    and lower(trim(p.username))=lower(trim(requested_username))
+    and private.normalize_playbook_profile_role(coalesce(p.profile_mode,p.role,p.requested_role))
+      in ('scholar','scholar-athlete','transition-youth')
+    and (
+      p.id=auth.uid()
+      or (
+        not private.is_supervised_group_participant(p.id)
+        and coalesce(p.profile_visibility,'private')='public'
+        and exists (
+          select 1 from public.public_profile_publication_consents c
+           where c.scholar_id=p.id
+             and c.consent_version='public-profile-v1'
+             and c.revoked_at is null
+        )
+      )
+    )
+  limit 1;
+$$;
+
+create or replace function private.get_public_member_identities(requested_ids uuid[])
+returns table (
+  id uuid,
+  username text,
+  full_name text,
+  first_name text,
+  last_name text,
+  role text,
+  avatar_url text
+)
+language sql
+stable
+security definer
+set search_path=''
+as $$
+  select
+    p.id,
+    p.username,
+    p.full_name,
+    p.first_name,
+    p.last_name,
+    private.normalize_playbook_profile_role(coalesce(p.profile_mode,p.role,p.requested_role)) as role,
+    p.avatar_url
+  from public.profiles p
+  where not private.user_block_exists(auth.uid(), p.id)
+    and cardinality(requested_ids) between 1 and 100
+    and p.id=any(requested_ids)
+    and (
+      p.id=auth.uid()
+      or (
+        not private.is_supervised_group_participant(p.id)
+        and coalesce(p.profile_visibility,'private')='public'
+        and exists (
+          select 1
+          from public.public_profile_publication_consents consent
+          where consent.scholar_id=p.id
+            and consent.consent_version='public-profile-v1'
+            and consent.revoked_at is null
+        )
+      )
+    );
+$$;
+
+create or replace function private.get_public_scholar_identities(requested_ids uuid[])
+returns table (
+  id uuid, username text, full_name text, first_name text, last_name text, role text, avatar_url text
+)
+language sql
+stable
+security definer
+set search_path=''
+as $$
+  select p.id,p.username,p.full_name,p.first_name,p.last_name,
+    private.normalize_playbook_profile_role(coalesce(p.profile_mode,p.role,p.requested_role)) as role,
+    p.avatar_url
+  from public.profiles p
+  where (p.id=auth.uid() or not private.is_supervised_group_participant(p.id))
+    and cardinality(requested_ids) between 1 and 100
+    and p.id=any(requested_ids)
+    and private.normalize_playbook_profile_role(coalesce(p.profile_mode,p.role,p.requested_role))
+      in ('scholar','scholar-athlete','transition-youth')
+    and (p.profile_visibility='public' or p.id=auth.uid());
+$$;
 
 create function private.invalidate_supervised_group(p_group_id uuid)
 returns void
@@ -164,9 +396,66 @@ set search_path = ''
 as $$
   select private.invalidate_group_inboxes(array(
     select gm.profile_id from public.group_members gm where gm.group_id=p_group_id
+    union
+    select a.guardian_id from private.supervised_group_age_reviews a
+    where a.group_id=p_group_id and a.revoked_at is null and a.guardian_until>statement_timestamp()
   ));
 $$;
 revoke all on function private.invalidate_supervised_group(uuid) from public,anon,authenticated;
+
+-- Invalidate the departing member and all affected viewers in one ordered
+-- batch. Ordinary group membership changes retain the original scope.
+create or replace function private.signal_group_inbox_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  viewers uuid[];
+begin
+  if tg_op = 'INSERT' then
+    viewers := array[new.profile_id];
+  elsif tg_op = 'DELETE' then
+    viewers := array[old.profile_id];
+  else
+    viewers := array[old.profile_id,new.profile_id];
+  end if;
+  if tg_op = 'DELETE' or (tg_op = 'UPDATE' and
+      (old.group_id is distinct from new.group_id or old.profile_id is distinct from new.profile_id)) then
+    if exists (select 1 from private.supervised_group_programs where group_id=old.group_id) then
+      viewers := viewers || array(
+        select gm.profile_id from public.group_members gm where gm.group_id=old.group_id
+        union
+        select a.guardian_id from private.supervised_group_age_reviews a
+        where a.group_id=old.group_id and a.revoked_at is null and a.guardian_until>statement_timestamp()
+      );
+    end if;
+  end if;
+  perform private.invalidate_group_inboxes(viewers);
+  return null;
+end;
+$$;
+
+-- A revoked or replaced guardian may no longer be in the group's new
+-- audience. Notify exactly that prior guardian to clear their old choices.
+create function private.signal_previous_supervised_guardian()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.invalidate_group_inboxes(array[old.guardian_id]);
+  return null;
+end;
+$$;
+revoke all on function private.signal_previous_supervised_guardian() from public,anon,authenticated;
+create trigger signal_previous_supervised_guardian
+after update of revoked_at,guardian_id on private.supervised_group_age_reviews
+for each row when (old.guardian_id is not null and
+  (old.revoked_at is distinct from new.revoked_at or old.guardian_id is distinct from new.guardian_id))
+execute function private.signal_previous_supervised_guardian();
 
 create function public.review_supervised_group_participant(
   p_group_id uuid, p_subject_id uuid, p_case_id uuid, p_band text,
@@ -382,7 +671,7 @@ $$;
 
 -- Return only IDs and the viewer's own choices. Verification records remain private.
 create function public.get_supervised_group_choices()
-returns table(case_id uuid, group_id uuid, actor_kind text, discovery boolean, contact boolean, group_name text, can_contact boolean)
+returns table(case_id uuid, group_id uuid, actor_kind text, discovery boolean, contact boolean, group_name text, can_contact boolean, authorized_until timestamptz)
 language sql
 stable
 security definer
@@ -394,7 +683,13 @@ as $$
     coalesce(case when a.subject_id=auth.uid() then contact.scholar_opted_at else contact.guardian_granted_at end is not null,false),
     case when a.subject_id=auth.uid() and private.supervised_group_allows(a.group_id,auth.uid(),'discovery') then g.name end,
     a.subject_id=auth.uid() and private.supervised_group_allows(a.group_id,auth.uid(),'discovery')
-      and private.supervised_group_allows(a.group_id,auth.uid(),'contact')
+      and private.supervised_group_allows(a.group_id,auth.uid(),'contact'),
+    least(a.verified_until,p.ends_at,
+      case when a.guardian_id=auth.uid() then a.guardian_until end,
+      case when a.subject_id=auth.uid() and private.supervised_group_allows(a.group_id,auth.uid(),'discovery')
+        then private.supervised_group_deadline(a.group_id,auth.uid(),'discovery') end,
+      case when a.subject_id=auth.uid() and private.supervised_group_allows(a.group_id,auth.uid(),'contact')
+        then private.supervised_group_deadline(a.group_id,auth.uid(),'contact') end)
   from private.supervised_group_age_reviews a
   join private.supervised_group_programs p using (group_id)
   join public.groups g on g.id=a.group_id

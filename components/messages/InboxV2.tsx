@@ -4,6 +4,7 @@ import { ChangeEvent, FormEvent, useCallback, useContext, useEffect, useMemo, us
 import { useSearchParams } from "next/navigation";
 import { VerifiedViewerContext } from "@/components/auth/verified-viewer";
 import { supabase } from "@/lib/supabaseClient";
+import { scheduleAuthorizationDeadline } from "@/lib/messages/authorization-deadline";
 import { SupervisedGroupChoices } from "@/components/messages/SupervisedGroupChoices";
 import { PlaybookHero, PlaybookPage, PlaybookPill } from "@/components/ui";
 
@@ -129,6 +130,8 @@ export default function InboxV2() {
   const requestedSupportId = searchParams.get("support") ?? "";
   const requestedGroupId = searchParams.get("group") ?? "";
   const [directConversations, setDirectConversations] = useState<Conversation[]>([]);
+  const [consentRevision, setConsentRevision] = useState(0);
+  const [groupRealtimeViewer, setGroupRealtimeViewer] = useState<string | null>(null);
   const [groupConversations, setGroupConversations] = useState<Conversation[]>([]);
   const conversations = useMemo(() => [...directConversations, ...groupConversations], [directConversations, groupConversations]);
   const groupBoundary = useRef({ generation: 0, subscribed: false, openedGroup: "" });
@@ -223,6 +226,7 @@ export default function InboxV2() {
 
   const clearGroups = useCallback(() => {
     groupBoundary.current.generation++;
+    setConsentRevision(revision => revision + 1);
     setGroupConversations([]);
     if (activeGroupSelected.current) {
       receiptGeneration.current++;
@@ -234,14 +238,18 @@ export default function InboxV2() {
     }
   }, []);
 
+  const refreshGroups = useCallback(() => {
+    clearGroups();
+    void loadGroups();
+  }, [clearGroups, loadGroups]);
+
   useEffect(() => {
     if (!viewerId) return;
     const boundary = groupBoundary.current;
     let activeSubscription = true;
     function refresh() {
       if (!activeSubscription) return;
-      clearGroups();
-      void loadGroups();
+      refreshGroups();
     }
     function restore(event: PageTransitionEvent) {
       if (event.persisted) refresh();
@@ -253,6 +261,7 @@ export default function InboxV2() {
       .subscribe(status => {
         if (!activeSubscription) return;
         boundary.subscribed = status === "SUBSCRIBED";
+        setGroupRealtimeViewer(boundary.subscribed ? viewerId : null);
         refresh();
       });
     window.addEventListener("focus", refresh);
@@ -264,6 +273,7 @@ export default function InboxV2() {
     return () => {
       activeSubscription = false;
       boundary.subscribed = false;
+      setGroupRealtimeViewer(null);
       boundary.generation++;
       void supabase.removeChannel(channel);
       window.removeEventListener("focus", refresh);
@@ -273,24 +283,13 @@ export default function InboxV2() {
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [clearGroups, loadGroups, viewerId]);
+  }, [clearGroups, refreshGroups, viewerId]);
 
   useEffect(() => {
-    const deadlines = groupConversations.flatMap(group => group.authorizedUntil ? [Date.parse(group.authorizedUntil)] : []);
+    const deadlines = groupConversations.map(group => Date.parse(group.authorizedUntil ?? "")).filter(Number.isFinite);
     if (!deadlines.length) return;
-    const expiresIn = Math.max(0, Math.min(...deadlines) - Date.now());
-    if (expiresIn > 2_147_483_647) return;
-    const timer = window.setTimeout(() => {
-      groupBoundary.current.generation++;
-      receiptGeneration.current++;
-      setReceiptCounts({});
-      setReportTarget(null);
-      setStaged([]);
-      setGroupConversations(current => current.filter(group => !group.authorizedUntil || Date.parse(group.authorizedUntil) > Date.now()));
-      void loadGroups();
-    }, expiresIn);
-    return () => window.clearTimeout(timer);
-  }, [groupConversations, loadGroups]);
+    return scheduleAuthorizationDeadline(Math.min(...deadlines), refreshGroups);
+  }, [groupConversations, refreshGroups]);
 
   useEffect(() => {
     let mounted = true;
@@ -563,7 +562,7 @@ export default function InboxV2() {
       subtitle="Support, connected-peer, and group messages share one governed service with private attachments, unread state, read receipts, safety controls, and PBOS provenance."
     />
     <p role="status" aria-live="polite" style={{ color: "#0F172A" }}>{loading ? "Loading…" : status}</p>
-    {viewerId && <SupervisedGroupChoices onChange={() => { clearGroups(); void loadGroups(); }} />}
+    {viewerId && viewerId === groupRealtimeViewer && <SupervisedGroupChoices key={`${viewerId}:${consentRevision}`} onChange={refreshGroups} />}
     {error && <p role="alert">{error} <button onClick={() => void reload()}>Retry</button></p>}
     <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 16, color: "#0F172A" }}>
       <aside aria-label="Conversations">
