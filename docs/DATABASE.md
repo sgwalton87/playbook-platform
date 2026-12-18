@@ -451,3 +451,7 @@ Directory reads keep the existing RLS and block policy. Mentor Connect excludes 
 The `mentor_goals` and `mentor_modalities` arrays on `public.support_directory_profiles` store the searchable profile owner's explicitly selected tags. Goals are academic planning, career exploration, and application preparation. Modalities are virtual and in person. Empty arrays mean unlisted. The table checks constrain allowed values.
 
 The authenticated `public.set_mentor_directory_fit(goals text[], modalities text[])` command binds updates to the caller's searchable directory profile and normalizes duplicate values. The trigger clears both arrays when an entry is not searchable, so a new publication needs a fresh mentor selection. The existing directory policies continue to determine visibility and blocking. Scholar fit selections filter authorized results in the browser and are not stored.
+
+## M40 course credential reviewer roster (dormant)
+
+The `credential_governance` schema holds private, issuer-and-course-scoped staff assignments. The proposed SQL sign-in guard binds the verified session to the named reviewer, a current assignment and a recent TOTP step-up; it is not a decision or authorization endpoint. The migration seeds no staff and grants no application role access. The withdrawal, restoration and standing integration remains in the isolated rehearsal until retention policy, roster provisioning, hosted Auth and release gates are approved. See the [credential withdrawal decision proposal](ENGINEERING/COURSE_CREDENTIAL_WITHDRAWAL.md).
