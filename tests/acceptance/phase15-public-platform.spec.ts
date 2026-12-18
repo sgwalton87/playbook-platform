@@ -52,6 +52,7 @@ test("ARCH-03 | suggestions remain drafts across edit, defer, dismiss, undo and 
   const script = bundle.outputFiles.find(file => file.path.endsWith(".js"))!.text;
   const style = bundle.outputFiles.find(file => file.path.endsWith(".css"))!.text;
   const writes: string[] = [];
+  let sourceReadable = true;
   const fixture = "https://example.invalid/mission-five";
   await page.route("**/*", async route => {
     const req = route.request();
@@ -65,7 +66,9 @@ test("ARCH-03 | suggestions remain drafts across edit, defer, dismiss, undo and 
     if (path === "/fixture.js") return route.fulfill({contentType:"application/javascript",body:script});
     if (req.headers()["x-record-owner"] !== "synthetic-learner") return route.abort();
     if (path === "/api/record/summary") return route.fulfill({json:{record:{id:"one",summary:"Saved original",revision:"v1"}}});
-    if (path === "/api/record/achievements") return route.fulfill({json:{version:1,next:null,items:[{sourceId:"art",title:"Art",verified:true}]}});
+    if (path === "/api/record/achievements") return sourceReadable
+      ? route.fulfill({json:{version:1,next:null,items:[{sourceId:"art",title:"Art",verified:true}]}})
+      : route.fulfill({status:403,json:{}});
     return route.abort();
   });
   await page.goto(fixture);
@@ -105,5 +108,15 @@ test("ARCH-03 | suggestions remain drafts across edit, defer, dismiss, undo and 
   await page.reload();
   await expect(draft).toHaveValue("Saved original");
   await expect(group.getByRole("button",{name:"Dismiss"})).toHaveAttribute("aria-pressed","false");
+  await draft.fill("Keep this typed draft");
+  await choose();
+  await click("Decide later");
+  await page.evaluate(()=>{window.dispatchEvent(new Event("offline"));window.dispatchEvent(new Event("online"));});
+  await expect(page.getByRole("button",{name:"Resume suggestion"})).toHaveCount(0);
+  await expect(draft).toHaveValue("Keep this typed draft");
+  sourceReadable=false;
+  await click("Suggest wording from an achievement");
+  await expect(page.getByText("Could not load achievements. Check your sign-in and try again.")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Use in draft"})).toHaveCount(0);
   expect(writes).toEqual([]);
 });

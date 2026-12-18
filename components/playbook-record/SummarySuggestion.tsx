@@ -15,7 +15,29 @@ export default function SummarySuggestion({owner,onAccept}:Props) {
   const [loading,setLoading]=useState(false);
   const [next,setNext]=useState<string|null>(null);
   const pending=useRef<AbortController|null>(null);
-  useEffect(()=>()=>pending.current?.abort(),[]);
+  useEffect(()=>{
+    function resetSuggestion() {
+      pending.current?.abort();
+      pending.current=null;
+      setSuggestion(undefined);
+      setEntries([]);
+      setNext(null);
+      setLoading(false);
+      setNote("Check your saved achievements again before using a suggestion.");
+    }
+    function restorePage(event:PageTransitionEvent) {
+      if(event.persisted)resetSuggestion();
+    }
+    window.addEventListener("offline",resetSuggestion);
+    window.addEventListener("online",resetSuggestion);
+    window.addEventListener("pageshow",restorePage);
+    return ()=>{
+      pending.current?.abort();
+      window.removeEventListener("offline",resetSuggestion);
+      window.removeEventListener("online",resetSuggestion);
+      window.removeEventListener("pageshow",restorePage);
+    };
+  },[]);
 
   async function read(after:string|null) {
     pending.current?.abort();
