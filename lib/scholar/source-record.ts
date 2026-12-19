@@ -42,7 +42,10 @@ export function sourceRecord(input:Partial<Record<keyof ScholarRecordInput,unkno
     requirements:project(input.agProgress ?? input.ag_progress,row=>({
       subject:text(row.subject),yearsCompleted:numeric(row.years_completed),yearsRequired:numeric(row.years_required),
     })),
-    credentials:project(input.certificates,row=>({name:text(row.certificate_name,row.credential_name,row.title,row.name),issuedAt:text(row.issued_at)})),
+    credentials:project(input.certificates,row=>({name:text(row.certificate_name,row.credential_name,row.title,row.name),issuedAt:text(row.issued_at),
+      ...(row.standing==="active" || row.standing==="withdrawn" ?
+        {standing:row.standing,standingVersion:numeric(row.standing_version),standingSince:text(row.standing_since)} : {}),
+    })),
     activities:project(input.activities,row=>({name:text(row.activity_name,row.title,row.name),hours:numeric(row.total_hours ?? row.hours ?? row.volunteer_hours)})),
     badges:project(input.badges,row=>({name:text(row.badge_name,row.name,row.title,object(row.badges).name)})),
     posts:project(input.posts,row=>({title:text(row.title,row.name)})),

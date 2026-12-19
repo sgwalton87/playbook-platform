@@ -7,10 +7,11 @@ const state=vi.hoisted(()=>({fail:"",activities:[] as Record<string, unknown>[],
 vi.mock("next/navigation",()=>({useRouter:()=>state.router,usePathname:()=>"/transcript"}));
 vi.mock("@/lib/supabaseClient",()=>({supabase:{
   auth:{getUser:async()=>({data:{user:{id:"owner"}}})},
+  rpc:async()=>state.fail==="learning_credentials"?{data:null,error:{message:"private failure"}}:{data:[]},
   from(table:string) {
     const read=()=>table===state.fail ? {data:null,error:{message:"private failure"}} :
       {data:table==="profiles"?{id:"owner"}:table==="student_activities"?state.activities:[],error:null};
-    const q={select:()=>q,eq:()=>q,single:read,order:read,...read()};
+    const q={select:()=>q,eq:()=>q,single:read,order:()=>q,limit:read,...read()};
     return q;
   }
 }}));

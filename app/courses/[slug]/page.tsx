@@ -28,7 +28,7 @@ type LearningModule = {
   response: ModuleResponse;
 };
 type Course = { slug:string; title:string; description:string; pillar:string; image_url:string|null; xp_per_module:number; coins_per_module:number; course_xp_bonus:number; course_coin_bonus:number; certificate_name:string };
-type CourseResponse = { course?:Course; modules?:LearningModule[]; credential?:{id:string;credential_name:string;issued_at:string}|null; error?:string };
+type CourseResponse = { course?:Course; modules?:LearningModule[]; credential?:{id:string;credential_name:string;issued_at:string;standing?:"active"|"withdrawn"}|null; error?:string };
 type Draft = { activity:string; interactions:Record<string,string>; checkpointIndex:number|null; reflection:string };
 
 const emptyDraft=():Draft=>({activity:"",interactions:{},checkpointIndex:null,reflection:""});
@@ -66,7 +66,9 @@ export default function CoursePage(){
       }
       return next;
     });
-    if (!result.credential) {
+    if (result.credential?.standing === "withdrawn") {
+      setMessage("Your course progress is unchanged. This certificate was withdrawn.");
+    } else if (!result.credential) {
       setMessage("Course progress is current.");
     } else if (items.length === 0) {
       setMessage("You earned this credential. No required lessons are listed.");
@@ -167,7 +169,7 @@ export default function CoursePage(){
       <PlaybookMetric label="Progress" value={`${percent}%`}/>
       <PlaybookMetric label="Modules" value={`${completedCount}/${requiredCount}`}/>
       <PlaybookMetric label="Learning time" value={`${totalMinutes} min`}/>
-      <PlaybookMetric label="Credential" value={credential?"Earned":"Locked"}/>
+      <PlaybookMetric label="Credential" value={credential?.standing === "withdrawn" ? "Withdrawn" : credential ? "Earned" : "Locked"}/>
     </PlaybookMetrics>
 
     <div role="status" aria-live="polite" style={status}>{message}</div>
@@ -175,8 +177,8 @@ export default function CoursePage(){
     {course.slug==="college-application-playbook" && process.env.NEXT_PUBLIC_MONEY_LAB_ENABLED==="enabled" && <Link href="/money-lab" prefetch={false} target="_blank" rel="noopener">Open Money Lab workshop (new tab)</Link>}
     <CourseExample key={course.slug} slug={course.slug} />
 
-    {credential&&<PlaybookCard eyebrow="Credential issued" title={credential.credential_name}>
-      <p style={copy}>Issued {new Date(credential.issued_at).toLocaleDateString()}. You earned this by completing the course.</p>
+    {credential&&<PlaybookCard eyebrow={credential.standing === "withdrawn" ? "Credential withdrawn" : "Credential issued"} title={credential.credential_name}>
+      <p style={copy}>Issued {new Date(credential.issued_at).toLocaleDateString()}. {credential.standing === "withdrawn" ? "This certificate is no longer active. Your course progress is unchanged." : "You earned this by completing the course."}</p>
       <div style={buttonRow}><Link href="/certificates" style={primaryLink}>View my certificates</Link><Link href="/badges" style={secondaryLink}>View badges</Link></div>
     </PlaybookCard>}
 

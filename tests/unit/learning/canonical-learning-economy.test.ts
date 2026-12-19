@@ -48,7 +48,8 @@ describe("canonical learning and economy convergence", () => {
 
   it("projects canonical learning credentials into the transcript", () => {
     const transcript = read("app/transcript/page.tsx");
-    expect(transcript).toContain('.from("learning_credentials")');
+    expect(transcript).toContain("loadCourseCredentialRecords(supabase, u.user.id");
+    expect(transcript).not.toContain('.from("learning_credentials")');
     expect(transcript).not.toContain('.from("certificates")');
   });
 
