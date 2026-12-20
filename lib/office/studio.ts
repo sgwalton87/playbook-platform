@@ -28,7 +28,7 @@ export const studioGroups = [
       },
       {
         "label": "Beta 3.1 Checklist",
-        "href": "/studio/beta-31"
+        "href": "/studio#beta-31"
       },
       {
         "label": "Release Manager",
