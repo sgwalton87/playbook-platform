@@ -96,6 +96,20 @@ begin
 end $$;
 reset role;
 
+-- Rolling back the dashboard must not reopen the review queue for an inactive operator.
+update public.profiles set is_active=false where id='00000000-0000-4000-8000-00000000af01';
+set local role authenticated;
+do $$
+begin
+  begin
+    perform count(*) from public.get_verification_review_queue();
+    raise exception 'Dashboard rollback restored inactive review access';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+update public.profiles set is_active=true where id='00000000-0000-4000-8000-00000000af01';
+
 grant execute on function private.office_v1(text,text,integer,jsonb,text[]),
   public.office_v1(text,text,integer,jsonb,text[]) to authenticated;
 set local role authenticated;
