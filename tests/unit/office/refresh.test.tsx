@@ -53,3 +53,27 @@ for (const area of ["reports", "people", "support"]) {
     });
   }
 }
+
+it.each([
+  ["Claim case", 403, "42501"],
+  ["Create case", 401, "PGRST301"],
+  ["Refresh", 400, "42501"],
+] as const)("removes support records and drafts after access denial on %s", async (action, status, code) => {
+  rpc.mockResolvedValueOnce(snapshot).mockResolvedValueOnce({
+    data: null, status, error: { code, message: "private error detail" },
+  });
+  render(<Office area="support" finance={false} />);
+  await screen.findByText("Example row");
+  fireEvent.click(screen.getByText("Open a case"));
+  fireEvent.change(screen.getByLabelText("Issue and reference"), { target: { value: "Private draft" } });
+  fireEvent.change(screen.getByLabelText("Search records"), { target: { value: "Private query" } });
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  await screen.findByRole("alert");
+  expectRecordsHidden();
+  expect(screen.queryByDisplayValue("Private draft")).toBeNull();
+  expect(screen.queryByDisplayValue("Private query")).toBeNull();
+  expect(screen.queryByText(/private error detail/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create case" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Recheck access" })).toBeTruthy();
+  expect(rpc).toHaveBeenCalledTimes(2);
+});

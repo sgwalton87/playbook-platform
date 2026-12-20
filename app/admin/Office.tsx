@@ -15,7 +15,25 @@ const actions:Record<string,string>={
 function target(id:string){
  return id==="overview"?"/admin":"/admin?area="+id;
 }
-export default function Office({area,finance,commit}:{area:string;finance:boolean;commit?:string}){
+type OfficeProps = {area:string;finance:boolean;commit?:string};
+
+function accessDenied(response: {status: number; error: {code: string} | null}) {
+ return response.status === 401 || response.status === 403 || response.error?.code === "42501";
+}
+
+export default function Office(props: OfficeProps) {
+ const [denied, setDenied] = useState(false);
+ // Unmount all record, search and draft state on denial. A full navigation
+ // rechecks the server layout without replaying the failed support command.
+ if (denied) return <main className={s.office}>
+   <h1>Back Office</h1>
+   <p role="alert">Access could not be verified. Your workspace has been cleared.</p>
+   <button type="button" onClick={() => window.location.reload()}>Recheck access</button>
+ </main>;
+ return <OfficeWorkspace {...props} setDenied={setDenied}/>;
+}
+
+function OfficeWorkspace({area,finance,commit,setDenied}:OfficeProps & {setDenied:(denied:boolean)=>void}){
  const section=sections.find(item=>item.id===area)??sections[0];
  const [query,search]=useState("");
  const [term,setTerm]=useState("");
@@ -39,17 +57,22 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
    async function fetchData(){
      try{
        const response=await supabase.rpc("office_v1",{section:section.id,term,page_number:page,role_filter:role?[role,...Object.keys(ROLE_ALIASES).filter(alias=>ROLE_ALIASES[alias]===role)]:null});
+       if(current && accessDenied(response)) return setDenied(true);
        if(current)setResult({key,data:response.error?null:response.data as unknown as Snapshot});
      }catch{if(current)setResult({key,data:null});}
    }
    void fetchData();
    return ()=>{current=false;};
- },[key,section.id,term,page,load,role]);
+ },[key,section.id,term,page,load,role,setDenied]);
  async function change(command:Record<string,string>){
    if(saving)return false;
    setSaving(true);
    try{
      const response=await supabase.rpc("office_v1",{section:"support",command});
+     if(accessDenied(response)){
+       setDenied(true);
+       return false;
+     }
      const receipt:unknown=response.data;
      if(response.error || !receipt || typeof receipt!=="object" || !("saved" in receipt) || receipt.saved!==true)throw Error();
      setFeedback("Case updated. The action was recorded.");
