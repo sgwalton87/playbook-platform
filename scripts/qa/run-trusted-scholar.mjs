@@ -13,7 +13,7 @@ const envNames = ["PATH", "HOME", "CI", "RUNNER_TEMP", "TMPDIR", "PLAYWRIGHT_BRO
   "PLAYWRIGHT_BASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "PBOS_QA_MAIL_URL"];
 const journeyStages = ["registration", "verification", "login", "onboarding", "activation", "dashboard",
   "cross-role-denial", "profile-save", "logout", "return-login", "persistence", "career-export",
-  "record-setup", "record-draft", "record-save", "record-export", "scholarships"];
+  "record-setup", "record-draft", "record-save", "record-export", "share-revocation", "standing", "scholarships"];
 const artifact = resolve("artifacts/trusted-local-scholar/evidence.json");
 
 export function assertTrustedRunner(environment) {

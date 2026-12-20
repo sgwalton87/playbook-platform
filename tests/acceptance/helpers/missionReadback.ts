@@ -10,7 +10,7 @@ export function missionChecks(page:Page, owner:string) {
       new URL(page.url()).origin !== "http://127.0.0.1:3000" || !/^[a-f0-9-]{36}$/.test(owner)) throw Error("Isolation required");
   function sql(input:string) {
     return execFileSync("psql",["-X","-h","127.0.0.1","-p","54322","-U","postgres","-d","postgres","-qAt","-v","ON_ERROR_STOP=1"],
-      {input,env:{PATH:process.env.PATH,PGPASSWORD:"postgres"},encoding:"utf8",stdio:["pipe","pipe","pipe"]}).trim();
+      {input,env:{NODE_ENV:"test",PATH:process.env.PATH,PGPASSWORD:"postgres"},encoding:"utf8",stdio:["pipe","pipe","pipe"]}).trim();
   }
   const active = `profile_id='${owner}' and status='active' and deleted_at is null`;
   const readDurable = async () => JSON.parse(sql(`select json_build_object('summary',summary,'revision',updated_at,
@@ -76,6 +76,76 @@ export function missionChecks(page:Page, owner:string) {
         (select id from public.playbook_records where ${active}) order by id`).split("\n");
       expect(ids.length).toBeGreaterThanOrEqual(3);
       expect(data.achievements.map((row:{sourceId:string})=>row.sourceId)).toEqual(ids);
+    },
+    async revoke(){
+      const created=await page.request.post("/api/portfolio/shares",{data:{targetUse:"nil",packet:{include_bio:true}}});
+      expect(created.status()).toBe(201);
+      const id=(await created.json()).share.share_id;
+      expect(id).toMatch(/^[a-f0-9]{64}$/);
+      const guest=await page.context().browser()!.newContext();
+      try {
+        const viewer=await guest.newPage();
+        const origin=new URL(page.url()).origin;
+        await guest.route("**/*",route=>[origin,process.env.NEXT_PUBLIC_SUPABASE_URL].includes(new URL(route.request().url()).origin)
+          ? route.continue():route.abort());
+        expect((await guest.request.get(origin+"/api/record/export",{maxRedirects:0})).status()).toBe(401);
+        await viewer.goto(origin+"/portfolio/"+id);
+        await expect(viewer.getByRole("heading",{name:/Partner Media Kit/})).toBeVisible();
+        await page.goto("/recruiting/nil/media-kit");
+        const item=page.getByRole("article").filter({has:page.locator('a[href="/portfolio/'+id+'"]')});
+        await item.getByRole("button",{name:"Revoke",exact:true}).click();
+        await expect(page.getByText(/Share revoked. Its public URL no longer resolves/)).toBeVisible();
+        await viewer.reload();
+        await expect(viewer.getByRole("heading",{name:"Portfolio unavailable"})).toBeVisible();
+        await expect(viewer.getByRole("heading",{name:/Partner Media Kit/})).toHaveCount(0);
+      } finally {await guest.close();}
+    },
+    async standing(){
+      // Historical fixtures exercise only the owner projection. No staff session, notice or decision switch.
+      const target=randomUUID(), sibling=randomUUID(), issuer=randomUUID(), steward=randomUUID();
+      const name="Fictional twin credential";
+      const rewards=()=>sql(`select json_build_array((select json_agg(r order by id) from public.reward_events r),
+        (select json_agg(c order by id) from public.coin_ledger c),(select json_agg(b order by id) from public.achievement_badges b))`);
+      sql(`insert into public.learning_credentials(id,user_id,credential_name,course_slug)
+        select case when row_number() over(order by slug)=1 then '${target}' else '${sibling}' end::uuid,
+        '${owner}','${name}',slug from public.learning_courses order by slug limit 2;
+        insert into credential_governance.credential_issuer_bindings values ('${target}','${issuer}');`);
+      const before=rewards();
+      for(const version of [0,1,2]){
+        const withdrawn=version===1;
+        if(version){
+          const proposal=randomUUID();
+          sql(`begin;
+            insert into credential_governance.decision_proposals
+              (id,credential_id,proposed_by,revision,expected_version,evidence_ref,policy_version,notice_delivered_at,response_due_at,action,reason)
+              values ('${proposal}','${target}','${steward}',1,${version-1},gen_random_uuid(),'fixture-only',now()-interval '2 days',
+              now()-interval '1 day',${withdrawn?"'withdraw','duplicate_issuance'":"'restore','appeal_upheld'"});
+            insert into credential_governance.credential_decisions
+              (credential_id,version,request_id,proposal_id,proposal_revision,issuer_id,course_slug,proposer_id,reviewer_id,evidence_ref,policy_version,action,reason)
+              select c.id,${version},gen_random_uuid(),p.id,p.revision,'${issuer}',c.course_slug,p.proposed_by,gen_random_uuid(),p.evidence_ref,
+              p.policy_version,p.action,p.reason from credential_governance.decision_proposals p join public.learning_credentials c
+              on c.id=p.credential_id where p.id='${proposal}';
+            commit;`);
+        }
+        for(const path of ["/api/record/export","/api/record/learning"]){
+          const response=await page.request.get(path);
+          expect(response.status()).toBe(200);
+          const {credentials}=await response.json();
+          expect(credentials).toEqual(expect.arrayContaining([
+            expect.objectContaining({sourceId:target,standing:withdrawn?"withdrawn":"active",standingVersion:version}),
+            expect.objectContaining({sourceId:sibling,standing:"active",standingVersion:0})]));
+        }
+        const evidence=await page.request.get("/api/scholarships/evidence",{headers:{"x-record-owner":owner}});
+        expect(evidence.status()).toBe(200);
+        expect((await evidence.json()).credentials.filter((label:string)=>label===name)).toHaveLength(withdrawn?1:2);
+        for(const [path,selector] of [["/certificates","article"],["/transcript","tr"]]){
+          await page.goto(path);
+          const rows=page.locator(selector).filter({hasText:name});
+          await expect(rows).toHaveCount(2);
+          await expect(rows.filter({hasText:"Withdrawn"})).toHaveCount(withdrawn?1:0);
+        }
+        expect(rewards()).toBe(before);
+      }
     },
     async scholarships(){
       const partner=randomUUID();

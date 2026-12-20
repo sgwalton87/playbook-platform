@@ -61,8 +61,9 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     try {
       await work();
       await record(name, "PASS", detail);
-    } catch {
-      await record(name, "FAIL", `Assertion failed while checking this evidence. ${detail}`);
+    } catch (error) {
+      const at = error instanceof Error ? error.stack?.match(/(?:missionReadback|assertM05RecordDraft|assertCareerExport)\.ts:\d+/)?.[0] : undefined;
+      await record(name, "FAIL", `Assertion failed in ${at ?? name}.`);
       throw new Error(`Trusted Scholar assertion failed at ${name}`);
     }
   };
@@ -224,6 +225,8 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     ["record-draft","Suggestion decisions and reload preserved the saved Record.",checks.draft],
     ["record-save","Save, replay, stale rejection, receipt and durable readback.",checks.save],
     ["record-export","Owner export matched source IDs and denied conflicting scope.",checks.exportRecord],
+    ["share-revocation","Owner revoked the exact share and anonymous readback denied access.",checks.revoke],
+    ["standing","Fictional history across owner exports, scholarship evidence, certificates and transcript with reward snapshot.",checks.standing],
     ["scholarships","Signed-in catalog, deadlines, search and exact workspace handoff.",checks.scholarships],
   ] as const) {
     try { await step(key,detail,check); } catch { failures.push(key); }
