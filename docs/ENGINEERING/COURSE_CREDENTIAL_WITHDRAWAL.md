@@ -51,3 +51,7 @@ Suggested notice: “We found a possible issue with a course certificate and wan
 - No real payments, messages, live student accounts, reward writes or production changes are needed for pilot evidence.
 
 Related: [database handbook](../DATABASE.md), [release process](../RELEASE_PROCESS.md), [Certificate Vault](../../app/certificates/page.tsx), and [executable policy contract](../../tests/unit/learning/credential-withdrawal-policy.test.ts).
+
+### Review candidate, December 19, 2026
+
+The Record retains historical credentials. Its current experience list excludes withdrawn credentials. A course completion alone supplies no independent verification. Vault displays an unavailable issue date when the source timestamp cannot be parsed. The transcript and Record PDF group the credential heading with the snapshot disclaimer. The notice and response cases use fictional receipts only. No notice delivery or decision authority is enabled.
