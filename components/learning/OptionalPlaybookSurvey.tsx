@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   getPlaybookSurvey,
   validatePlaybookSurveyAnswers,
@@ -35,6 +35,15 @@ function SurveyFields({ definition, onSubmit, onSkip }: SurveyProps & { definiti
   const [state, setState] = useState<"ready" | "sending" | "failed" | "sent" | "skipped">("ready");
   const action = useRef<"ready" | "sending" | "finished">("ready");
   const id = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusTerminal = useRef(false);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const restoreRetryFocus = useRef(false);
+  useEffect(() => {
+    if (state !== "failed") return;
+    if (restoreRetryFocus.current && document.activeElement === document.body) submitRef.current?.focus();
+    restoreRetryFocus.current = false;
+  }, [state]);
   const title = definition.title.split(" | ")[1] ?? definition.title;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -46,11 +55,14 @@ function SurveyFields({ definition, onSubmit, onSkip }: SurveyProps & { definiti
       setState("failed");
       return;
     }
+    restoreRetryFocus.current = formRef.current?.contains(document.activeElement) === true;
     action.current = "sending";
     setState("sending");
     try {
       await onSubmit({ surveyId: definition.id, version: definition.version, answers: snapshot });
       action.current = "finished";
+      const active = document.activeElement;
+      focusTerminal.current = active === document.body || formRef.current?.contains(active) === true;
       setAnswers({});
       setState("sent");
     } catch {
@@ -62,13 +74,20 @@ function SurveyFields({ definition, onSubmit, onSkip }: SurveyProps & { definiti
   function skip() {
     if (action.current !== "ready") return;
     action.current = "finished";
+    const active = document.activeElement;
+    focusTerminal.current = active === document.body || formRef.current?.contains(active) === true;
     setAnswers({});
     setState("skipped");
     onSkip();
   }
 
   if (state === "sent" || state === "skipped") {
-    return <p role="status">{state === "sent" ? "Thanks for sharing your feedback." : "Survey skipped."}</p>;
+    return <p role="status" tabIndex={-1} ref={element => {
+      if (element && focusTerminal.current) {
+        focusTerminal.current = false;
+        element.focus();
+      }
+    }}>{state === "sent" ? "Thanks for sharing your feedback." : "Survey skipped."}</p>;
   }
 
   return (
@@ -77,7 +96,7 @@ function SurveyFields({ definition, onSubmit, onSkip }: SurveyProps & { definiti
       <h2 id={`${id}-title`}>{title}</h2>
       <p id={`${id}-privacy`}>This survey helps Playbook improve its lessons. Every question is optional.
         Skip any question, or skip the survey and continue. Your choice won’t affect your course progress.</p>
-      <form onSubmit={submit} aria-labelledby={`${id}-title`} aria-describedby={`${id}-privacy`}>
+      <form ref={formRef} onSubmit={submit} aria-labelledby={`${id}-title`} aria-describedby={`${id}-privacy`}>
         <div role="status">{state === "sending" ? "Submitting your answers…" : ""}</div>
         {state === "failed" && <p role="alert">
           We couldn’t submit your survey. Your answers are still here. Try again or skip to continue.
@@ -109,7 +128,7 @@ function SurveyFields({ definition, onSubmit, onSkip }: SurveyProps & { definiti
             </p>;
           })}
         </fieldset>
-        <button type="submit" disabled={state === "sending"}>Submit survey</button>{" "}
+        <button ref={submitRef} type="submit" disabled={state === "sending"}>Submit survey</button>{" "}
         <button type="button" onClick={skip} disabled={state === "sending"}>Skip survey</button>
       </form>
     </section>
