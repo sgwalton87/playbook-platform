@@ -6,6 +6,7 @@
       "fix/workspace-sharing-recovery": false,
       "fix/workspace-load-recovery": false,
       "release/pbos-four-ui": false,
+      "fix/private-route-headers-dec20": false,
       "agent/pbos-queue-*": false,
       "release/m01-compatible-dec20": false,
       "release/admin-login-dec20": false,
