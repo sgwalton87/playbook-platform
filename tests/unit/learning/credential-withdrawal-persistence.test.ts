@@ -2,6 +2,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { fictionalNoticeWindow } from "../../fixtures/learning/credential-notice-contract";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const db = new PGlite();
@@ -141,7 +142,27 @@ it("checks session freshness, scope, notice and independent appeal at the same b
   await noDecision(decide());
   await session(21, "reviewer");
   await noDecision(decide()); // Notice response window still open.
-  await db.exec("update credential_rehearsal.proposals set response_due_at = now()-interval '1 minute'");
+  // Use the actual fictional notice contract, and only update the test proposal when it yields human review.
+  const now = Date.now();
+  const scope = { proposal: id(60), revision: 2, recipient: id(11) };
+  const receipt = { ...scope, receipt: "fictional-notice", state: "accessible" as const, at: now - 120_000 };
+  const options = { observedAt: now, minResponseMs: 60_000 };
+  const projectNotice = async (receipts: Parameters<typeof fictionalNoticeWindow>[1]) => {
+    const result = fictionalNoticeWindow(scope, receipts, options);
+    if (result.status === "human-review" && result.dueAt !== null) {
+      await db.query("update credential_rehearsal.proposals set response_due_at = to_timestamp($2::double precision/1000) where id=$1 and revision=2",
+        [id(60), result.dueAt]);
+    }
+    return result.status;
+  };
+  expect(await projectNotice([{ ...receipt, revision: 1 }])).toBe("hold");
+  await noDecision(decide());
+  expect(await projectNotice([receipt, { ...receipt, receipt: "reported-block", state: "blocked" }])).toBe("hold");
+  await noDecision(decide());
+  expect(await projectNotice([{ ...receipt, at: now - 10_000 }])).toBe("awaiting-response");
+  await noDecision(decide());
+  expect(await projectNotice([receipt, receipt])).toBe("human-review");
+  // Notice alone has not written a decision. The existing independent-review, actor and appeal checks still apply.
   await noDecision(decide(60, 1)); // Stale case review.
   await session(21, "earlier");
   await noDecision(decide());
