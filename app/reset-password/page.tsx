@@ -20,7 +20,7 @@ import HCaptcha from "@hcaptcha/react-hcaptcha";
 const HCAPTCHA_DEVELOPMENT_SITE_KEY = "10000000-ffff-ffff-ffff-000000000001";
 import "./reset-password.css";
 
-type RecoveryState = "request" | "verifying" | "update" | "complete";
+type RecoveryState = "request" | "verifying" | "update" | "cleanup" | "changedAccount" | "complete";
 
 export default function ResetPasswordPage() {
   return (
@@ -41,6 +41,7 @@ function ResetPasswordContent() {
   const [captchaKey, setCaptchaKey] = useState(0);
   const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY || (process.env.NODE_ENV === "development" ? HCAPTCHA_DEVELOPMENT_SITE_KEY : undefined);
 
+  const cleanupUser = useRef<string | null>(null);
   const sending = useRef(false);
   const recoveryUser = useRef<string | null>(null);
 
@@ -152,15 +153,45 @@ function ResetPasswordContent() {
     }
   }
 
+  async function finishRecovery() {
+    if (!cleanupUser.current || sending.current) return;
+    sending.current = true;
+    setLoading(true);
+    setStatus("");
+    try {
+      // Check local identity again before a retry. Never replay the password write.
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (data.session && data.session.user.id !== cleanupUser.current) {
+        cleanupUser.current = null;
+        setState("changedAccount");
+        return;
+      }
+      if (data.session) {
+        const result = await supabase.auth.signOut({ scope: "local" });
+        if (result.error) throw result.error;
+      }
+      cleanupUser.current = null;
+      setState("complete");
+    } catch {
+      setStatus("Your password changed, but we couldn’t confirm sign-out. Keep this device with you and retry when connected.");
+    } finally {
+      sending.current = false;
+      setLoading(false);
+    }
+  }
+
   async function updatePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setStatus("");
+    if (sending.current || !recoveryUser.current) return;
     const validationError = validateResetPasswords(password, confirmation);
     if (validationError) {
       setStatus(validationError);
       return;
     }
 
+    sending.current = true;
     setLoading(true);
     try {
       const screeningError = await screenNewPassword(password);
@@ -173,6 +204,7 @@ function ResetPasswordContent() {
         invalidateRecovery();
         return;
       }
+      const verifiedUser = recoveryUser.current;
       const { error } = await supabase.auth.updateUser({ password });
       if (error) {
         setStatus(PASSWORD_RESET_UPDATE_ERROR);
@@ -180,15 +212,18 @@ function ResetPasswordContent() {
       }
 
       recoveryUser.current = null;
-      await supabase.auth.signOut({ scope: "local" });
+      cleanupUser.current = verifiedUser;
       setPassword("");
       setConfirmation("");
-      setState("complete");
+      setState("cleanup");
     } catch {
       setStatus(PASSWORD_RESET_UPDATE_ERROR);
+      return;
     } finally {
+      sending.current = false;
       setLoading(false);
     }
+    await finishRecovery();
   }
 
   return (
@@ -291,6 +326,21 @@ function ResetPasswordContent() {
                 {loading ? "Updating…" : "Update password"}
               </button>
             </form>
+          )}
+
+          {state === "cleanup" && (
+            <div className="password-reset-state">
+              {status ? (
+                <>
+                  <p role="alert">{status}</p>
+                  <button type="button" disabled={loading} onClick={finishRecovery}>Retry sign-out</button>
+                </>
+              ) : <p role="status">Password changed. Signing out…</p>}
+            </div>
+          )}
+
+          {state === "changedAccount" && (
+            <p role="alert">Your password changed. A different account is now signed in on this browser. Check that account before leaving this device.</p>
           )}
 
           {state === "complete" && (
