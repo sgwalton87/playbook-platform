@@ -58,6 +58,7 @@ function displayValue(value: unknown) {
 export default function AdminPage() {
   const { replace } = useRouter();
   const revision = useRef(0);
+  const reviewer = useRef<string | null>(null);
   const [reviewNotice, setReviewNotice] = useState("");
   const [filter,setFilter]=useState("");
   const [requests, setRequests] = useState<ReviewRequest[]>([]);
@@ -70,6 +71,7 @@ export default function AdminPage() {
 
   const hideQueue = useCallback((state: "unavailable" | "denied", redirect = false) => {
     revision.current++;
+    reviewer.current = null;
     setAccess(state);
     setRequests([]);
     setCanReviewRecord(false);
@@ -90,6 +92,10 @@ export default function AdminPage() {
       if (revision.current !== current) return;
       if (!userData.user) return hideQueue("denied", true);
 
+      if (reviewer.current !== null && reviewer.current !== userData.user.id) {
+        return hideQueue("denied");
+      }
+
       const response = await fetch("/api/admin/verification", { cache: "no-store" });
       if (revision.current !== current) return;
       if (response.status === 401 || response.status === 403) {
@@ -99,9 +105,11 @@ export default function AdminPage() {
       const body = await response.json();
       if (revision.current !== current) return;
       if (!Array.isArray(body?.requests)) return hideQueue("unavailable");
+      const initial = reviewer.current === null;
+      reviewer.current = userData.user.id;
       setRequests(body.requests);
       const requested = new URLSearchParams(window.location.search).get("type");
-      if (requested && Object.hasOwn(LABELS, requested)) setFilter(requested);
+      if (initial && requested && Object.hasOwn(LABELS, requested)) setFilter(requested);
       setAccess("ready");
     } catch {
       if (revision.current === current) hideQueue("unavailable");
@@ -179,7 +187,7 @@ export default function AdminPage() {
     }
   }
 
-  if (access === "loading") {
+  if (access === "loading" && requests.length === 0) {
     return <PlaybookPage><section style={stateCard} role="status">Loading verification queue…</section></PlaybookPage>;
   }
   if (access === "unavailable") {
@@ -209,6 +217,9 @@ export default function AdminPage() {
 
   return (
     <PlaybookPage>
+      {access === "loading" && <section style={stateCard} role="status">Refreshing verification queue…</section>}
+      {/* Keep keyed drafts mounted only during revalidation. Denial and failure unmount this subtree. */}
+      <div hidden={access === "loading"} inert={access === "loading"} style={{display: access === "loading" ? "none" : "contents"}}>
       <PlaybookHero
         eyebrow="Platform governance"
         title="Verification Review Center"
@@ -308,6 +319,7 @@ export default function AdminPage() {
       )}
       <div id="communications"><VerificationCommunicationLog /></div>
       <BrandVerificationDocumentLibrary />
+      </div>
     </PlaybookPage>
   );
 }
