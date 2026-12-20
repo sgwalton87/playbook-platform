@@ -3,6 +3,12 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Returning profile confirmation · December 20, 2026
+
+Playbook OS Engineering maintains the [profile initializer](../supabase/migrations/20261220233400_qualify_profile_confirmation.sql). The Auth callback invokes the public wrapper after sign-in. Existing profiles need qualified column references so the verification status output parameter cannot shadow the stored value. This forward correction preserves the original signature, search path, access checks and grants. It does not install Auth triggers or rewrite profile rows.
+
+The [local regression](../supabase/tests/returning_profile_confirmation.sql) uses the existing profile preflight transaction and reproduces the managed signup trigger when absent. Test confirmation twice and reject a conflicting role. The fixture rolls back. Before release compare the target function with the migration. The observed hosted implementation already qualifies the columns.
+
 ## Mentor directory blocking · December 17, 2026
 
 The [mentor directory block policy](../supabase/migrations/20261217185000_mentor_directory_block_authority.sql) removes searchable support directory rows from authenticated list and direct reads when either account has blocked the other. The policy uses the caller's session and the existing block predicate. Owners retain access to their unpublished directory evidence. Unrelated viewers retain access to searchable rows. Removing a block restores matching only if the directory entry is still published and no reverse block remains.
