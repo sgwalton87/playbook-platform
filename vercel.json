@@ -11,6 +11,7 @@
       "release/admin-login-dec20": false,
       "release/m01-recovery-dec20": false,
       "release/office-dec20": false,
+      "fix/verification-cache-dec20": false,
       "main": false
     }
   }

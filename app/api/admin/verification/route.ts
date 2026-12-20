@@ -17,39 +17,49 @@ const REVIEW_TYPES = new Set([
 
 const DECISIONS = new Set(["under_review", "approved", "rejected"]);
 
+function reviewJson(body: unknown, status = 200) {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+  });
+}
+
 export async function GET() {
   const { supabase, user } = await requireUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return reviewJson({ error: "Unauthorized" }, 401);
 
   const { data, error } = await supabase.rpc("get_verification_review_queue");
   if (error) {
     const status = error.code === "42501" ? 403 : 400;
-    return NextResponse.json({ error: error.message }, { status });
+    return reviewJson({ error: status === 403 ? "Reviewer authority required." : "Unable to load the verification queue." }, status);
   }
 
-  return NextResponse.json({ requests: data || [] });
+  return reviewJson({ requests: data || [] });
 }
 
 export async function PATCH(req: NextRequest) {
   const { supabase, user } = await requireUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return reviewJson({ error: "Unauthorized" }, 401);
 
-  const body = await req.json();
-  const requestType = String(body.requestType || "");
-  const requestId = String(body.requestId || "");
-  const decision = String(body.decision || "");
-  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 4000) : null;
+  const body: unknown = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return reviewJson({ error: "Invalid verification review request." }, 400);
+  }
+  const input = body as Record<string, unknown>;
+  const requestType = typeof input.requestType === "string" ? input.requestType : "";
+  const requestId = typeof input.requestId === "string" ? input.requestId : "";
+  const decision = typeof input.decision === "string" ? input.decision : "";
+  const notes = typeof input.notes === "string" ? input.notes.trim().slice(0, 4000) : null;
 
   if (!REVIEW_TYPES.has(requestType) || !requestId || !DECISIONS.has(decision)) {
-    return NextResponse.json({ error: "Invalid verification review request." }, { status: 400 });
+    return reviewJson({ error: "Invalid verification review request." }, 400);
   }
 
   if ((decision === "approved" || decision === "rejected") && !notes) {
-    return NextResponse.json({ error: "A decision reason is required to approve or reject verification." }, { status: 400 });
+    return reviewJson({ error: "A decision reason is required to approve or reject verification." }, 400);
   }
 
-  if (requestType === "brand-partner") return NextResponse.json({ error: "Use the Brand Partner review-and-communication workflow." }, { status: 409 });
-
+  if (requestType === "brand-partner") return reviewJson({ error: "Use the Brand Partner review-and-communication workflow." }, 409);
 
   const { data, error } = await supabase.rpc("review_verification_request", {
     requested_type: requestType,
@@ -60,8 +70,10 @@ export async function PATCH(req: NextRequest) {
 
   if (error) {
     const status = error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400;
-    return NextResponse.json({ error: error.message }, { status });
+    const message = status === 403 ? "Reviewer authority required."
+      : status === 404 ? "Verification request not found." : "Unable to record the review. Refresh the queue before retrying.";
+    return reviewJson({ error: message }, status);
   }
 
-  return NextResponse.json({ review: data });
+  return reviewJson({ review: data });
 }

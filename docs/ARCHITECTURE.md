@@ -243,6 +243,10 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
+### Verification response privacy · December 20, 2026
+
+Playbook OS Engineering maintains [the verification API](../app/api/admin/verification/route.ts) for the authenticated reviewer queue and decisions. GET and PATCH use the caller’s session and existing review functions. The route sets private, no-store and nosniff on JSON results, including denials. It returns controlled messages for database errors and rejects malformed JSON before calling the review function. Brand Partner decisions still require the dedicated communication workflow. [Response tests](../tests/unit/verification-review/response-privacy.test.ts) cover both methods with isolated session and database substitutes.
+
 ## Brand Partner registration-save API — November 18, 2026
 
 **Purpose:** Persist complete applicant-supplied business-formation and safeguarding declarations without resubmitting or changing an already-pending Brand Partner verification decision. **Owner:** Playbook OS Engineering. Related: [Brand verification authority](GOVERNANCE/DECISIONS/BRAND_PARTNER_VERIFICATION_AUTHORITY.md), [database governance](DATABASE.md), [release process](RELEASE_PROCESS.md), `app/api/brand-verification/route.ts`, `components/brand/BrandPartnerVerificationGate.tsx`.
