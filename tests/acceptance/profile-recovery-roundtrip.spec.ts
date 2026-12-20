@@ -592,7 +592,7 @@ test("back office authenticates an operator, resolves a case and denies revoked 
     expect(rows.length).toBeGreaterThan(0);
     await expect(roles).toHaveCount(Math.min(rows.length,25));
     const displayed=await roles.evaluateAll(articles=>articles.map(article=>
-      ["strong","b","div:nth-child(2) span"].map(selector=>article.querySelector(selector)?.textContent)));
+      ["strong","b",":scope > div:nth-child(2) > span"].map(selector=>article.querySelector(selector)?.textContent)));
     const [file]=await Promise.all([page.waitForEvent("download"),exportLink.click()]);
     try{
       expect(file.suggestedFilename()).toBe("playbook-summary.csv");
