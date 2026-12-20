@@ -37,7 +37,14 @@ export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<s
         const region=tab.getByRole("region",{name:"My record summary"});
         const box=region.getByLabel("Draft a correction");
         await expect(box).toHaveValue(before.summary);
-        await box.fill(value);
+        if(tab===page){
+          await region.getByRole("button",{name:"Suggest wording from an achievement"}).click();
+          await region.getByLabel("Pick a saved achievement").selectOption({label:sourceOptionLabel});
+          await region.getByLabel("Edit suggestion").fill(value);
+          await region.getByRole("button",{name:"Use in draft"}).click();
+          await expect(box).toHaveValue(value);
+          expect(await readDurable()).toEqual(before);
+        } else await box.fill(value);
         await region.getByRole("button",{name:"Review change"}).click();
         return async ()=>{
           const response=tab.waitForResponse(r=>r.url().endsWith("/api/record/summary") && r.request().method()==="POST");
@@ -57,6 +64,10 @@ export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<s
         const replay=await page.request.post("/api/record/summary",{data:result.request().postDataJSON(),headers:{"x-record-owner":owner}});
         expect(replay.status()).toBe(200);
         expect((await stale()).status()).toBe(409);
+        const conflict=other.getByLabel("Draft a correction");
+        await expect(conflict).toHaveValue("Conflicting fictional summary");
+        await other.getByRole("button",{name:"Use latest summary"}).click();
+        await expect(conflict).toHaveValue(summary);
         await page.reload();
         await expect(page.getByLabel("Draft a correction")).toHaveValue(summary);
         expect(await readDurable()).toEqual(after);
@@ -196,33 +207,5 @@ export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<s
       }
       expect(data.achievements.length).toBeGreaterThan(100);
     },
-    async scholarships(){
-      const partner=randomUUID();
-      sql(`begin;
-        insert into public.brand_partners(id,partner_key,name,category) values ('${partner}','${partner}','Fictional sponsor','education');
-        insert into public.marketplace_opportunities(partner_id,created_by,opportunity_type,title,description,external_url,eligibility,deadline,status,published_at)
-        select '${partner}','${owner}','scholarship',title,'Fictional scholarship for isolated testing','https://sponsor.example.invalid/award',
-        '["Fictional grades"]',d,'published',now() from (values ('Future award',current_date+10),('Missing date',null),
-        ('Past award',current_date-3),('Today award',current_date)) as cases(title,d);
-        commit;`);
-      await page.goto("/scholarships");
-      const checklist=page.getByText("Checklist Before Searching",{exact:true});
-      await checklist.press("Enter");
-      await page.getByLabel("Avoid upfront fees").check();
-      const card=(name:string)=>page.getByRole("article").filter({has:page.getByRole("heading",{name,exact:true})});
-      const start=(name:string)=>card(name).getByRole("link",{name:/Start Application Workspace/});
-      await expect(start("Future award")).toBeVisible();
-      for(const name of ["Missing date","Today award"]){
-        await expect(card(name)).toBeVisible();
-        await expect(start(name)).toHaveCount(0);
-      }
-      await expect(card("Past award")).toHaveCount(0);
-      await page.getByLabel("Search scholarships").fill("Future award");
-      await expect(card("Missing date")).toHaveCount(0);
-      const id=sql(`select id from public.marketplace_opportunities where partner_id='${partner}' and title='Future award'`);
-      await start("Future award").click();
-      await expect(page).toHaveURL(/application-workspaces\?/);
-      expect(new URL(page.url()).searchParams.get("opportunityId")).toBe(id);
-    }
   };
 }

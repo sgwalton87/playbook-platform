@@ -1,3 +1,4 @@
+import { assertScholarshipJourney } from "./helpers/assertScholarshipJourney";
 import { missionChecks } from "./helpers/missionReadback";
 import { assertCareerExport } from "./helpers/assertCareerExport";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -62,7 +63,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       await work();
       await record(name, "PASS", detail);
     } catch (error) {
-      const at = error instanceof Error ? error.stack?.match(/(?:missionReadback|assertM05RecordDraft|assertCareerExport|trusted-local-scholar.spec)\.ts:\d+/)?.[0] : undefined;
+      const at = error instanceof Error ? error.stack?.match(/(?:missionReadback|assertScholarshipJourney|assertM05RecordDraft|assertCareerExport|trusted-local-scholar.spec)\.ts:\d+/)?.[0] : undefined;
       await record(name, "FAIL", `Assertion failed in ${at ?? name}.`);
       throw new Error(`Trusted Scholar assertion failed at ${name}`);
     }
@@ -232,7 +233,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     ["share-revocation","Owner revoked the exact share and anonymous readback denied access.",checks.revoke],
     ["standing","Fictional history across owner exports, scholarship evidence, certificates and transcript with reward snapshot.",checks.standing],
     ["export-isolation","Two owners, all five exported collections, private exclusions and pagination.",checks.isolation],
-    ["scholarships","Signed-in catalog, deadlines, search and exact workspace handoff.",checks.scholarships],
+    ["scholarships","Signed-in catalog, deadlines, search and exact workspace handoff.",()=>assertScholarshipJourney(page,userId)],
   ] as const) {
     try { await step(key,detail,check); } catch { failures.push(key); }
   }
