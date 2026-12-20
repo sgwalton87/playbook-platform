@@ -40,8 +40,24 @@ const subscribe = async user => {
     {event:'*',schema:'public',table}, event => user.events.push(event));
   await new Promise((resolve,reject) => {
     const timer = setTimeout(()=>reject(new TestFailure('Subscription deadline')),20000);
+    // A joined socket can still be waiting for the change feed. Require both acknowledgments.
+    let joined = false, listening = false;
+    const finish = () => {
+      if (joined && listening) {clearTimeout(timer);resolve();}
+    };
+    channel.on('system', {}, payload => {
+      if (payload.extension !== 'postgres_changes') return;
+      if (payload.status === 'ok') {
+        listening = true;
+        console.log('PostgreSQL change stream acknowledged');
+        finish();
+      } else {
+        clearTimeout(timer);
+        reject(new TestFailure('PostgreSQL subscription error'));
+      }
+    });
     channel.subscribe(state => {
-      if (state === 'SUBSCRIBED') {clearTimeout(timer);resolve();}
+      if (state === 'SUBSCRIBED') {joined=true;finish();}
       else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
         clearTimeout(timer);reject(new TestFailure('Subscription '+state));
       }
@@ -63,8 +79,14 @@ async function verify() {
     const removed = await admin.from('support_relationships').update({status:'removed'}).eq('id',id).select('status').single();
     check(removed.data?.status === 'removed', 'Local relationship revocation');
   }
+  for (const parent of [a,b]) {
+    const snapshot = await parent.api.from(table).select('revision');
+    check(snapshot.data?.length===1 && snapshot.data[0].revision===2,'Persisted signal before delivery');
+  }
+  console.log('Both supporters can read exactly one revision 2 signal');
   for (let i=0;i<100 && (a.events.length<2 || b.events.length<2);i++) await delay(200);
   await delay(1000);
+  console.log('Isolated event counts',a.events.length,b.events.length);
   for (const parent of [a,b]) {
     check(parent.events.length===2, 'Unexpected delivery count '+parent.events.length);
     for (const [i,event] of parent.events.entries()) {
