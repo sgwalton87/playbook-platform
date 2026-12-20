@@ -54,7 +54,8 @@ export async function loadCourseCredentialRecords(
         standing_version: entry.standing_version,
         standing_since: entry.standing_since,
         credential_name: "credential_name" in entry && typeof entry.credential_name === "string" ? entry.credential_name : null,
-        issued_at: "issued_at" in entry && typeof entry.issued_at === "string" ? entry.issued_at : null,
+        issued_at: "issued_at" in entry && typeof entry.issued_at === "string" &&
+          Number.isFinite(Date.parse(entry.issued_at)) ? entry.issued_at : null,
         ...(options.fields === "course" || options.fields === "evidence"
           ? { course_slug: "course_slug" in entry && typeof entry.course_slug === "string" ? entry.course_slug : null } : {}),
         ...(options.fields === "evidence" ? { evidence: normalizeEvidence(entry) } : {}),

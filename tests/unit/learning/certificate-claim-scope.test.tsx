@@ -44,3 +44,16 @@ it("does not disclose a provider failure or represent unavailable data as an emp
   expect(screen.queryByText("Synthetic private provider detail")).toBeNull();
   expect(screen.queryByRole("heading",{name:"Your first credential is still ahead"})).toBeNull();
 });
+
+it("keeps a course completion when its issue date is unavailable", async () => {
+  fixture.credentials.mockResolvedValue({data:[
+    {id:"one",credential_name:"Fictional workshop",course_slug:"fictional",
+      issued_at:"not a recorded date",completed_modules:2,standing:"active",
+      standing_version:0,standing_since:"2026-12-12"},
+  ],error:null});
+  render(<CertificatesPage/>);
+  await screen.findByRole("heading",{name:"Fictional workshop"});
+  expect(screen.getByText(/Issue date not available/)).toBeTruthy();
+  expect(screen.queryByText(/Invalid Date/)).toBeNull();
+  expect(screen.getByText("Playbook course completion")).toBeTruthy();
+});
