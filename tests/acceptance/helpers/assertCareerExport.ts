@@ -39,6 +39,7 @@ export async function assertCareerExport(page: Page) {
   for (const [action,expected,excluded] of [["Undo","Portfolio review","Mentor interview"],["Redo","Mentor interview","Portfolio review"]]){
     await menu.getByRole("button",{name:action+" choice"}).click();
     await menu.getByRole("button",{name:"Preview goal (PDF)"}).click();
+    await expect(dialog).toContainText(action==="Undo"?"Plan version 3":"Plan version 4");
     await expect(dialog).toContainText("Prepare for "+expected);
     await expect(dialog).not.toContainText(excluded);
     await expect(dialog).toContainText("No verified skill claimed");

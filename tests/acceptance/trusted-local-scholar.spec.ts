@@ -19,7 +19,7 @@ function required(key: string): string {
   return value;
 }
 
-async function captureConfirmation(email: string, db: URL, app: URL): Promise<string> {
+async function captureConfirmation(email: string, db: URL, app: URL, kind: "signup" | "recovery" = "signup"): Promise<string> {
   const mail = new URL(required("PBOS_QA_MAIL_URL"));
   if (mail.href !== "http://127.0.0.1:54324/") throw new Error("Only the disposable Mailpit inbox is accepted");
   let confirmation = "";
@@ -36,7 +36,7 @@ async function captureConfirmation(email: string, db: URL, app: URL): Promise<st
     for (const link of links) {
       const url = new URL(link.replaceAll("&amp;", "&").replace(/[),.]+$/, ""));
       if (url.origin !== db.origin || url.username || url.password || url.pathname !== "/auth/v1/verify" ||
-          url.searchParams.get("type") !== "signup" || !url.searchParams.get("token")) continue;
+          url.searchParams.get("type") !== kind || !url.searchParams.get("token")) continue;
       const redirect = url.searchParams.get("redirect_to");
       if (!redirect || new URL(redirect).origin !== app.origin) continue;
       confirmation = url.href;
@@ -62,7 +62,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       await work();
       await record(name, "PASS", detail);
     } catch (error) {
-      const at = error instanceof Error ? error.stack?.match(/(?:missionReadback|assertM05RecordDraft|assertCareerExport)\.ts:\d+/)?.[0] : undefined;
+      const at = error instanceof Error ? error.stack?.match(/(?:missionReadback|assertM05RecordDraft|assertCareerExport|trusted-local-scholar.spec)\.ts:\d+/)?.[0] : undefined;
       await record(name, "FAIL", `Assertion failed in ${at ?? name}.`);
       throw new Error(`Trusted Scholar assertion failed at ${name}`);
     }
@@ -86,10 +86,10 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
   const email = `pbos-scholar-${randomUUID()}@example.com`;
   const password = `${randomBytes(24).toString("base64url")}Aa1!`;
   let userId = "";
-  const login = async () => {
+  const login = async (secret = password) => {
     await page.goto("/login");
     await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByLabel("Password", { exact: true }).fill(secret);
     await solveLocalCaptcha(page);
     await page.getByRole("button", { name: "Log In", exact: true }).click();
   };
@@ -236,6 +236,32 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
   ] as const) {
     try { await step(key,detail,check); } catch { failures.push(key); }
   }
+  await step("recovery-mail","Local recovery received by the fictional account in Mailpit.",async ()=>{
+    await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+    await context.clearCookies();
+    await page.goto("/reset-password");
+    await page.getByLabel("Email",{exact:true}).fill(email);
+    await solveLocalCaptcha(page,"recovery");
+    const response=page.waitForResponse(r=>r.url().startsWith(db.origin+"/auth/v1/recover") && r.request().method()==="POST");
+    await page.getByRole("button",{name:"Send reset link"}).click();
+    expect((await response).ok()).toBe(true);
+    await expect(page.getByText(/If an account matches that email/)).toBeVisible();
+    await captureConfirmation(email,db,app,"recovery");
+  });
+  await step("recovery-update","Disposable recovery link updated the password, replay denied and new login succeeded.",async ()=>{
+    const link=await captureConfirmation(email,db,app,"recovery");
+    await page.goto(link);
+    const updated=randomBytes(24).toString("base64url")+"Aa1!";
+    await page.getByLabel("New password",{exact:true}).fill(updated);
+    await page.getByLabel("Confirm new password",{exact:true}).fill(updated);
+    await page.getByRole("button",{name:"Update password"}).click();
+    await expect(page.getByText("Password updated",{exact:true})).toBeVisible();
+    await page.goto(link);
+    await expect(page.getByLabel("Email",{exact:true})).toBeVisible();
+    await expect(page.getByLabel("New password",{exact:true})).toHaveCount(0);
+    await login(updated);
+    await expect(page).toHaveURL(new URL("/dashboard",app).href);
+  });
   expect(failures).toEqual([]);
   expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });
