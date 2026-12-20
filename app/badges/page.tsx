@@ -1,12 +1,13 @@
 "use client";
 
+import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
 import { supabase } from "@/lib/supabaseClient";
 
-type Badge = { id: string; badge_key: string; badge_name: string; description: string; source_type: string; source_id: string; awarded_at: string };
+type Badge = { standing?: "active" | "withdrawn"; id: string; badge_key: string; badge_name: string; description: string; source_type: string; source_id: string; awarded_at: string };
 
 export default function BadgesPage() {
   const router = useRouter();
@@ -22,7 +23,13 @@ export default function BadgesPage() {
       if (!auth.user) { router.replace("/login?next=/badges"); return; }
       const result = await supabase.from("achievement_badges").select("id,badge_key,badge_name,description,source_type,source_id,awarded_at").eq("user_id", auth.user.id).order("awarded_at", { ascending: false });
       if (result.error) throw result.error;
-      if (active) setBadges((result.data || []) as Badge[]);
+      const history = (result.data || []) as Badge[];
+      const courses = history.some(badge => badge.source_type === "course")
+        ? await loadCourseCredentialRecords(supabase, auth.user.id, { fields: "course" }).catch(() => [])
+        : [];
+      const bySlug = new Map(courses.map(row => [row.course_slug, row.standing]));
+      if (active) setBadges(history.map(badge => badge.source_type === "course"
+        ? { ...badge, standing: bySlug.get(badge.source_id) } : badge));
     })().catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Badges could not be loaded."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -52,7 +59,9 @@ export default function BadgesPage() {
           {collectionQuery && <button type="button" onClick={() => setCollectionQuery("")} style={{ marginLeft: 12, padding: 10, cursor: "pointer", borderRadius: 8, background: "#17365d", color: "#fff" }}>Clear search</button>}
         </section>
       )}
-    {loading ? <div style={state}>Loading your badges…</div> : badges.length === 0 ? <PlaybookCard eyebrow="Get started" title="No badges yet"><p style={copy}>Choose a course you like and complete its required lessons. Then come back here to see your first badge.</p><Link href="/courses" style={primaryLink}>Go to Courses →</Link></PlaybookCard> : <PlaybookGrid min={290}>{visibleEntries.map((badge) => <PlaybookCard key={badge.id} eyebrow={badge.source_type} title={badge.badge_name}><div style={seal}>★</div><PlaybookPill>Earned</PlaybookPill><p style={copy}>{badge.description}</p><p style={meta}>Awarded {new Date(badge.awarded_at).toLocaleDateString()}</p>{badge.source_type === "course" && <Link href={`/courses/${badge.source_id}`} style={secondaryLink}>View course</Link>}</PlaybookCard>)}</PlaybookGrid>}
+    {loading ? <div style={state}>Loading your badges…</div> : badges.length === 0 ? <PlaybookCard eyebrow="Get started" title="No badges yet"><p style={copy}>Choose a course you like and complete its required lessons. Then come back here to see your first badge.</p><Link href="/courses" style={primaryLink}>Go to Courses →</Link></PlaybookCard> : <PlaybookGrid min={290}>{visibleEntries.map((badge) => <PlaybookCard key={badge.id} eyebrow={badge.source_type} title={badge.badge_name}><div style={seal}>★</div><PlaybookPill>{badge.source_type === "course" ? "Course completed" : "Earned"}</PlaybookPill><p style={copy}>{badge.description}</p>{badge.source_type === "course" && <p style={copy}><strong>{badge.standing === "withdrawn" ? "Certificate withdrawn." :
+        badge.standing === "active" ? "Certificate active at load." : "Certificate status unavailable."}</strong>{" "}
+        This badge records a past completion. Check <Link href="/certificates">My certificates</Link> for current certificate status.</p>}<p style={meta}>Awarded {new Date(badge.awarded_at).toLocaleDateString()}</p>{badge.source_type === "course" && <Link href={`/courses/${badge.source_id}`} style={secondaryLink}>View course</Link>}</PlaybookCard>)}</PlaybookGrid>}
   </PlaybookPage>;
 }
 

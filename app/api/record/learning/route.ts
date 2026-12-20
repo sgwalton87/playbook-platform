@@ -1,3 +1,4 @@
+import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import { requireUser } from "@/lib/supabase/server";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { sourceRecord } from "@/lib/scholar/source-record";
@@ -36,14 +37,14 @@ export async function GET(request:Request) {
   try {
     const [agProgress,certificates,badges] = await Promise.all([
       rows("ag_progress","id,subject,years_completed,years_required"),
-      rows("learning_credentials","id,credential_name,issued_at"),
+      loadCourseCredentialRecords(supabase,user.id),
       rows("achievement_badges","id,badge_name"),
     ]);
     try {
       await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
     } catch { return fail(403); }
     const {version,requirements,credentials,badges:awards} = sourceRecord({agProgress,certificates,badges});
-    return Response.json({version,requirements,credentials,badges:awards},{headers:{
+    return Response.json({version,exportedAt:new Date().toISOString(),requirements,credentials,badges:awards},{headers:{
       ...headers,"Content-Disposition":'attachment; filename="playbook-learning.json"',
     }});
   } catch { return fail(503); }
