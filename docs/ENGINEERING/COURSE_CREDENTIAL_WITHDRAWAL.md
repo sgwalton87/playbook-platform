@@ -51,3 +51,7 @@ Suggested notice: “We found a possible issue with a course certificate and wan
 - No real payments, messages, live student accounts, reward writes or production changes are needed for pilot evidence.
 
 Related: [database handbook](../DATABASE.md), [release process](../RELEASE_PROCESS.md), [Certificate Vault](../../app/certificates/page.tsx), and [executable policy contract](../../tests/unit/learning/credential-withdrawal-policy.test.ts).
+
+### Review candidate, December 19, 2026
+
+The private Record export retains credential history. A course completion alone supplies no independent verification. Vault displays an unavailable issue date when the source timestamp cannot be parsed. The badge page reads owner standing by course slug. Missing or failed reads leave the historical badge visible with its certificate status unavailable. Transcript PDF changes are tracked separately in #490. The notice and response cases use fictional receipts only. No notice delivery or decision authority is enabled.

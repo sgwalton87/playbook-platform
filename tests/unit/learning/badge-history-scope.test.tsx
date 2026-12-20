@@ -2,10 +2,11 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import BadgesPage from "@/app/badges/page";
 
-const { replace, getUser, eq } = vi.hoisted(() => ({
+const { replace, getUser, eq, rpc } = vi.hoisted(() => ({
   replace: vi.fn(),
   getUser: vi.fn(),
   eq: vi.fn(),
+  rpc: vi.fn(),
 }));
 vi.mock("next/navigation", () => {
   const router = { replace };
@@ -14,6 +15,7 @@ vi.mock("next/navigation", () => {
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
     auth: { getUser },
+    rpc,
     from: () => ({ select: () => ({ eq }) }),
   },
 }));
@@ -25,6 +27,7 @@ afterEach(() => {
 
 it("preserves the earned badge but tells the authenticated learner where to check standing", async () => {
   getUser.mockResolvedValue({ data: { user: { id: "fictional-owner" } } });
+  rpc.mockResolvedValue({data:null,error:{message:"private provider detail"}});
   const common = { description: "Example accomplishment.", awarded_at: "2026-12-04T15:00:00Z" };
   eq.mockReturnValue({ order: async () => ({
     data: [
@@ -35,6 +38,8 @@ it("preserves the earned badge but tells the authenticated learner where to chec
 
   render(<BadgesPage />);
   await screen.findByText("Money Lab Graduate");
+  expect(screen.getByText("Certificate status unavailable.")).toBeTruthy();
+  expect(screen.queryByText(/private provider detail/)).toBeNull();
   const explanation = screen.getByText(/This badge records a past completion/);
   expect(within(explanation).getByRole("link", { name: "My certificates" }).getAttribute("href")).toBe("/certificates");
   expect(screen.getByText("Course completed")).toBeTruthy();
@@ -49,4 +54,23 @@ it("does not load badge history without a signed-in owner", async () => {
   await screen.findByText("No badges yet");
   expect(replace).toHaveBeenCalledWith("/login?next=/badges");
   expect(eq).not.toHaveBeenCalled();
+});
+
+it("keeps same-name course badges separate by course and omits unknown status claims", async () => {
+  getUser.mockResolvedValue({data:{user:{id:"fictional-owner"}}});
+  eq.mockReturnValue({order:async()=>({data:["alpha","beta","gamma"].map(slug=>({
+    id:slug,badge_name:"Workshop",source_type:"course",source_id:slug,
+    description:slug,awarded_at:"2026-12-04T15:00:00Z"
+  }))})});
+  rpc.mockResolvedValue({data:["alpha","beta"].map((slug,i)=>({
+    id:slug,course_slug:slug,standing:i?"active":"withdrawn",standing_version:1,
+    standing_since:"2026-12-12",credential_name:"Workshop"
+  })),error:null});
+  render(<BadgesPage/>);
+  await screen.findByText("Certificate withdrawn.");
+  for(const [slug,status] of [["alpha","Certificate withdrawn."],["beta","Certificate active at load."],["gamma","Certificate status unavailable."]]){
+    const card=screen.getByText(slug).closest("article");
+    expect(card).toBeTruthy();
+    expect(within(card!).getByText(status)).toBeTruthy();
+  }
 });
