@@ -1,5 +1,6 @@
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
+import { readFile } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
@@ -576,8 +577,43 @@ test("back office authenticates an operator, resolves a case and denies revoked 
       await expect(audit.getByText(action,{exact:true})).toHaveCount(1);
     }
     await page.setViewportSize({width:1280,height:900});
+    // Check the actual file against this request and the visible page of role counts.
+    const reportReady=page.waitForResponse(response=>
+      new URL(response.url()).pathname==="/rest/v1/rpc/office_v1" &&
+      response.request().method()==="POST" && response.request().postDataJSON()?.section==="reports");
     await page.goto("/admin?area=reports");
-    await expect(page.getByText(/Download totals/)).toBeVisible();
+    const report=await reportReady;
+    expect(report.ok()).toBe(true);
+    const {metrics,rows}=await report.json() as {metrics:Record<string,number>;rows:unknown[]};
+    expect(metrics.Profiles).toBeGreaterThan(0);
+    const exportLink=page.getByRole("link",{name:/Download totals/});
+    await expect(exportLink).toBeVisible();
+    const roles=page.getByRole("article");
+    expect(rows.length).toBeGreaterThan(0);
+    await expect(roles).toHaveCount(Math.min(rows.length,25));
+    const displayed=await roles.evaluateAll(articles=>articles.map(article=>
+      ["strong","b","div:nth-child(2) span"].map(selector=>article.querySelector(selector)?.textContent)));
+    const [file]=await Promise.all([page.waitForEvent("download"),exportLink.click()]);
+    try{
+      expect(file.suggestedFilename()).toBe("playbook-summary.csv");
+      const path=await file.path();
+      if(!path) throw Error("Missing report download");
+      const csv=await readFile(path,"utf8");
+      // Keep report contents and fixture identifiers out of failure logs.
+      expect([email,id,issue,"Operator fixture","Fixture completed"].some(value=>csv.includes(value))).toBe(false);
+      const expected=[
+        ["Measure","Count","Details"],
+        ...Object.entries(metrics).map(([key,value])=>[key,String(value),""]),
+        ...displayed,
+      ];
+      const lines=csv.split("\r\n");
+      expect(lines).toHaveLength(expected.length);
+      for(const [i,fields] of expected.entries()){
+        expect(lines[i]===fields.map(value=>'"'+value+'"').join(","),"CSV row "+(i+1)).toBe(true);
+      }
+    }finally{
+      await file.delete();
+    }
     for(const area of ["people","schools","colleges","partners","courses","events","communications","security"]){
       await page.goto("/admin?area="+area);
       await expect(page.getByRole("button",{name:"Previous",exact:true})).toBeVisible();
@@ -590,6 +626,8 @@ test("back office authenticates an operator, resolves a case and denies revoked 
     await page.getByRole("button",{name:"Refresh"}).click();
     await expect(page.getByText(/Records unavailable/)).toBeVisible();
     await expect(page.getByText(/Download totals/)).toHaveCount(0);
+    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(page.getByText("Active accounts",{exact:true})).toHaveCount(0);
   }finally{
     const deleted=await admin.auth.admin.deleteUser(id);
     if(deleted.error) throw deleted.error;
