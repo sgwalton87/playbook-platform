@@ -7,7 +7,7 @@ import { solveLocalCaptcha } from "./helpers/solveLocalCaptcha";
 test.beforeEach(() => {
   assertLocalSyntheticAuthTarget();
   if (process.env.PLAYWRIGHT_BASE_URL !== "http://127.0.0.1:3000" ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL !== "http://127.0.0.1:55421") {
+      process.env.NEXT_PUBLIC_SUPABASE_URL !== process.env.QA_LOCAL_API) {
     throw Error("Requires isolated runner addresses");
   }
 });

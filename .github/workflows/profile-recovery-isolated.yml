@@ -66,24 +66,32 @@ jobs:
           # SMTP/POP3 exposure must not collide with another service on the runner.
           # Hold every probe open until all ports are chosen and check wildcard binds,
           # matching Docker's host binding instead of checking loopback alone.
-          probes = []
-          chosen = []
-          try:
-              for old_port in range(54320, 54327):
-                  listener = socket.socket()
-                  listener.bind(("0.0.0.0", 0 if old_port in (54325, 54326) else old_port + 1100))
-                  probes.append(listener)
-                  new_port = listener.getsockname()[1]
-                  chosen.append(new_port)
-                  contents, count = re.subn(rf"(?m)^(port|shadow_port|smtp_port|pop3_port) = {old_port}$",
-                                           lambda match: f"{match[1]} = {new_port}", contents)
-                  if count != 1:
-                      raise SystemExit(f"Unexpected local port configuration for {old_port}")
-              p.write_text(contents)
-              print("Disposable Supabase ports checked available:", chosen)
-          finally:
-              for listener in probes:
-                  listener.close()
+          import os
+          from contextlib import ExitStack
+          for base in range(24100, 24500, 10):
+              candidate = contents
+              try:
+                  with ExitStack() as sockets:
+                      for offset in range(7):
+                          listener = sockets.enter_context(socket.socket())
+                          listener.bind(("0.0.0.0", base + offset))
+                          candidate, count = re.subn(rf"(?m)^(port|shadow_port|smtp_port|pop3_port) = {54320+offset}$",
+                                                     lambda match: f"{match[1]} = {base+offset}", candidate)
+                          if count != 1:
+                              raise SystemExit("Unexpected port configuration")
+              except OSError as exc:
+                  import errno
+                  if exc.errno != errno.EADDRINUSE:
+                      raise
+                  continue
+              p.write_text(candidate)
+              with open(os.environ["GITHUB_ENV"], "a") as env:
+                  print(f"QA_LOCAL_API=http://127.0.0.1:{base+1}", file=env)
+                  print(f"PBOS_QA_MAIL_URL=http://127.0.0.1:{base+4}", file=env)
+              print("Reserved disposable port range", base, base+6)
+              break
+          else:
+              raise SystemExit("No disposable port range available")
           PY
       - name: Start isolated local Supabase stack
         run: npx supabase start
@@ -103,7 +111,7 @@ jobs:
           for(const key of ['API_URL','ANON_KEY','SERVICE_ROLE_KEY']) {
             if(!pairs[key]) throw Error('Missing local Supabase value: '+key);
           }
-          if (!pairs.API_URL.includes('127.0.0.1') && !pairs.API_URL.includes('localhost')) {
+          if (pairs.API_URL !== process.env.QA_LOCAL_API || !/^http:\/\/127\.0\.0\.1:24[1-4][0-9]1$/.test(pairs.API_URL)) {
             throw Error('Refusing nonlocal Supabase target');
           }
           fs.appendFileSync(process.env.GITHUB_ENV, [
@@ -112,7 +120,6 @@ jobs:
             'SUPABASE_SERVICE_ROLE_KEY='+pairs.SERVICE_ROLE_KEY,
             'PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000',
             'PBOS_ALLOW_SYNTHETIC_AUTH_WRITE=YES',
-            'PBOS_QA_MAIL_URL=http://127.0.0.1:55424',
             'NEXT_PUBLIC_HCAPTCHA_SITE_KEY=10000000-ffff-ffff-ffff-000000000001'
           ].join('\n')+'\n');
           NODE
@@ -134,7 +141,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          test "$NEXT_PUBLIC_SUPABASE_URL" = "http://127.0.0.1:55421"
+          test "$NEXT_PUBLIC_SUPABASE_URL" = "$QA_LOCAL_API"
           test "$PLAYWRIGHT_BASE_URL" = "http://127.0.0.1:3000"
           npx playwright test tests/acceptance/private-office-release.spec.ts tests/acceptance/profile-recovery-roundtrip.spec.ts --grep 'private operator workspace|unsigned verification requests|back office authenticates|Scholar recovery consumes' --project=chromium --trace off --reporter=line
       - name: Stop isolated Supabase
