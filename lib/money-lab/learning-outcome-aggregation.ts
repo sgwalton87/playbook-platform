@@ -34,6 +34,9 @@ type Feedback = "useful" | "not-yet-useful" | "missing";
 const key = (s: string) => typeof s === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(s);
 const digest = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
 const version = (n: number) => Number.isSafeInteger(n) && n > 0;
+const record = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
+const measurementRecords = (value: Measurement) => record(value)
+  && Array.isArray(value.options) && Array.from(value.options).every(record);
 const sameScope = (a: Scope, b: Scope) =>
   a.course === b.course && a.revision === b.revision && a.fixedCohort === b.fixedCohort;
 const sameRef = (a: Ref, b: Ref) => a.instrumentId === b.instrumentId && a.version === b.version;
@@ -90,7 +93,8 @@ function direction(row: Enrollment, before: Status, after: Status, scores: Retur
  */
 export function summarizePlaybookLearningOutcomes(cohort: ReviewedCohort | null = null) {
   if (!cohort || cohort.purpose !== APPROVED_PURPOSE || !version(cohort.minimumCellSize)
-    || cohort.minimumCellSize < MINIMUM_CELL || ![cohort.scope.course, cohort.scope.revision, cohort.scope.fixedCohort].every(key)
+    || cohort.minimumCellSize < MINIMUM_CELL || !record(cohort.scope) || !Array.isArray(cohort.enrollments)
+    || !measurementRecords(cohort.before) || !measurementRecords(cohort.after) || ![cohort.scope.course, cohort.scope.revision, cohort.scope.fixedCohort].every(key)
     || !key(cohort.before.instrumentId) || !version(cohort.before.version)
     || !key(cohort.after.instrumentId) || !version(cohort.after.version)) return { kind: "unavailable" as const };
   const seen = new Set<string>();
@@ -104,8 +108,9 @@ export function summarizePlaybookLearningOutcomes(cohort: ReviewedCohort | null 
   };
   let completed = 0;
   const scores = compare(cohort.before, cohort.after);
-  for (const row of cohort.enrollments) {
-    if (!sameScope(row, cohort.scope) || !key(row.cohortSlot) || seen.has(row.cohortSlot)
+  const enrollments: readonly Enrollment[] = cohort.enrollments;
+  for (const row of enrollments) {
+    if (!record(row) || !record(row.before) || !record(row.after) || !sameScope(row, cohort.scope) || !key(row.cohortSlot) || seen.has(row.cohortSlot)
       || !["verified", "not-verified"].includes(row.completion)
       || !["allowed-for-current-purpose", "unavailable"].includes(row.pairing)
       || !Object.hasOwn(statuses, row.before.state) || !Object.hasOwn(statuses, row.after.state)

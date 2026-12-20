@@ -95,3 +95,21 @@ describe("private Playbook outcomes", () => {
       .toMatchObject({ kind: "aggregate", pairedOutcome: { missing: 10, compared: { numerator: 0 } } });
   });
 });
+
+describe("runtime cohort read boundaries", () => {
+  it("withholds malformed runtime snapshots without throwing or releasing counts", () => {
+    const reviewed = { ...plan, enrollments: group("boundary") };
+    const bad: unknown[] = [
+      { ...reviewed, scope: null },
+      { ...reviewed, before: null },
+      { ...reviewed, after: undefined },
+      { ...reviewed, enrollments: null },
+      { ...reviewed, enrollments: [null] },
+      { ...reviewed, enrollments: group("no-before", { before: null as unknown as Row["before"] }) },
+      { ...reviewed, enrollments: group("no-post", { after: null as unknown as Row["after"] }) },
+      { ...reviewed, before: { ...plan.before, options: [null, ...concept.options] } },
+      { ...reviewed, before: { ...plan.before, options: {} } },
+    ];
+    for (const snapshot of bad) expect(summarize(snapshot as Cohort)).toEqual({ kind: "unavailable" });
+  });
+});
