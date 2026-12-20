@@ -5,7 +5,8 @@ describe("Canonical role navigation", () => {
   it.each(["admin", "founder"])("keeps %s verification review in desktop and mobile primary navigation", role => {
     const nav = getRoleNavigation("brand-partner", role);
     expect(nav.home).toBe(role === "founder" ? "/founder" : "/admin");
-    expect(nav.items[0]).toMatchObject({ href: "/admin", label: "Verification Review" });
+    expect(nav.items[0]).toMatchObject({ href: "/admin", label: "Back office" });
+    expect(nav.items[1]).toMatchObject({ href: "/admin/verification", label: "Verification Review" });
     expect(nav.items.some(item => item.href === "/profile")).toBe(true);
   });
   it("does not treat a user-selected profile mode as reviewer authority", () => {

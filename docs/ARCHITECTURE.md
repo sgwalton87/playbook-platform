@@ -293,3 +293,7 @@ This control covers the Playbook forms only. Before launch, require provider enf
 Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
 
 Login, check-email, callback and reset responses suppress the Referer header on outgoing requests, reject framing and disable MIME sniffing. This limits disclosure of query parameters to subresources. It does not remove incoming request URLs from infrastructure logs. Verify these headers on the deployed revision. The disposable Scholar journey exercises the inactivity warning, keyboard focus, extension, expiration and denial of a subsequent dashboard visit using the browser clock. It makes no claim about provider-wide session revocation.
+
+## Back office directory · Playbook OS Engineering · 2026-12-20
+
+The [admin home](../app/admin/page.tsx) checks active operator access on each server request and renders a searchable list of existing workspaces. It performs no verification queue or case reads. [Reviews](../app/admin/verification/page.tsx) retains its existing API authority and evidence rules. Each destination keeps its own permissions. No new schema or environment settings are needed. Reverting this release restores the queue at /admin. See [release process](RELEASE_PROCESS.md).

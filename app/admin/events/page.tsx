@@ -229,7 +229,7 @@ export default function EventOperationsPage() {
       <div data-testid="event-operations" data-visual-canon="PGEO-001">
         <PlaybookHero eyebrow="Founder / Admin" title="Event Operations" subtitle="Create and configure the shared Event service without creating parallel event systems. Summit is a canonical Event type and inherits the same governed RSVP, reminders, check-in, attendance, networking, replay, and rewards.">
           <div style={heroActions}>
-            <PlaybookButton href="/admin">Admin Review Center</PlaybookButton>
+            <PlaybookButton href="/admin/verification">Admin Review Center</PlaybookButton>
             <PlaybookButton href="/events" variant="secondary">Open Events</PlaybookButton>
           </div>
         </PlaybookHero>
