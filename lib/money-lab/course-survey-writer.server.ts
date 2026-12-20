@@ -8,6 +8,9 @@ type Answers = Readonly<Record<string, string>>;
 type Disposition = "submitted" | "skipped";
 type Scope = Readonly<{
   participantKey: string;
+  /** Affirmative server-side authorization for within-revision measurement only. */
+  allowCoursePairing?: true;
+  access?: "replay-only";
   courseSlug: string;
   revision: string;
   phase: Phase;
@@ -25,6 +28,7 @@ type WriteRequest = Readonly<{
 type PrivateWrite = Readonly<{
   receipt: Readonly<{
     slot: string;
+    pairingKey: string | null;
     courseSlug: string;
     revision: string;
     phase: Phase;
@@ -41,6 +45,8 @@ type PrivateDependencies = Readonly<{
   /** Derive scope from authoritative authenticated enrollment and course survey lifecycle. */
   authorize: (input: Readonly<{ courseSlug: string; phase: Phase }>) => Promise<Scope | null>;
   validateAnswers: (survey: SurveyRef, answers: Answers) => boolean;
+  /** Read only the existing digest for the actor’s computed slot, never create a receipt. */
+  readFingerprint?: (slot: string) => Promise<string | null>;
   /** Service-only adapter. Atomic insert-if-absent on receipt.slot; never update on conflict.
    * Persist receipt and response together or neither. On duplicate return only winning digest.
    */
@@ -79,6 +85,17 @@ function parseRequest(value: unknown): WriteRequest | null {
   return { ...request, disposition, answers };
 }
 
+/** Same per-phase storage slot is used by the survey writer and delivery coordinator. */
+export function deriveCourseSurveySlot(
+  key: Uint8Array,
+  scope: Pick<Scope, "participantKey" | "courseSlug" | "revision" | "phase">,
+): string {
+  if (key.length < 32) throw new Error("Course response fingerprint key must be at least 32 bytes.");
+  return createHmac("sha256", key).update(JSON.stringify([
+    "playbook-course-survey-slot-v1", scope.participantKey, scope.courseSlug, scope.revision, scope.phase,
+  ])).digest("hex");
+}
+
 function equalDigest(left: string, right: string): boolean {
   return /^[a-f0-9]{64}$/.test(left) && /^[a-f0-9]{64}$/.test(right)
     && timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
@@ -107,16 +124,23 @@ export function createPrivateCourseSurveyWriter(dependencies: PrivateDependencie
 
       // One slot per participant, course revision and phase. A new survey version
       // in the same slot is a conflicting retry, not a second accepted submission.
-      const slot = digest("playbook-course-survey-slot-v1", [
-        scope.participantKey, scope.courseSlug, scope.revision, scope.phase,
-      ]);
+      const slot = deriveCourseSurveySlot(key, scope);
       const survey = { id: scope.survey.id, version: scope.survey.version };
+      const pairingKey = answers && scope.allowCoursePairing === true
+        ? digest("playbook-course-survey-pairing-v1", [scope.participantKey, scope.courseSlug, scope.revision])
+        : null;
       const fingerprint = digest("playbook-course-survey-payload-v1", [
         slot, survey.id, survey.version, request.disposition, answers ? Object.entries(answers) : null,
+        ...(pairingKey ? [pairingKey] : []),
       ]);
+      if (scope.access === "replay-only") {
+        const existing = await dependencies.readFingerprint?.(slot);
+        if (!existing) return "unavailable";
+        return equalDigest(fingerprint, existing) ? "replayed" : "conflict";
+      }
       const result = await dependencies.writeOnce({
         receipt: {
-          slot, courseSlug: scope.courseSlug, revision: scope.revision,
+          slot, pairingKey, courseSlug: scope.courseSlug, revision: scope.revision,
           phase: scope.phase, survey, disposition: request.disposition, fingerprint,
         },
         response: answers ? { answers } : null,
