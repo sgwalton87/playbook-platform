@@ -1,7 +1,7 @@
 export const PASSWORD_RESET_MIN_LENGTH = 8;
 
 export const PASSWORD_RESET_REQUEST_MESSAGE =
-  "If an account matches that email, we sent a secure password reset link. Check your inbox and spam folder.";
+  "If an account matches that email, we sent a secure password reset link. Check your inbox and spam folder. Open the newest link in this same browser on this device.";
 
 export const PASSWORD_RESET_REQUEST_ERROR =
   "We couldn't send a reset link right now. Please wait a moment and try again.";
