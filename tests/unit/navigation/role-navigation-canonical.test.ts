@@ -5,9 +5,29 @@ describe("Canonical role navigation", () => {
   it.each(["admin", "founder"])("keeps %s verification review in desktop and mobile primary navigation", role => {
     const nav = getRoleNavigation("brand-partner", role);
     expect(nav.home).toBe(role === "founder" ? "/founder" : "/admin");
-    expect(nav.items[0]).toMatchObject({ href: "/admin", label: "Verification Review" });
+    expect(nav.items[0]).toMatchObject({href:"/admin",label:"Back office"});
+    expect(nav.items[1]).toMatchObject({href:"/admin/verification",label:"Verification Review"});
     expect(nav.items.some(item => item.href === "/profile")).toBe(true);
   });
+  it.each([["scholar", "/dashboard"], ["scholar_athlete", "/scholar-athlete-os"]])(
+    "keeps %s primary social destinations and education tools accessible",
+    (role, home) => {
+      const nav = getRoleNavigation(null, role);
+      expect(nav.primaryItems?.map(item => [item.label, item.href])).toEqual([
+        ["Home", home], ["Feed", "/feed"], ["Network", "/scholar-network"],
+        ["Inbox", "/messages"], ["Profile", "/profile"],
+      ]);
+      expect(nav.items.slice(0, 5)).toEqual(nav.primaryItems);
+      expect(nav.items.slice(5).map(item => item.href)).toEqual(expect.arrayContaining([
+        "/start", "/transcript", "/academic-readiness", "/compass", "/courses", "/support-network",
+      ]));
+      expect(new Set(nav.items.map(item => item.href)).size).toBe(nav.items.length);
+    },
+  );
+  it.each(["founder", "brand-partner", "transition-youth", "unknown"])(
+    "preserves the existing primary navigation for %s",
+    role => expect(getRoleNavigation(null, role).primaryItems).toBeUndefined(),
+  );
   it("does not treat a user-selected profile mode as reviewer authority", () => {
     expect(getRoleNavigation("admin", "brand-partner").items.some(item => item.href === "/admin")).toBe(false);
     expect(getRoleNavigation("founder", "scholar").items.some(item => item.href === "/admin")).toBe(false);

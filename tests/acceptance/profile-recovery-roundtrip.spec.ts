@@ -506,3 +506,60 @@ test("Scholar recovery consumes the link once and signs out before return login"
     if (cleanup.error) throw cleanup.error;
   }
 });
+
+test("back office authenticates an operator, resolves a case and denies revoked access",async({page})=>{
+  assertLocalSyntheticAuthTarget();
+  test.setTimeout(120000);
+  const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {auth:{persistSession:false,autoRefreshToken:false}});
+  const email="office-"+randomUUID()+"@example.com";
+  const password=randomBytes(24).toString("base64url")+"Aa1!";
+  const created=await admin.auth.admin.createUser({email,password,email_confirm:true});
+  if(created.error) throw created.error;
+  const id=created.data.user.id;
+  try{
+    const seed=await admin.from("profiles").upsert({id,full_name:"Operator fixture",role:"admin",is_active:true,is_admin:true});
+    if(seed.error) throw seed.error;
+    await page.setViewportSize({width:375,height:812});
+    await page.goto("/login");
+    await page.getByLabel("Email",{exact:true}).fill(email);
+    await page.getByLabel("Password",{exact:true}).fill(password);
+    await solveLocalCaptcha(page);
+    await page.getByRole("button",{name:"Log In",exact:true}).click();
+    await expect(page).toHaveURL(url=>url.pathname==="/admin");
+    await expect(page.getByText("Active accounts",{exact:true})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await page.getByLabel("Find a workspace").fill("resolution");
+    await page.getByRole("link",{name:/Support & resolution/}).click();
+    await page.getByText("Open a case",{exact:true}).click();
+    const issue="Test case "+randomUUID().slice(0,8);
+    await page.getByLabel("Issue and reference").fill(issue);
+    await page.getByRole("button",{name:"Create case"}).click();
+    const row=page.getByRole("article").filter({hasText:issue});
+    await row.getByText("Claim case").click();
+    await row.getByText("Resolve",{exact:true}).click();
+    await row.getByLabel("Outcome").fill("Fixture completed");
+    await row.getByText("Save outcome").click();
+    await expect(row.getByText("Resolved",{exact:true})).toBeVisible();
+    await page.reload();
+    await expect(row.getByText("Fixture completed")).toBeVisible();
+    await page.setViewportSize({width:1280,height:900});
+    await page.goto("/admin?area=reports");
+    await expect(page.getByText(/Download totals/)).toBeVisible();
+    for(const area of ["people","schools","colleges","partners","courses","events","communications","security"]){
+      await page.goto("/admin?area="+area);
+      await expect(page.getByRole("button",{name:"Previous",exact:true})).toBeVisible();
+      await expect(page.getByText(/Records unavailable/)).toHaveCount(0);
+    }
+    await page.goto("/admin?area=reports");
+    await expect(page.getByText(/Download totals/)).toBeVisible();
+    const revoke=await admin.from("profiles").update({is_active:false}).eq("id",id);
+    if(revoke.error) throw revoke.error;
+    await page.getByRole("button",{name:"Refresh"}).click();
+    await expect(page.getByText(/Records unavailable/)).toBeVisible();
+    await expect(page.getByText(/Download totals/)).toHaveCount(0);
+  }finally{
+    const deleted=await admin.auth.admin.deleteUser(id);
+    if(deleted.error) throw deleted.error;
+  }
+});

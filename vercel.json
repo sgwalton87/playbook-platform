@@ -9,6 +9,7 @@
       "agent/pbos-queue-*": false,
       "release/m01-compatible-dec20": false,
       "release/admin-login-dec20": false,
+      "release/office-dec20": false,
       "main": false
     }
   }

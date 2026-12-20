@@ -2,7 +2,7 @@ import { requirePlaybookRole, type PlaybookRole } from "@/lib/roles/registry";
 import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
 
 export type NavItem = { label: string; href: string; icon: string };
-export type RoleNavigation = { home: string; label: string; items: NavItem[] };
+export type RoleNavigation = { home: string; label: string; items: NavItem[]; primaryItems?: NavItem[] };
 
 const SHARED_PROFILE: NavItem = { label: "Profile", href: "/profile", icon: "👤" };
 const SHARED_MESSAGES: NavItem = { label: "Messages", href: "/messages", icon: "💬" };
@@ -109,8 +109,11 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
       home: role?.trim().toLowerCase() === "founder" ? "/founder" : "/admin",
       label: "Platform Administration",
       items: [
-        { label: "Verification Review", href: "/admin", icon: "✓" },
-        { label: "Verification Documents", href: "/admin#brand-verification-documents", icon: "▤" },
+        { label: "Back office", href: "/admin", icon: "◉" },
+        { label: "Verification Review", href: "/admin/verification", icon: "✓" },
+        { label: "Morning review", href: "/admin/morning-review", icon: "☀" },
+        { label: "Mission atlas", href: "/admin/mission-atlas", icon: "◎" },
+        { label: "Verification Documents", href: "/admin/verification#brand-verification-documents", icon: "▤" },
         { label: "Founder Dashboard", href: "/founder", icon: "◉" },
         SHARED_MESSAGES, SHARED_PROFILE, SHARED_EXPLORE,
       ],
@@ -121,8 +124,24 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
   // An independently authorized reviewer retains the primary learner workspace.
   // isAdmin must originate from the protected profile column, never user metadata.
   const operatorItems: NavItem[] = isAdmin ? [
-    { label: "Verification Review", href: "/admin", icon: "✓" },
+    { label: "Back office", href: "/admin", icon: "◉" },
+        { label: "Verification Review", href: "/admin/verification", icon: "✓" },
+    { label: "Morning review", href: "/admin/morning-review", icon: "☀" },
+    { label: "Mission atlas", href: "/admin/mission-atlas", icon: "◎" },
     { label: "Founder Dashboard", href: "/founder", icon: "◉" },
   ] : [];
-  return { ...navigation, items: [...navigation.items, ...operatorItems, SHARED_EXPLORE] };
+  const items = [...navigation.items, ...operatorItems, SHARED_EXPLORE];
+  if (normalized !== "scholar" && normalized !== "scholar-athlete") return { ...navigation, items };
+
+  const primaryItems: NavItem[] = [
+    { label: "Home", href: navigation.home, icon: "🏠" },
+    { label: "Feed", href: "/feed", icon: "▤" },
+    { label: "Network", href: "/scholar-network", icon: "◎" },
+    { ...SHARED_MESSAGES, label: "Inbox" },
+    SHARED_PROFILE,
+  ];
+  const primaryPaths = new Set(primaryItems.map(item => item.href));
+  const tools = items.filter(item => !primaryPaths.has(item.href));
+  tools.push({ label: "Starting Five", href: "/support-network", icon: "★" });
+  return { ...navigation, primaryItems, items: [...primaryItems, ...tools] };
 }
