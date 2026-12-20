@@ -48,3 +48,23 @@ it("handles legacy and removed claims without inventing provenance", async () =>
   expect(removed.status).toBe(404);
   expect(await removed.text()).not.toContain("Archived project");
 });
+
+it.each(["course_credential", "course_badge", "credential_standing"])(
+  "does not publish unsupported Record field %s, even alongside a reviewed field",
+  async (field) => {
+    rpc.mockResolvedValueOnce({
+      data: [
+        { field: "project_title", value: "Example public project" },
+        { field, value: "Example private course credential" },
+      ],
+    });
+
+    const response = await GET(request, context);
+    const html = await response.text();
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(html).not.toContain("Example private course credential");
+    expect(html).not.toContain("Example public project");
+  },
+);

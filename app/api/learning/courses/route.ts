@@ -1,3 +1,4 @@
+import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import { privateResponse } from "@/lib/pbos/private-response";
 import { requireUser } from "@/lib/supabase/server";
 
@@ -10,10 +11,10 @@ export async function GET() {
       supabase.from("learning_courses").select("slug,title,description,pillar,image_url,status,xp_per_module,coins_per_module,course_xp_bonus,course_coin_bonus,certificate_name,sort_order").in("status", ["published", "coming_soon"]).order("sort_order"),
       supabase.from("learning_modules").select("course_slug,module_key,required").order("position"),
       supabase.from("learning_module_progress").select("course_slug,module_key,completed_at").eq("user_id", user.id),
-      supabase.from("learning_credentials").select("id,course_slug,credential_name,issued_at").eq("user_id", user.id),
+      loadCourseCredentialRecords(supabase, user.id, { fields: "course" }),
     ]);
 
-    const error = courses.error || modules.error || progress.error || credentials.error;
+    const error = courses.error || modules.error || progress.error;
     if (error) throw new Error(error.message);
 
     const progressByCourse = new Map<string, Set<string>>();
@@ -22,7 +23,7 @@ export async function GET() {
       set.add(item.module_key);
       progressByCourse.set(item.course_slug, set);
     }
-    const credentialByCourse = new Map((credentials.data || []).map((credential) => [credential.course_slug, credential]));
+    const credentialByCourse = new Map(credentials.map((credential) => [credential.course_slug, credential]));
 
     const catalog = (courses.data || []).map((course) => {
       const required = (modules.data || []).filter((module) => module.course_slug === course.slug && module.required);

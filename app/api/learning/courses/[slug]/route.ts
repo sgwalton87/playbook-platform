@@ -1,3 +1,4 @@
+import { loadSingleCourseCredentialRecord } from "@/lib/scholar/course-credential-records";
 import { privateResponse } from "@/lib/pbos/private-response";
 import type { NextRequest } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
@@ -13,10 +14,10 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ sl
       supabase.from("learning_modules").select("module_key,position,title,duration_minutes,module_type,summary,content,completion_mode,required,learning_objectives,activity,knowledge_checkpoint,interactions").eq("course_slug", slug).order("position"),
       supabase.from("learning_module_progress").select("module_key,reflection,completed_at").eq("user_id", user.id).eq("course_slug", slug),
       supabase.from("learning_module_responses").select("module_key,activity_response,interaction_responses,checkpoint_selected_index,checkpoint_passed,updated_at").eq("user_id", user.id).eq("course_slug", slug),
-      supabase.from("learning_credentials").select("id,credential_name,issued_at").eq("user_id", user.id).eq("course_slug", slug).maybeSingle(),
+      loadSingleCourseCredentialRecord(supabase, user.id, slug),
     ]);
 
-    const error = course.error || modules.error || progress.error || responses.error || credential.error;
+    const error = course.error || modules.error || progress.error || responses.error;
     if (error) throw new Error(error.message);
     if (!course.data) return privateResponse({ error: "Published course not found." }, { status: 404 });
 
@@ -30,7 +31,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ sl
         progress: progressMap.get(module.module_key) || null,
         response: responseMap.get(module.module_key) || null,
       })),
-      credential: credential.data || null,
+      credential,
     });
   } catch {
     return privateResponse({ error: "Course could not be loaded." }, { status: 400 });

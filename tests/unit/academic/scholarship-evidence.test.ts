@@ -17,8 +17,10 @@ const rows: Record<string, Row[]> = {
     { id: "01", user_id: "a", credential_name: "Service award" },
     { id: "02", user_id: "a", credential_name: "Service award" },
     { id: "03", user_id: "b", credential_name: "B-only credential" },
+    { id: "07", user_id: "a", credential_name: "Withdrawn award", course_slug: "withdrawn-course", standing: "withdrawn" },
   ],
-  achievement_badges: [{ id: "04", user_id: "b", badge_name: "B-only badge" }],
+  achievement_badges: [{ id: "04", user_id: "b", badge_name: "B-only badge" },
+    { id: "08", user_id: "a", badge_name: "Withdrawn course badge", source_type:"course",source_id:"withdrawn-course" }],
   student_activities: [
     { id: "05", student_id: "a", activity_name: "A-only leadership", activity_type: "Leadership" },
     { id: "06", student_id: "b", activity_name: "B-only service", activity_type: "Community Service" },
@@ -45,7 +47,9 @@ function session(owner: string | null, currentOwner: string | null = owner) {
     };
     return query;
   });
-  const supabase = { from, auth: { getUser: async () => ({ data: { user: currentOwner ? { id: currentOwner } : null } }) } };
+  const supabase = { from, rpc: async () => ({data:rows.learning_credentials.filter(row => row.user_id === owner)
+    .map(row => ({ standing:"active", standing_version:row.standing==="withdrawn"?1:0,
+      standing_since:"2026-12-18T00:00:00Z", ...row }))}), auth: { getUser: async () => ({ data: { user: currentOwner ? { id: currentOwner } : null } }) } };
   vi.mocked(requireUser).mockResolvedValue({ user: owner ? { id: owner } : null, supabase } as unknown as Awaited<ReturnType<typeof requireUser>>);
   return from;
 }

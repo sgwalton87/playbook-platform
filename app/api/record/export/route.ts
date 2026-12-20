@@ -1,3 +1,4 @@
+import { loadCourseCredentialRecords } from "@/lib/scholar/course-credential-records";
 import {requireUser} from "@/lib/supabase/server";
 import {requireLearnerAuthority} from "@/lib/auth/learner-authority";
 import {sourceRecord} from "@/lib/scholar/source-record";
@@ -46,7 +47,7 @@ export async function GET(request:Request) {
       record ? read("achievements","id,title,category,description,created_at","record_id",record.id) : [],
       read("student_activities","id,activity_name,total_hours,volunteer_hours","student_id",owner),
       read("ag_progress","id,subject,years_completed,years_required","user_id",owner),
-      read("learning_credentials","id,credential_name,issued_at","user_id",owner),
+      loadCourseCredentialRecords(supabase,owner),
       read("achievement_badges","id,badge_name","user_id",owner),
     ]);
     const sources=sourceRecord({activities,agProgress,certificates,badges});
