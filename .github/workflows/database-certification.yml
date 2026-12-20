@@ -115,6 +115,18 @@ jobs:
           create policy owner_update on public.student_activities for update to authenticated using ((select auth.uid())=student_id) with check ((select auth.uid())=student_id);
           create policy owner_delete on public.student_activities for delete to authenticated using ((select auth.uid())=student_id);
           SQL
+          # Test the exact Office release on the four-patch baseline first.
+          office_sha=a3e2d445a0977884a196895c4e595063a92caf28
+          office_hash=3af11d8db72e871b3362e8672a370257b021ed6a3673de4fc621d9a45e3491e9
+          git fetch --no-tags --depth=1 origin "$office_sha"
+          git show "$office_sha:supabase/migrations/20261220092000_back_office.sql" > "$RUNNER_TEMP/office.sql"
+          echo "$office_hash  $RUNNER_TEMP/office.sql" | sha256sum -c -
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/office.sql"
+          check_office_rollback() {
+            echo "Checking Office rollback $1"
+            PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/qa/office-rollback.sql
+          }
+          check_office_rollback before-upgrade
           files=("$RUNNER_TEMP"/upgrade/*.sql)
           test "${#files[@]}" -eq 30
           for f in "${files[@]}"; do
@@ -131,6 +143,7 @@ jobs:
               psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$f"
             fi
           done
+          check_office_rollback after-upgrade
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/community_evidence_listing_privileges.sql
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "select 'public.create_application_workspace_receipt'::regproc, 'public.workshop_finance_command'::regproc, 'public.confirm_record_publication'::regproc;" >/dev/null
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/record_publication_provenance_preflight.sql

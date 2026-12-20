@@ -77,6 +77,10 @@ Playbook OS Engineering maintains this disposable test to check upgrades from an
 
 The [lesson upgrade test](../scripts/qa/legacy-lessons.sql) runs inside the same localhost-only workflow. Two disposable learners exercise the public work and completion functions across the actual prerequisite migration. The test preserves earlier Budget credit, checks the exact denial before Money 101 and verifies that repeating the last lesson retains the original credential and badge without paying twice. It rolls back its data and schema changes before normal replay. No hosted learner or payment service participates.
 
+### Office rollback rehearsal · December 20, 2026
+
+Playbook OS Engineering verifies the [pinned Office migration](https://github.com/sgwalton87/playbook-platform/blob/a3e2d445a0977884a196895c4e595063a92caf28/supabase/migrations/20261220092000_back_office.sql) against the four-patch baseline and again after all 30 upgrades. The optional database workflow checks the source digest before applying it once on localhost. The [transactional test](../scripts/qa/office-rollback.sql) uses two local operators and a two-row stand-in for legacy enrollment counts. It withdraws authenticated execution on both Office functions, checks that verification still works, restores execution and compares the case and audit rows. Test data and grant changes roll back in each phase. This does not exercise a hosted deployment switch or prove live operator access.
+
 Before any hosted upgrade, inspect current grants, writers, triggers and migration history. The evidence-listing permission fix was already applied to Playbook OS. The baseline includes that revocation and three equivalent patches. The 30-file upgrade uses four separate owner policies for activity rows. The localhost-only [dispatch check](../scripts/qa/legacy-dispatch.sql) tests the actual backfill against a pending request and a fresh request, then rolls back the fixture and migration before normal replay. No provider delivery is attempted. Validate other schema differences and recovery options under the [release process](RELEASE_PROCESS.md).
 
 ## Reviewed achievement revisions
