@@ -475,3 +475,7 @@ The opt-in [database certification](../.github/workflows/database-certification.
 ### Mentor directory upgrade rehearsal · December 20, 2026
 
 Playbook OS Engineering checks [existing mentor evidence](../scripts/qa/legacy-mentor-directory.sql) in the opt-in disposable [database workflow](../.github/workflows/database-certification.yml). Apply the three directory patches around an existing fixture, verify publication and owner permissions, and roll back before the standard sequence. Withdrawal clears fit tags. Re-publication must keep the at-capacity limit and preserve the original expertise. The ordered replay then checks block visibility in both directions, an unrelated viewer and unblock. Hosted migration status is separate.
+
+### Feed withdrawal and session validity · December 20, 2026
+
+Playbook OS Engineering uses a [transactional preflight](../scripts/qa/legacy-feed-session.sql) in the [disposable upgrade workflow](../.github/workflows/database-certification.yml). Verify existing public and private posts, private bucket settings, timed expiry, session revocation, a separate new login and block changes. All test identities and data are local fixtures. Roll back before the full ordered replay. Hosted Auth recovery and actual object delivery require separate evidence.
