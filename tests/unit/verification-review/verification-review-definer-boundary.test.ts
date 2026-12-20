@@ -8,7 +8,7 @@ const migration = readFileSync(
   "utf8",
 );
 const route = readFileSync(join(root, "app/api/admin/verification/route.ts"), "utf8");
-const page = readFileSync(join(root, "app/admin/page.tsx"), "utf8");
+const page = readFileSync(join(root, "app/admin/verification/page.tsx"), "utf8");
 
 describe("Verification review definer boundary", () => {
   it("keeps cross-user review bodies private behind invoker wrappers", () => {

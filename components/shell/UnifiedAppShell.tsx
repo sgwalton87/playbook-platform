@@ -94,7 +94,7 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
           {journeyRole && (LEARNER_ROLES.some(role=>role===journeyRole)
             ? <ContextLink href="/transcript" label="Evidence" value={context.evidenceCount} />
             : <Link href="/record/issuer" style={contextTile}>Issuer assignments</Link>)}
-          <ContextLink href={isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true) ? "/admin" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
+          <ContextLink href={isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true) ? "/admin/verification" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
           <ContextLink href="/support-network" label="Support team" value={context.activeSupportCount} />
         </div>
       </section>}
@@ -109,7 +109,7 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
         <Link href={roleNav.home} className="playbook-brand" style={{ marginBottom: 0 }}><PlaybookLogo size={48} priority /><span><strong>Playbook</strong><small>{roleNav.label}</small></span></Link>
         <Link href="/notifications" aria-label={`${attentionTotal} items need attention`} style={mobileAttention}>{attentionTotal > 0 ? attentionTotal : "✓"}</Link>
         <ProfileAvatar src={profile?.avatar_url} name={displayName} size={38} />
-        {(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true)) && <Link href="/admin" style={{ color: "#fff", fontSize: 12, fontWeight: 800, textDecoration: "underline" }}>Reviews</Link>}
+        {(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true)) && <Link href="/admin/verification" style={{ color: "#fff", fontSize: 12, fontWeight: 800, textDecoration: "underline" }}>Reviews</Link>}
         <button type="button" onClick={handleSignOut} className="playbook-signout" disabled={signingOut} aria-describedby={signOutError ? "sign-out-error" : undefined}>{signingOut ? "Signing out…" : "Sign out"}</button>
       </header>
       {signOutError && <p id="sign-out-error" role="alert" aria-live="polite" className="playbook-signout-error">{signOutError}</p>}

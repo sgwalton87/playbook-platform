@@ -65,7 +65,7 @@ export default function MarketplaceOpportunityReviewPage() {
   return <PlaybookPage>
     <div data-testid="marketplace-opportunity-review" data-visual-canon="PGMO-REVIEW-001">
       <PlaybookHero eyebrow="Founder / Admin" title="Marketplace Publication Review" subtitle="Human review is the publication boundary between a verified Brand Partner draft and a real Scholar-visible Marketplace opportunity.">
-        <div style={actions}><PlaybookButton href="/admin">Admin Review Center</PlaybookButton><PlaybookButton href="/opportunities" variant="secondary">Scholar Marketplace</PlaybookButton></div>
+        <div style={actions}><PlaybookButton href="/admin/verification">Admin Review Center</PlaybookButton><PlaybookButton href="/opportunities" variant="secondary">Scholar Marketplace</PlaybookButton></div>
       </PlaybookHero>
       <PlaybookMetrics><PlaybookMetric label="Review requested" value={loading ? "…" : String(pending)} /><PlaybookMetric label="Published in queue" value={loading ? "…" : String(published)} /><PlaybookMetric label="Publication authority" value="Human operator" /><PlaybookMetric label="Applicant access" value="Not granted" /></PlaybookMetrics>
       <section style={trustPanel}><PlaybookPill>Human authority</PlaybookPill><h2 style={trustTitle}>Publication is not selection, compliance approval, or NIL contract approval.</h2><p style={trustCopy}>Review confirms that Playbook will surface the listing as a real opportunity. It does not choose Scholars, approve a NIL deal, guarantee compensation, or expose applicant records.</p></section>
