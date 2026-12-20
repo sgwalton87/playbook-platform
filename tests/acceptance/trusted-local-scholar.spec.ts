@@ -223,6 +223,19 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     const {data,error}=await admin.auth.admin.createUser({email:`other-${randomUUID()}@example.com`,email_confirm:true});
     if(error || !data.user) throw Error("Second disposable identity unavailable");
     return data.user.id;
+  },async ()=>{
+    const email=`issuer-${randomUUID()}@example.com`;
+    const password=randomBytes(24).toString("base64url")+"Aa1!";
+    const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true});
+    if(error || !data.user) throw Error("Disposable issuer unavailable");
+    const client=createClient(db.origin,required("NEXT_PUBLIC_SUPABASE_ANON_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+    const signIn=await client.auth.signInWithPassword({email,password});
+    expect(signIn.data.user?.id).toBe(data.user.id);
+    return {issuer:data.user.id,decide:async (id:string,approve:boolean)=>{
+      const result=await client.rpc("decide_record_evidence",{scope_id:id,approve});
+      expect(result.error).toBeNull();
+      expect(result.data).toBeTruthy();
+    }};
   });
   const failures:string[]=[];
   for (const [key,detail,check] of [
@@ -232,6 +245,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     ["record-export","Owner export matched source IDs and denied conflicting scope.",checks.exportRecord],
     ["share-revocation","Owner revoked the exact share and anonymous readback denied access.",checks.revoke],
     ["standing","Fictional history across owner exports, scholarship evidence, certificates and transcript with reward snapshot.",checks.standing],
+    ["issuer-readback","Two same-title achievements in Record and Compass before and after a separate issuer withdrew verification.",checks.issuer],
     ["export-isolation","Two owners, all five exported collections, private exclusions and pagination.",checks.isolation],
     ["scholarships","Signed-in catalog, deadlines, search and exact workspace handoff.",()=>assertScholarshipJourney(page,userId)],
   ] as const) {

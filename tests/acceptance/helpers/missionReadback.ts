@@ -1,10 +1,13 @@
+import { readFile } from "node:fs/promises";
+import { buildScholarRecord } from "@/lib/scholar/record";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { assertLocalSyntheticAuthTarget } from "./assertLocalSyntheticAuthTarget.mjs";
 import { assertM05RecordDraft } from "./assertM05RecordDraft";
 
-export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<string>) {
+export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<string>,
+  createIssuer:()=>Promise<{issuer:string;decide:(id:string,approve:boolean)=>Promise<void>}>) {
   assertLocalSyntheticAuthTarget();
   if (!process.env.PBOS_QA_JOURNEY_FILE || process.env.NEXT_PUBLIC_SUPABASE_URL !== "http://127.0.0.1:54321" ||
       new URL(page.url()).origin !== "http://127.0.0.1:3000" || !/^[a-f0-9-]{36}$/.test(owner)) throw Error("Isolation required");
@@ -144,6 +147,11 @@ export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<s
           const response=await page.request.get(path);
           expect(response.status()).toBe(200);
           const {credentials}=await response.json();
+          const certificates=credentials.map((row:{sourceId:string;name:string;standing:string})=>({
+            id:row.sourceId,certificate_name:row.name,standing:row.standing
+          }));
+          const resume=buildScholarRecord({profile:{id:owner,first_name:"Fictional"},certificates}).ai.resume;
+          expect(resume.certificates.filter((label:string)=>label===name)).toHaveLength(withdrawn?1:2);
           expect(credentials).toEqual(expect.arrayContaining([
             expect.objectContaining({sourceId:target,standing:withdrawn?"withdrawn":"active",standingVersion:version}),
             expect.objectContaining({sourceId:sibling,standing:"active",standingVersion:0})]));
@@ -159,6 +167,20 @@ export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<s
           await expect(rows).toHaveCount(2);
           await expect(rows.filter({hasText:"Withdrawn"})).toHaveCount(withdrawn?1:0);
         }
+        for (const [path,button,status] of [
+          ["/transcript","Preview transcript (PDF)","Withdrawn at load"],
+          ["/record","Preview my Scholar Record (PDF)","Withdrawn in this snapshot"]
+        ]){
+          await page.goto(path);
+          await page.getByRole("button",{name:button,exact:true}).click();
+          const dialog=page.getByRole("dialog");
+          await expect(dialog).toContainText(name);
+          await expect(dialog).toContainText("does not verify current standing");
+          expect((await dialog.innerText()).includes(status)).toBe(withdrawn);
+          const [download]=await Promise.all([page.waitForEvent("download"),dialog.locator("a[download]").click()]);
+          expect((await readFile(await download.path())).subarray(0,5).toString()).toBe("%PDF-");
+          await dialog.getByText("Close",{exact:true}).click();
+        }
         await page.goto("/badges");
         const badge=page.getByRole("article").filter({hasText:"Fictional course badge"});
         await expect(badge).toContainText(withdrawn?"Certificate withdrawn.":"Certificate active at load.");
@@ -169,6 +191,33 @@ export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<s
         await expect(page.getByText("Credential earned",{exact:true})).toHaveCount(withdrawn?1:2);
         expect(rewards()).toBe(before);
       }
+    },
+    async issuer(){
+      const {issuer,decide}=await createIssuer();
+      if(!/^[a-f0-9-]{36}$/.test(issuer) || issuer===owner) throw Error("Distinct issuer required");
+      const scope=randomUUID(),evidence=randomUUID();
+      sql(`begin;
+        insert into public.profiles(id,role) values ('${issuer}','mentor') on conflict(id) do nothing;
+        insert into public.evidence(id,achievement_id,title)
+        select '${evidence}',id,'Fictional issuer decision' from public.achievements
+        where record_id in (select id from public.playbook_records where ${active}) and title='Repeated award' order by id limit 1;
+        insert into private.record_issuer_scopes(id,issuer,evidence_id,evidence_revision,achievement_revision,expires_at)
+        select '${scope}','${issuer}',e.id,e.updated_at,a.updated_at,now()+interval '1 hour'
+        from public.evidence e join public.achievements a on a.id=e.achievement_id where e.id='${evidence}';
+        commit;`);
+      await decide(scope,true);
+      const check=async(path:string,issued:boolean)=>{
+        await page.goto(path);
+        if(path==="/compass") await page.getByRole("button",{name:"Review achievement evidence"}).click();
+        const buttons=page.getByRole("button",{name:"Check evidence for Repeated award"});
+        await expect(buttons).toHaveCount(2);
+        for (const n of [0,1]) await buttons.nth(n).click();
+        await expect(page.getByText("No current issuer verification for this achievement.",{exact:true})).toHaveCount(issued?1:2);
+        await expect(page.getByText(/Fictional issuer decision · Issued/)).toHaveCount(issued?1:0);
+      };
+      for(const path of ["/record","/compass"]) await check(path,true);
+      await decide(scope,false);
+      for(const path of ["/record","/compass"]) await check(path,false);
     },
     async isolation(){
       const other=await secondOwner();
