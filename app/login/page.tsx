@@ -173,7 +173,7 @@ function LoginContent() {
 
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("onboarding_completed,profile_mode,role")
+        .select("onboarding_completed,profile_mode,role,is_admin,is_active")
         .eq("id", data.user.id)
         .maybeSingle<LoginProfile>();
 
