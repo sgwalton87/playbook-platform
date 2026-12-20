@@ -9,7 +9,7 @@ type ComparableItem = Readonly<{
   id: string;
   contextId: string;
   prompt: string;
-  choices: readonly Readonly<{ id: string; label: string }>[];
+  choices: readonly Readonly<{ id: string; label: string; rank: number | null }>[];
 }>;
 type CurrentSurvey = SurveyRef & Readonly<{
   phase: "before" | "after";
@@ -35,15 +35,23 @@ type CoverageInput = Readonly<{
 
 type IssueCode = "catalog-incomplete" | "catalog-count-mismatch" | "invalid-course"
   | "duplicate-course" | "invalid-current-survey" | "duplicate-current-survey"
-  | "missing-mapping" | "duplicate-mapping" | "invalid-before" | "invalid-after"
+  | "unknown-mapped-course" | "missing-mapping" | "duplicate-mapping" | "invalid-before" | "invalid-after"
   | "invalid-gain-pair";
 type Issue = Readonly<{ code: IssueCode; courseSlug?: string; surveyId?: string }>;
 
 function validItem(item: ComparableItem): boolean {
-  return !!item.id.trim() && !!item.contextId.trim() && !!item.prompt.trim()
-    && item.choices.length > 1
-    && item.choices.every(choice => !!choice.id.trim() && !!choice.label.trim())
-    && new Set(item.choices.map(choice => choice.id)).size === item.choices.length;
+  if (!item.id.trim() || !item.contextId.trim() || !item.prompt.trim()
+    || item.choices.length < 2 || item.choices.length > 50) return false;
+  const ids = new Set<string>();
+  const ranks = new Set<number>();
+  for (const choice of item.choices) {
+    if (!choice.id.trim() || !choice.label.trim() || ids.has(choice.id)) return false;
+    ids.add(choice.id);
+    if (choice.rank === null) continue;
+    if (!Number.isSafeInteger(choice.rank) || choice.rank < 0 || ranks.has(choice.rank)) return false;
+    ranks.add(choice.rank);
+  }
+  return ranks.size >= 2;
 }
 
 function matchItem(
@@ -60,7 +68,8 @@ function matchItem(
   return first.length === 1 && second.length === 1 && validItem(a) && validItem(b)
     && a.prompt === b.prompt && a.choices.length === b.choices.length
     && a.choices.every((choice, index) =>
-      choice.id === b.choices[index].id && choice.label === b.choices[index].label);
+      choice.id === b.choices[index].id && choice.label === b.choices[index].label
+      && choice.rank === b.choices[index].rank);
 }
 
 export function checkCourseSurveyCoverage(input: CoverageInput): Readonly<{
@@ -103,6 +112,16 @@ export function checkCourseSurveyCoverage(input: CoverageInput): Readonly<{
     if (existing) existing.push(mapping);
     else byCourse.set(mapping.courseSlug, [mapping]);
   }
+  const publishedSlugs = new Set(published.map(course => course.slug));
+  for (const [slug, rows] of byCourse) {
+    if (input.catalog.complete && !seenCourses.has(slug)) {
+      issues.push({ code: "unknown-mapped-course", courseSlug: slug });
+    }
+    else if (rows.length > 1 && !publishedSlugs.has(slug)) {
+      issues.push({ code: "duplicate-mapping", courseSlug: slug });
+    }
+  }
+
   const resolve = (ref: SurveyRef, phase: CurrentSurvey["phase"]) => {
     const current = surveys.get(ref.id);
     return !duplicateSurveys.has(ref.id) && current?.phase === phase

@@ -3,7 +3,8 @@ import { checkCourseSurveyCoverage } from "../../../lib/money-lab/course-survey-
 
 const item = {
   id: "next-step-confidence", contextId: "budget-skill-v1", prompt: "How confident are you making a simple budget?",
-  choices: [{ id: "not-yet", label: "Not yet confident" }, { id: "confident", label: "Confident" }],
+  choices: [{ id: "not-yet", label: "Not yet confident", rank: 0 }, { id: "confident", label: "Confident", rank: 1 },
+    { id: "prefer-not", label: "Prefer not to answer", rank: null }],
 };
 
 function fixture() {
@@ -59,11 +60,13 @@ describe("before/after course survey coverage", () => {
     }] }).issues.map(i => i.code)).toEqual(["invalid-before", "invalid-after"]);
   });
 
-  it("requires exactly matching wording, item ID, context and ordered choices for gain", () => {
+  it("requires matching wording, item ID, context, ordered choices and ranks for gain", () => {
     for (const altered of [
       { ...item, id: "other" }, { ...item, contextId: "different-context" },
       { ...item, prompt: "How useful was the class?" }, { ...item, choices: [...item.choices].reverse() },
-      { ...item, choices: [item.choices[0], { ...item.choices[1], label: "Mastered" }] },
+      { ...item, choices: item.choices.map((c, i) => i === 1 ? { ...c, label: "Mastered" } : c) },
+      { ...item, choices: item.choices.map((c, i) => i === 1 ? { ...c, rank: 99 } : c) },
+      { ...item, choices: item.choices.map(c => c.rank === null ? { ...c, rank: 2 } : c) },
     ]) {
       const input = fixture();
       input.currentSurveys[1].comparableItems = [altered];
@@ -74,5 +77,45 @@ describe("before/after course survey coverage", () => {
         ...input.mappings[0], outcomes: { kind: "separate" },
       }] }).ok).toBe(true);
     }
+  });
+  it("rejects an identically malformed scale in both phases", () => {
+    for (const invalid of [
+      [0, 0, null], [0, null, null], [-1, 1, null], [0, 1.5, null],
+    ]) {
+      const input = fixture();
+      const malformed = { ...item, choices: item.choices.map((c, i) => ({ ...c, rank: invalid[i] })) };
+      input.currentSurveys.forEach(survey => { survey.comparableItems = [malformed]; });
+      expect(checkCourseSurveyCoverage(input).issues).toEqual([
+        { code: "invalid-gain-pair", courseSlug: "example-course" },
+      ]);
+    }
+  });
+});
+
+describe("coverage is bound to the exact course catalog", () => {
+  it("holds an orphan mapping without hiding the actual uncovered course", () => {
+    const input = fixture();
+    input.mappings[0].courseSlug = "retired-course";
+    const report = checkCourseSurveyCoverage(input);
+    expect(report.ok).toBe(false);
+    expect(report.issues).toEqual(expect.arrayContaining([
+      { code: "unknown-mapped-course", courseSlug: "retired-course" },
+      { code: "missing-mapping", courseSlug: "example-course" },
+    ]));
+    expect(report.issues).toHaveLength(2);
+  });
+  it("does not count a staging mapping towards published coverage", () => {
+    const input = fixture();
+    input.mappings[0].courseSlug = "preview-course";
+    expect(checkCourseSurveyCoverage(input)).toMatchObject({ok:false,publishedCount:1,
+      issues:[{code:"missing-mapping",courseSlug:"example-course"}]});
+  });
+  it("fails on contradictory staging mappings even when published coverage is otherwise valid", () => {
+    const input = fixture();
+    const staging = {...input.mappings[0],courseSlug:"preview-course"};
+    input.mappings.push(staging,staging);
+    expect(checkCourseSurveyCoverage(input).issues).toEqual([
+      {code:"duplicate-mapping",courseSlug:"preview-course"},
+    ]);
   });
 });
