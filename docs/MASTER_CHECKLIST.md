@@ -215,3 +215,11 @@ Trust reads and trust/timeline/opportunity repository writes now reject database
 ## Owner-reported onboarding regression recovery
 
 History confirms that July 24 consolidation deleted the richer /onboarding page without porting its sport-specific menus. Recovery candidate reuses its original 17-sport catalog inside canonical /start and profile editing, preserves custom and legacy saved values, resets position only on explicit sport changes, and corrects saved-draft status after activation failure. See [feature preservation inventory](audits/ONBOARDING_FEATURE_PRESERVATION.md). Full historical profile-field parity and production onboarding completion remain open; missing production PBOS configuration is still a reproduced blocker.
+
+## Back office · Dec 20, 2026
+Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) and [data controls](DATABASE.md).
+- [x] Organize the 14 requested workspaces by task, separate verification and preserve its actions.
+- [ ] Pass isolated operator routing, phone width, case lifecycle, report and revocation tests.
+- [ ] Review migration against hosted schema before applying it. Require independent PR review and deployment checks.
+- [ ] Verify support login, records, navigation, exports and sign-out on the approved deployment.
+- [ ] Review additional institutional editing, role provisioning, curriculum publishing and mailbox integrations separately from read access. Keep billing and privileges unchanged.

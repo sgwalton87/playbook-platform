@@ -32,7 +32,7 @@ describe("Phase 14 Founder Dashboard convergence", () => {
   });
 
   it("composes canonical operator surfaces instead of shadow data stores", () => {
-    for (const route of ["/studio", "/studio/beta-34-audit", "/analytics", "/admin", "/admin/moderation"]) {
+    for (const route of ["/studio", "/studio/beta-34-audit", "/admin?area=reports", "/admin", "/admin/moderation"]) {
       expect(page).toContain(`href: \"${route}\"`);
     }
     expect(page).toContain("Founder visibility does not create founder-owned copies of platform data.");

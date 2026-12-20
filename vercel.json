@@ -11,6 +11,7 @@
       "agent/genesis-048-requirement-men-03-1c313d5f1c": false,
       "agent/pbos-queue-*": false,
       "fix/back-office-login-dec20": false,
+      "feat/office-dec20": false,
       "main": false,
       "fix/recovery-browser-dec20": false,
       "security/m01-session-privacy-dec19": false,

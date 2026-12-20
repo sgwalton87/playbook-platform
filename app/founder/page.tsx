@@ -14,9 +14,9 @@ import {
 
 const founderCapabilities = [
   { label: "Project Intelligence", title: "See what Playbook is actually building", body: "Use Studio and PBOS audit evidence to inspect canonical capabilities, dependencies, route truth, and release readiness without relying on stale tracker percentages.", href: "/studio", action: "Open Project Intelligence", owner: "PBOS + Studio" },
-  { label: "Analytics", title: "Measure platform outcomes and adoption", body: "Open the shared Analytics surface for platform-level measurement. Founder reporting consumes shared analytics rather than creating a private telemetry system.", href: "/analytics", action: "Open Analytics", owner: "Analytics service" },
+  { label: "Analytics", title: "Measure platform outcomes and adoption", body: "Open the shared Analytics surface for platform-level measurement. Founder reporting consumes shared analytics rather than creating a private telemetry system.", href: "/admin?area=reports", action: "Open Analytics", owner: "Analytics service" },
   { label: "User Management", title: "Govern people through platform authority", body: "User administration stays behind platform-operator authorization. Identity, role evidence, permissions, and relationships remain owned by their canonical services.", href: "/admin", action: "Open Admin Center", owner: "Identity + Admin" },
-  { label: "Verification", title: "Review evidence with human authority", body: "Operate the canonical verification queue for role evidence and Marketplace publication boundaries. Decisions require explicit human review and recorded reasons.", href: "/admin", action: "Open Verification Review", owner: "Verification service" },
+  { label: "Verification", title: "Review evidence with human authority", body: "Operate the canonical verification queue for role evidence and Marketplace publication boundaries. Decisions require explicit human review and recorded reasons.", href: "/admin/verification", action: "Open Verification Review", owner: "Verification service" },
   { label: "Moderation", title: "Protect community trust", body: "Use the shared moderation workflow for reports and safety actions so Feed, Messaging, and Network do not invent separate enforcement systems.", href: "/admin/moderation", action: "Open Moderation", owner: "Moderation service" },
   { label: "Feature Flags", title: "Inspect capability readiness before exposure", body: "Feature exposure is treated as governed release configuration. Studio is the current inspection surface; no user-facing feature is represented as enabled without release evidence.", href: "/studio", action: "Inspect Feature Readiness", owner: "Release governance" },
   { label: "Bug Tracking", title: "Turn defects into release evidence", body: "The Founder audit surface consolidates known defects, wiring gaps, and acceptance evidence instead of creating an unrelated bug database inside the UI.", href: "/studio/beta-34-audit", action: "Open Audit", owner: "PBOS audit control" },
@@ -41,7 +41,7 @@ export default function FounderPage() {
             <PlaybookButton href="/studio" variant="secondary">Open Studio</PlaybookButton>
             <PlaybookButton href="/studio/beta-34-audit" variant="secondary">Open Platform Audit</PlaybookButton>
             <PlaybookButton href="/admin" variant="secondary">Open Admin Center</PlaybookButton>
-            <PlaybookButton href="/admin#brand-verification-documents" variant="secondary">Verification Documents</PlaybookButton>
+            <PlaybookButton href="/admin/verification#brand-verification-documents" variant="secondary">Verification Documents</PlaybookButton>
           </div>
         </PlaybookHero>
 
@@ -51,7 +51,7 @@ export default function FounderPage() {
           <p style={governanceCopy}>Every metric, review, release decision, architecture view, and operational signal must resolve to its canonical service or repository evidence. This command center is a governed lens over those owners.</p>
         </section>
 
-        <EmailDirectory />
+        <div id="directory"><EmailDirectory /></div>
 
         <PlaybookMetrics>
           <PlaybookMetric label="Founder capabilities" value={String(founderCapabilities.length)} />

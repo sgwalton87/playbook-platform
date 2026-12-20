@@ -109,10 +109,11 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
       home: role?.trim().toLowerCase() === "founder" ? "/founder" : "/admin",
       label: "Platform Administration",
       items: [
-        { label: "Verification Review", href: "/admin", icon: "✓" },
+        { label: "Back office", href: "/admin", icon: "◉" },
+        { label: "Verification Review", href: "/admin/verification", icon: "✓" },
         { label: "Morning review", href: "/admin/morning-review", icon: "☀" },
         { label: "Mission atlas", href: "/admin/mission-atlas", icon: "◎" },
-        { label: "Verification Documents", href: "/admin#brand-verification-documents", icon: "▤" },
+        { label: "Verification Documents", href: "/admin/verification#brand-verification-documents", icon: "▤" },
         { label: "Founder Dashboard", href: "/founder", icon: "◉" },
         SHARED_MESSAGES, SHARED_PROFILE, SHARED_EXPLORE,
       ],
@@ -123,7 +124,8 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
   // An independently authorized reviewer retains the primary learner workspace.
   // isAdmin must originate from the protected profile column, never user metadata.
   const operatorItems: NavItem[] = isAdmin ? [
-    { label: "Verification Review", href: "/admin", icon: "✓" },
+    { label: "Back office", href: "/admin", icon: "◉" },
+        { label: "Verification Review", href: "/admin/verification", icon: "✓" },
     { label: "Morning review", href: "/admin/morning-review", icon: "☀" },
     { label: "Mission atlas", href: "/admin/mission-atlas", icon: "◎" },
     { label: "Founder Dashboard", href: "/founder", icon: "◉" },

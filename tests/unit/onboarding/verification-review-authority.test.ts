@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const migration = readFileSync("supabase/migrations/202608160031_verification_reviewer_authority.sql", "utf8");
 const api = readFileSync("app/api/admin/verification/route.ts", "utf8");
-const admin = readFileSync("app/admin/page.tsx", "utf8");
+const admin = readFileSync("app/admin/verification/page.tsx", "utf8");
 const familyGate = readFileSync("components/role-os/RoleAuthorityGate.tsx", "utf8");
 
 const activationRoutes = [

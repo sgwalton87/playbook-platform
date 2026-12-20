@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "designCanonId": "PGDS-001",
   "repository": "sgwalton87/playbook-platform",
-  "governedRevision": "e53f81c5de1dd12f9a2b3da857797dc7b702f06a",
+  "governedRevision": "a527fb3354d38dbbe08f9bbcd9f9488378bc812c",
   "authoritySources": [
     "docs/design/PLAYBOOK_DESIGN_SYSTEM.md",
     "docs/UI_DESIGN_SYSTEM.md",
@@ -10,7 +10,7 @@
     "app/globals.css",
     "components/shell/UnifiedAppShell.tsx"
   ],
-  "routeCount": 145,
+  "routeCount": 146,
   "state": "TARGET_BOUND_IMPLEMENTATION_PENDING",
   "certificationBoundary": "No visual implementation or approval is inferred.",
   "patterns": {
@@ -158,7 +158,8 @@
     "/tutorial": "workspace",
     "/u/[username]": "detail",
     "/university-os": "dashboard",
-    "/workflows": "workspace"
+    "/workflows": "workspace",
+    "/admin/verification": "operations"
   },
   "requiredStates": [
     "loading",

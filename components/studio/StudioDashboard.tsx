@@ -1,6 +1,7 @@
 "use client";
 
 import { getStudioStatus } from "@/lib/studio/studioStatus";
+import {getBeta31CompletionChecklist} from "@/lib/beta-completion/beta31Checklist";
 import StudioCard from "./StudioCard";
 import StudioHeader from "./StudioHeader";
 import StudioQuickActions from "./StudioQuickActions";
@@ -47,6 +48,12 @@ export default function StudioDashboard() {
           <p style={body}>Use the Unified Ledger to record milestones, architecture, demos, products, and releases.</p>
         </StudioCard>
       </section>
+      <section id="beta-31">
+        <StudioCard label="Historical reference" title="Beta 3.1 Checklist">
+          <p style={body}>These archived statuses describe Beta 3.1. Use the release report for current results.</p>
+          <ul>{getBeta31CompletionChecklist().map(row=><li key={row.item}>{row.item} · {row.status.replaceAll("_"," ")}</li>)}</ul>
+        </StudioCard>
+      </section>
     </main>
   );
 }
@@ -59,14 +66,14 @@ const main: React.CSSProperties = {
 
 const grid: React.CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
+  gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))",
   gap: 16,
   marginBottom: 18,
 };
 
 const grid2: React.CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))",
+  gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,340px),1fr))",
   gap: 16,
   marginBottom: 18,
 };

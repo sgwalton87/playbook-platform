@@ -160,6 +160,9 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Verify back office on phone and desktop with disposable operator
+        timeout-minutes: 4
+        run: npx playwright test tests/acceptance/profile-recovery-roundtrip.spec.ts --project=chromium --grep "back office authenticates" --trace=off
       - name: Certify Family onboarding profile save and reload first
         timeout-minutes: 6
         run: npx playwright test tests/acceptance/profile-recovery-roundtrip.spec.ts --project=chromium --grep "Family account sees Family onboarding"
