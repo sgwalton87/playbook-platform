@@ -61,6 +61,10 @@ Routes are implemented under `app/`. Page files compose feature experiences, lay
 ## Authentication
 Authentication is Supabase-backed. Client access should use public session-aware clients only for user-permitted operations. Server routes and server components are responsible for privileged decisions, identity verification, and writes that require trusted environment variables.
 
+### Recovery link privacy · December 20, 2026
+
+Playbook OS Engineering maintains the [recovery page](../app/reset-password/page.tsx). On mount it replaces the current history entry with the bare path before processing a recovery credential or presenting another CAPTCHA. The callback still requires the original PKCE verifier or a valid recovery token hash. Unsupported token fragments and ambiguous links cannot open the password form. Removing the URL parameters does not erase the original network request or control provider logs. [Disposable browser tests](../tests/acceptance/trusted-local-scholar.spec.ts) check the final address using boolean assertions to avoid recording links.
+
 ### Recovery across browsers
 
 Email confirmation can succeed before the browser exchanges its one-time code. Only the browser that requested recovery holds the PKCE verifier. If exchange fails, explain how to start again on the intended device. Keep the password form closed, require a new security check and never resend automatically. A confirmed email alone does not prove a password update or back-office session.

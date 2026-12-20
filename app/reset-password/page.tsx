@@ -4,7 +4,6 @@ import { screenNewPassword } from "@/lib/auth/screenNewPassword";
 
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import {
   buildPasswordResetRedirectUrl,
@@ -32,10 +31,7 @@ export default function ResetPasswordPage() {
 }
 
 function ResetPasswordContent() {
-  const params = useSearchParams();
-  const hasRecoveryParameters =
-    params.has("error") || params.has("error_code") || params.has("code") || params.has("token_hash") || params.get("type") === "recovery";
-  const [state, setState] = useState<RecoveryState>(hasRecoveryParameters ? "verifying" : "request");
+  const [state, setState] = useState<RecoveryState>("verifying");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -69,10 +65,29 @@ function ResetPasswordContent() {
     });
 
     async function establishRecoverySession() {
-      if (!active || !hasRecoveryParameters) return;
+      if (!active) return;
+      // Read once after mount. Subscribing to useSearchParams here would cancel
+      // the exchange when Next synchronizes the cleaned history entry.
+      const { pathname, search, hash: fragment } = window.location;
+      if (!search && !fragment) {
+        setState("request");
+        return;
+      }
+      const params = new URLSearchParams(search);
+      try {
+        window.history.replaceState(null, "", pathname);
+      } catch {
+        // Leave the credential-bearing entry before showing a new challenge.
+        window.location.replace(pathname);
+        return;
+      }
+      const fragmentParams = new URLSearchParams(fragment.slice(1));
+      const invalidFragment = ["access_token", "refresh_token", "code", "token_hash", "error", "error_code"]
+        .some(key => fragmentParams.has(key));
       const hash = params.get("token_hash");
       const code = params.get("code");
-      if (params.has("error") || params.has("error_code") ||
+      if (invalidFragment || params.has("error") || params.has("error_code") ||
+          params.getAll("type").length > 1 ||
           params.getAll("code").length + params.getAll("token_hash").length !== 1 ||
           (params.has("type") && params.get("type") !== "recovery") || (!hash && !code)) {
         invalidateRecovery();
@@ -107,7 +122,7 @@ function ResetPasswordContent() {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [hasRecoveryParameters, params]);
+  }, []);
 
   async function requestReset(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
