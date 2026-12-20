@@ -112,7 +112,8 @@ export default function AdminPage() {
     try {
       const recordReview = await supabase.rpc("can_review_record_publication");
       if (revision.current === current) {
-        setCanReviewRecord(!recordReview.error && recordReview.data === true);
+        const recordAuthority: unknown = recordReview.data;
+        setCanReviewRecord(!recordReview.error && recordAuthority === true);
       }
     } catch {
       if (revision.current === current) setCanReviewRecord(false);
