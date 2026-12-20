@@ -233,6 +233,8 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     expect((await response).ok()).toBe(true);
     await expect(page.getByText(/If an account matches that email/)).toBeVisible();
   };
+  // Only assert a boolean so a failure cannot print recovery credentials.
+  const cleanRecoveryAddress = (url: string) => url === new URL("/reset-password", app).href;
   let unused = "";
   await step("recovery-mail","Local recovery received by the fictional account in Mailpit.",async ()=>{
     await requestRecovery();
@@ -248,6 +250,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     expect(redirect.searchParams.get("error_code") ??
       new URLSearchParams(redirect.hash.slice(1)).get("error_code")).toBe("otp_expired");
     await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    expect(cleanRecoveryAddress(page.url())).toBe(true);
     await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/login/);
@@ -271,6 +274,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       const tab = await other.newPage();
       await tab.goto(otherLink, { waitUntil: "domcontentloaded" });
       await expect(tab.getByText(/Request a fresh link here/)).toBeVisible();
+      expect(cleanRecoveryAddress(tab.url())).toBe(true);
       await expect(tab.getByLabel("New password", { exact: true })).toHaveCount(0);
       await expect(tab.getByRole("button", { name: "Send reset link" })).toBeDisabled();
       await tab.goto("/dashboard");
@@ -289,6 +293,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await page.goto(link);
     const updated=randomBytes(24).toString("base64url")+"Aa1!";
     await page.getByLabel("New password",{exact:true}).fill(flagged);
+    expect(cleanRecoveryAddress(page.url())).toBe(true);
     await page.getByLabel("Confirm new password",{exact:true}).fill(flagged);
     await page.getByRole("button",{name:"Update password"}).click();
     await expect(page.getByText(/This password appeared in a data breach/)).toBeVisible();
@@ -298,6 +303,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await expect(page.getByText("Password updated",{exact:true})).toBeVisible();
     await page.goto(link);
     await expect(page.getByLabel("Email",{exact:true})).toBeVisible();
+    expect(cleanRecoveryAddress(page.url())).toBe(true);
     await expect(page.getByLabel("New password",{exact:true})).toHaveCount(0);
     await login(updated);
     await expect(page).toHaveURL(new URL("/dashboard",app).href);
