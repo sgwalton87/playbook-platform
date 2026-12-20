@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { assertLocalSyntheticAuthTarget } from "./assertLocalSyntheticAuthTarget.mjs";
 import { assertM05RecordDraft } from "./assertM05RecordDraft";
 
-export function missionChecks(page:Page, owner:string) {
+export function missionChecks(page:Page, owner:string, secondOwner:()=>Promise<string>) {
   assertLocalSyntheticAuthTarget();
   if (!process.env.PBOS_QA_JOURNEY_FILE || process.env.NEXT_PUBLIC_SUPABASE_URL !== "http://127.0.0.1:54321" ||
       new URL(page.url()).origin !== "http://127.0.0.1:3000" || !/^[a-f0-9-]{36}$/.test(owner)) throw Error("Isolation required");
@@ -108,7 +108,9 @@ export function missionChecks(page:Page, owner:string) {
         (select json_agg(c order by id) from public.coin_ledger c),(select json_agg(b order by id) from public.achievement_badges b))`);
       sql(`insert into public.learning_credentials(id,user_id,credential_name,course_slug)
         select case when row_number() over(order by slug)=1 then '${target}' else '${sibling}' end::uuid,
-        '${owner}','${name}',slug from public.learning_courses order by slug limit 2;
+        '${owner}','${name}',slug from public.learning_courses where status='published' order by slug limit 2;
+        insert into public.achievement_badges(user_id,badge_key,badge_name,description,source_type,source_id)
+        select user_id,'fixture','Fictional course badge','Fixture','course',course_slug from public.learning_credentials where id='${target}';
         insert into credential_governance.credential_issuer_bindings values ('${target}','${issuer}');`);
       const before=rewards();
       for(const version of [0,1,2]){
@@ -137,15 +139,62 @@ export function missionChecks(page:Page, owner:string) {
         }
         const evidence=await page.request.get("/api/scholarships/evidence",{headers:{"x-record-owner":owner}});
         expect(evidence.status()).toBe(200);
-        expect((await evidence.json()).credentials.filter((label:string)=>label===name)).toHaveLength(withdrawn?1:2);
+        const projection=await evidence.json();
+        expect(projection.badges.includes("Fictional course badge")).toBe(!withdrawn);
+        expect(projection.credentials.filter((label:string)=>label===name)).toHaveLength(withdrawn?1:2);
         for(const [path,selector] of [["/certificates","article"],["/transcript","tr"]]){
           await page.goto(path);
           const rows=page.locator(selector).filter({hasText:name});
           await expect(rows).toHaveCount(2);
           await expect(rows.filter({hasText:"Withdrawn"})).toHaveCount(withdrawn?1:0);
         }
+        await page.goto("/badges");
+        const badge=page.getByRole("article").filter({hasText:"Fictional course badge"});
+        await expect(badge).toContainText(withdrawn?"Certificate withdrawn.":"Certificate active at load.");
+        await badge.getByRole("link",{name:"View course"}).click();
+        await expect(page.getByText(withdrawn?"Credential withdrawn":"Credential issued",{exact:true}).first()).toBeVisible();
+        await page.goto("/courses");
+        await expect(page.getByText("Credential withdrawn",{exact:true})).toHaveCount(withdrawn?1:0);
+        await expect(page.getByText("Credential earned",{exact:true})).toHaveCount(withdrawn?1:2);
         expect(rewards()).toBe(before);
       }
+    },
+    async isolation(){
+      const other=await secondOwner();
+      if(!/^[a-f0-9-]{36}$/.test(other) || other===owner) throw Error("Invalid identity");
+      sql(`begin;
+        insert into public.profiles(id,role) values ('${other}','scholar') on conflict(id) do nothing;
+        with r as (insert into public.playbook_records(profile_id,summary) values ('${other}','Other private content') returning id)
+        insert into public.achievements(record_id,title) select id,'Other private content' from r;
+        insert into public.achievements(record_id,title) select id,'Paged award '||n from public.playbook_records
+          cross join generate_series(1,101) n where ${active};
+        insert into public.student_activities(student_id,activity_name,reflection) values
+          ('${owner}','Fictional activity','Excluded reflection'),('${other}','Other private content',null);
+        insert into public.ag_progress(user_id,subject,subject_name) values
+          ('${owner}','Fictional subject','Example'),('${other}','Other private content','Example');
+        insert into public.achievement_badges(user_id,badge_key,badge_name,description,source_type,source_id)
+          values ('${other}','other','Other private content','Example','event','example');
+        insert into public.learning_credentials(user_id,course_slug,credential_name)
+          select '${other}',slug,'Other private content' from public.learning_courses limit 1;
+        commit;`);
+      const path="/api/record/export";
+      expect((await page.request.get(path,{headers:{"x-record-owner":other}})).status()).toBe(403);
+      const response=await page.request.get(path,{headers:{"x-record-owner":owner}});
+      expect(response.status()).toBe(200);
+      const data=await response.json();
+      expect(JSON.stringify(data)).not.toMatch(/Other private content|Excluded reflection/);
+      for (const [key,table,condition] of [
+        ["achievements","achievements",`deleted_at is null and record_id in(select id from public.playbook_records where ${active})`],
+        ["activities","student_activities",`student_id='${owner}'`],
+        ["requirements","ag_progress",`user_id='${owner}'`],
+        ["credentials","learning_credentials",`user_id='${owner}'`],
+        ["badges","achievement_badges",`user_id='${owner}'`],
+      ]){
+        const ids=sql(`select id from public.${table} where ${condition} order by id`).split("\n");
+        expect(ids[0]).toBeTruthy();
+        expect(data[key].map((row:{sourceId:string})=>row.sourceId)).toEqual(ids);
+      }
+      expect(data.achievements.length).toBeGreaterThan(100);
     },
     async scholarships(){
       const partner=randomUUID();

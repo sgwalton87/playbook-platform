@@ -218,7 +218,11 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       onboarding_data: { first_name: "Returned" } });
   });
   await step("career-export", "The signed-in Scholar exported only the selected career goal and undid the choice.", () => assertCareerExport(page));
-  const checks=missionChecks(page,userId);
+  const checks=missionChecks(page,userId,async ()=>{
+    const {data,error}=await admin.auth.admin.createUser({email:`other-${randomUUID()}@example.com`,email_confirm:true});
+    if(error || !data.user) throw Error("Second disposable identity unavailable");
+    return data.user.id;
+  });
   const failures:string[]=[];
   for (const [key,detail,check] of [
     ["record-setup","Disposable Scholar Record and distinct achievements.",checks.seed],
@@ -227,6 +231,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     ["record-export","Owner export matched source IDs and denied conflicting scope.",checks.exportRecord],
     ["share-revocation","Owner revoked the exact share and anonymous readback denied access.",checks.revoke],
     ["standing","Fictional history across owner exports, scholarship evidence, certificates and transcript with reward snapshot.",checks.standing],
+    ["export-isolation","Two owners, all five exported collections, private exclusions and pagination.",checks.isolation],
     ["scholarships","Signed-in catalog, deadlines, search and exact workspace handoff.",checks.scholarships],
   ] as const) {
     try { await step(key,detail,check); } catch { failures.push(key); }
