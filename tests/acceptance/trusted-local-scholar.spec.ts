@@ -1,3 +1,4 @@
+import { missionChecks } from "./helpers/missionReadback";
 import { assertCareerExport } from "./helpers/assertCareerExport";
 import { randomBytes, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -216,5 +217,17 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       onboarding_data: { first_name: "Returned" } });
   });
   await step("career-export", "The signed-in Scholar exported only the selected career goal and undid the choice.", () => assertCareerExport(page));
+  const checks=missionChecks(page,userId);
+  const failures:string[]=[];
+  for (const [key,detail,check] of [
+    ["record-setup","Disposable Scholar Record and distinct achievements.",checks.seed],
+    ["record-draft","Suggestion decisions and reload preserved the saved Record.",checks.draft],
+    ["record-save","Save, replay, stale rejection, receipt and durable readback.",checks.save],
+    ["record-export","Owner export matched source IDs and denied conflicting scope.",checks.exportRecord],
+    ["scholarships","Signed-in catalog, deadlines, search and exact workspace handoff.",checks.scholarships],
+  ] as const) {
+    try { await step(key,detail,check); } catch { failures.push(key); }
+  }
+  expect(failures).toEqual([]);
   expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });
