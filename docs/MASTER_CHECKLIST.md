@@ -227,3 +227,7 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 - [ ] Review migration against hosted schema before applying it. Require independent PR review and deployment checks.
 - [ ] Verify support login, records, navigation, exports and sign-out on the approved deployment.
 - [ ] Review additional institutional editing, role provisioning, curriculum publishing and mailbox integrations separately from read access. Keep billing and privileges unchanged.
+
+### M01 isolated Auth alternative · December 20, 2026
+
+The M01 isolated Auth enforcement workflow starts a fresh local database and a loopback Auth service with breach checks and fail-closed lookup enabled. It supplies disposable credentials only. Require an explicit pwned rejection and successful controls. No hosted keys, project links or production data. This experiment does not authorize a provider change or count as hosted recovery, timeout, privacy or independent acceptance.
