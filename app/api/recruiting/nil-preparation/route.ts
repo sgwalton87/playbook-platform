@@ -1,3 +1,4 @@
+import { loadSingleCourseCredentialRecord } from "@/lib/scholar/course-credential-records";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
 import {
@@ -31,12 +32,12 @@ export async function GET() {
       supabase.from("learning_courses").select("slug,status").in("slug", ["money-in-the-game", "nil-readiness-for-athletes"]),
       supabase.from("learning_modules").select("course_slug,module_key,required").eq("course_slug", "money-in-the-game"),
       supabase.from("learning_module_progress").select("module_key").eq("user_id", user.id).eq("course_slug", "money-in-the-game"),
-      supabase.from("learning_credentials").select("id").eq("user_id", user.id).eq("course_slug", "money-in-the-game").limit(1),
+      loadSingleCourseCredentialRecord(supabase, user.id, "money-in-the-game", "id"),
       supabase.from("nil_deals").select("contract_status,disclosure_status").eq("scholar_id", user.id),
       supabase.from("nil_preparation_reviews").select("dimension,review_status,reflection,reviewed_at").eq("scholar_id", user.id),
     ]);
 
-    const error = profileResult.error || athleteResult.error || mediaResult.error || coursesResult.error || modulesResult.error || progressResult.error || credentialsResult.error || dealsResult.error || reviewsResult.error;
+    const error = profileResult.error || athleteResult.error || mediaResult.error || coursesResult.error || modulesResult.error || progressResult.error || dealsResult.error || reviewsResult.error;
     if (error) throw new Error(error.message);
 
     const profile = profileResult.data;
@@ -65,7 +66,7 @@ export async function GET() {
       learning: {
         moneyInTheGameRequiredModules: requiredModules.length,
         moneyInTheGameCompletedModules: completedRequired.size,
-        moneyInTheGameCredential: (credentialsResult.data || []).length > 0,
+        moneyInTheGameCredential: credentialsResult?.standing === "active",
         nilReadinessCourseStatus: nilCourse?.status === "published"
           ? "published"
           : nilCourse?.status === "coming_soon"

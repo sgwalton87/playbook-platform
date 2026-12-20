@@ -32,7 +32,7 @@ function setup(mode="normal"){
       }};
     return q;
   };
-  current.mockResolvedValue({user:{id:"owner"},supabase:{from}});
+  current.mockResolvedValue({user:{id:"owner"},supabase:{from,rpc:async()=>({data:[]})}});
   return filters;
 }
 it("downloads all pages with owner filters, zero hours and no raw private fields",async()=>{

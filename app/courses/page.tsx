@@ -10,7 +10,7 @@ type Course = {
   status:"published"|"coming_soon"; xp_per_module:number; coins_per_module:number;
   course_xp_bonus:number; course_coin_bonus:number; certificate_name:string;
   moduleCount:number; completedModules:number; completed:boolean;
-  credential:{id:string;credential_name:string;issued_at:string}|null;
+  credential:{id:string;credential_name:string;issued_at:string;standing:"active"|"withdrawn"}|null;
 };
 type CatalogResponse={courses?:Course[];error?:string};
 
@@ -96,7 +96,7 @@ export default function CoursesPage(){
             <p style={copy}>{course.description}</p>
             <div style={progressTrack}><div style={{...progressFill,width:`${percent}%`}}/></div>
             <div style={progressMeta}><span>{course.completedModules}/{course.moduleCount} modules</span><strong>{percent}%</strong></div>
-            <div style={rewardRow}><PlaybookPill>+{course.xp_per_module} XP/module</PlaybookPill><PlaybookPill>+{course.coins_per_module} coins/module</PlaybookPill>{course.credential&&<PlaybookPill>Credential earned</PlaybookPill>}</div>
+            <div style={rewardRow}><PlaybookPill>+{course.xp_per_module} XP/module</PlaybookPill><PlaybookPill>+{course.coins_per_module} coins/module</PlaybookPill>{course.credential&&<PlaybookPill>{course.credential.standing === "withdrawn" ? "Credential withdrawn" : "Credential earned"}</PlaybookPill>}</div>
             <Link href={`/courses/${course.slug}`} style={primaryLink}>{course.completed?"Review course":course.completedModules?"Continue":"Start course"} →</Link>
           </PlaybookCard>;
         })}

@@ -27,7 +27,7 @@ Help Scholars select and communicate relevant, truthful experience for an opport
 - **APIs/database:** portfolio-share and application-workspace routes/tables in [`app/api/portfolio/shares/route.ts`](../../app/api/portfolio/shares/route.ts), [`app/api/application-workspaces/route.ts`](../../app/api/application-workspaces/route.ts), and the application toolkit migrations.
 
 ## Current Capabilities and Limitations
-The repository can assemble reusable Scholar data for applications. The mapper currently accepts legacy/permissive shapes, supplies a generic fallback headline, reduces items to names/titles, and does not carry verification, provenance, dates, outcomes, audience, or tailoring rationale. A complete resume lifecycle and canonical resume API are not evidenced.
+The repository can assemble reusable Scholar data for applications. The owner-scoped application projection retains source IDs and supplied issuance dates for certificates and evidence, skips explicitly withdrawn certificates and revoked evidence, and does not treat legacy entries as independently verified. The plain-text résumé still shows titles only and publishes neither these IDs nor raw evidence. It does not add a verified label, tailoring rationale, or an institution-facing verification workflow. A complete resume lifecycle and canonical resume API are not evidenced.
 
 ## Required Extensions
 - Replace loose input at the boundary with the existing typed Record projection.

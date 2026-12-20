@@ -42,7 +42,7 @@ export function buildExperienceRecord(input: RawExperienceInput, index = 0): Exp
     endDate: input.endDate || input.end_date || null,
     issuedAt: input.issued_at || null,
     createdAt: input.created_at || null,
-    verified: Boolean(input.verified || kind === "certification"),
+    verified: input.verified === true,
     skills: input.skills || [],
     reflection: input.reflection || null,
     outcome: input.outcome || input.outcomes || null,
