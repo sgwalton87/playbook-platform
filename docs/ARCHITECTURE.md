@@ -342,3 +342,6 @@ Login, check-email, callback and reset responses suppress the Referer header on 
 Playbook OS Engineering · December 20, 2026 · [Release process](RELEASE_PROCESS.md)
 
 The password and verified callback paths route an active stored admin profile with the administrator flag to /admin. Public registration and user metadata cannot select this destination. Routing creates no grants. The platform operator checks and database reviewer policies still govern access. District administration remains separate.
+
+### Back office · Dec 20, 2026
+Playbook Engineering owns /admin. Its operator-only layout replaces the overlapping product navigation on admin pages. Overview, people, verification, schools, universities, partners, learning, events, opportunities, communications, cases, reporting, security and PBOS share a searchable directory. Existing review APIs and publication controls stay authoritative at /admin/verification. Support work is separate from scholar messages. Reports export only summary values. Workshop accounts require the server flag. A missing data service shows an error and leaves the directory usable. See [migration notes](DATABASE.md) and [release checklist](MASTER_CHECKLIST.md).

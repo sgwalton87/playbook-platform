@@ -57,8 +57,8 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
   const roleNav = useMemo(() => getRoleNavigation(profile?.profile_mode, profile?.role, profile?.is_admin === true && profile?.is_active === true), [profile?.profile_mode, profile?.role, profile?.is_admin, profile?.is_active]);
   const founderNav = useMemo(() => {
     if (!(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true))) return [];
-    return FOUNDER_NAV;
-  }, [profile?.role, profile?.is_admin, profile?.is_active]);
+    return isPlatformOperatorRole(profile?.role) ? [] : FOUNDER_NAV.filter(item=>!roleNav.items.some(link=>link.href===item.href));
+  }, [profile?.role, profile?.is_admin, profile?.is_active, roleNav.items]);
 
   if (!shouldUseAppShell(pathname || "/")) return <>{children}</>;
   if (AUTH_FULLSCREEN_ROUTES.some((route) => pathname === route || pathname.startsWith(route + "/"))) return <>{children}</>;
