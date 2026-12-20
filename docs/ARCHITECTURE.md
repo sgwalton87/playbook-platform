@@ -322,3 +322,11 @@ Learning Engineering owns this optional College Application Playbook activity. S
 ### Workshop finance routes
 
 The admin register and the private invitation use same-origin JSON POST requests to `/api/workshop-finance`. Staff identity comes from the server session. The one-use invitation travels in the URL fragment and is verified server-side. The separate `/api/workshop-reconcile` POST accepts only a scheduler bearer credential and selects an existing invoice in the database. It accepts no invoice fields. Responses use private, no-store caching. See the [workshop release procedure](releases/workshop-finance.md).
+
+## New password screening
+
+Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
+
+Signup and password reset check new passwords only on submission. The browser sends the first five hexadecimal characters of a SHA-1 digest to the [Pwned Passwords range service](https://haveibeenpwned.com/API/v3#PwnedPasswords) with padding requested, no credentials and no referrer. The service can see the client IP and prefix. The browser compares suffixes locally. A match, timeout or unusable result stops the submission. Existing sign-in remains available. Isolated tests simulate range responses.
+
+This control covers the Playbook forms only. Before launch, require provider enforcement or demonstrate equivalent server enforcement for every password write, including direct Auth requests. Verify production availability, privacy disclosures and recovery on the release revision.

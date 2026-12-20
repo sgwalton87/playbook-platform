@@ -1,3 +1,4 @@
+import { mockPasswordRange } from "./helpers/passwordRange";
 import { assertRecordPermissions } from "./helpers/assertRecordPermissions";
 import { assertCareerExport } from "./helpers/assertCareerExport";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
@@ -48,6 +49,7 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
       await page.getByRole("button").filter({ has: page.locator("strong").getByText(pathway.label, { exact: true }) }).click();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), { message: "Signup must fit the viewport" }).toBe(true);
       await page.getByLabel("Email", { exact: true }).fill(email);
+      await mockPasswordRange(page);
       await page.getByLabel("Password", { exact: true }).fill(password);
       await solveLocalCaptcha(page);
       const signupResponse = page.waitForResponse(response =>
