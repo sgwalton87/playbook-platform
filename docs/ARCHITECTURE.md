@@ -336,3 +336,9 @@ This control covers the Playbook forms only. Before launch, require provider enf
 Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
 
 Login, check-email, callback and reset responses suppress the Referer header on outgoing requests, reject framing and disable MIME sniffing. This limits disclosure of query parameters to subresources. It does not remove incoming request URLs from infrastructure logs. Verify these headers on the deployed revision. The disposable Scholar journey exercises the inactivity warning, keyboard focus, extension, expiration and denial of a subsequent dashboard visit using the browser clock. It makes no claim about provider-wide session revocation.
+
+## Back office sign-in
+
+Playbook OS Engineering · December 20, 2026 · [Release process](RELEASE_PROCESS.md)
+
+The password and verified callback paths route an active stored admin profile with the administrator flag to /admin. Public registration and user metadata cannot select this destination. Routing creates no grants. The platform operator checks and database reviewer policies still govern access. District administration remains separate.

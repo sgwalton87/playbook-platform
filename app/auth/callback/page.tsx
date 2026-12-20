@@ -1,5 +1,6 @@
 "use client";
 
+import { isBackOfficeProfile } from "@/lib/auth/login";
 import { Suspense, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -98,13 +99,18 @@ function AuthCallbackContent() {
 
       const { data: existing, error: profileReadError } = await supabase
         .from("profiles")
-        .select("id,onboarding_completed,profile_mode,role")
+        .select("id,onboarding_completed,profile_mode,role,is_admin,is_active")
         .eq("id", data.user.id)
         .maybeSingle();
 
       if (profileReadError) {
         console.error("Auth profile lookup failed.");
         window.location.replace("/login?error=profile_unavailable");
+        return;
+      }
+
+      if (isBackOfficeProfile(existing)) {
+        window.location.replace("/admin");
         return;
       }
 

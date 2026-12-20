@@ -52,3 +52,16 @@ describe("login authority routing", () => {
     expect(getLoginErrorMessage()).not.toMatch(/user|account exists|supabase/i);
   });
 });
+
+describe("back office login", () => {
+  const profile = {role:"admin", profile_mode:null, onboarding_completed:true, is_active:true, is_admin:true};
+  it("uses the stored active platform role despite conflicting metadata", () => {
+    expect(getLoginDestination(profile, "scholar")).toBe("/admin");
+  });
+  it("rejects unsigned role hints and incomplete grants", () => {
+    expect(() => getLoginDestination(null,"admin")).toThrow();
+    expect(() => getLoginDestination({...profile,is_active:false})).toThrow();
+    expect(() => getLoginDestination({...profile,is_admin:false})).toThrow();
+    expect(getLoginDestination({...profile,role:"district"},"admin")).toBe("/district-os");
+  });
+});
