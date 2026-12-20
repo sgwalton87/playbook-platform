@@ -190,6 +190,10 @@ jobs:
               if [[ "$f" = */20261217064800_application_workspace_create_receipt.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-workspace.sql
               fi
+              if [[ "$f" = */20261217012000_support_context_invalidations.sql ]]; then
+                echo "701fc8c10f9aa0b4c442a9721bf994805b3ed9a161e120e99acdb7e330d3efa6  $f" | sha256sum -c -
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-support-context.sql
+              fi
               if [[ "$f" = */20261216214000_feed_withdrawal.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
                   -v withdrawal="$f" -v revocation="$RUNNER_TEMP/upgrade/20261217015500_private_feed_session_revocation.sql" \
@@ -381,6 +385,16 @@ jobs:
       - name: Certify governed Mentor validation commands
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/mentor_validation_command_preflight.sql
+      - name: Prepare isolated Realtime runtime
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify supporter-only Realtime delivery on disposable Supabase
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          timeout 120 node scripts/qa/support-realtime.mjs
       - name: Stop isolated local Supabase
         if: always()
         run: supabase stop --no-backup
