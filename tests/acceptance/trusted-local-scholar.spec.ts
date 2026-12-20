@@ -47,8 +47,8 @@ async function captureConfirmation(email: string, db: URL, app: URL, kind: "sign
   return confirmation;
 }
 
-test("registered Scholar verifies locally and returns to the persisted Scholar profile", async ({ page, context }) => {
-  test.setTimeout(300_000);
+test("registered Scholar verifies locally and returns to the persisted Scholar profile", async ({ page, context, browser }) => {
+  test.setTimeout(420_000);
   const evidenceFile = required("PBOS_QA_JOURNEY_FILE");
   const app = new URL(required("PLAYWRIGHT_BASE_URL"));
   const db = new URL(required("NEXT_PUBLIC_SUPABASE_URL"));
@@ -252,9 +252,39 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/login/);
   });
+  let otherLink = "";
+  await step("recovery-other-browser", "A separate browser without the verifier showed retry instructions, denied access and did not resend.", async () => {
+    await requestRecovery();
+    otherLink = await captureConfirmation(email, db, app, "recovery", unused);
+    const other = await browser.newContext({ baseURL: app.origin, serviceWorkers: "block" });
+    try {
+      let resends = 0;
+      await other.route("**/*", route => {
+        const url = new URL(route.request().url());
+        if (url.origin === db.origin && url.pathname === "/auth/v1/recover") {
+          resends++;
+          return route.abort();
+        }
+        const captcha = url.protocol === "https:" && (url.hostname === "hcaptcha.com" || url.hostname.endsWith(".hcaptcha.com"));
+        return url.origin === app.origin || url.origin === db.origin || captcha ? route.continue() : route.abort();
+      });
+      const tab = await other.newPage();
+      await tab.goto(otherLink, { waitUntil: "domcontentloaded" });
+      await expect(tab.getByText(/Request a fresh link here/)).toBeVisible();
+      await expect(tab.getByLabel("New password", { exact: true })).toHaveCount(0);
+      await expect(tab.getByRole("button", { name: "Send reset link" })).toBeDisabled();
+      await tab.goto("/dashboard");
+      await expect(tab).toHaveURL(/\/login/);
+      expect(resends).toBe(0);
+    } finally {
+      await other.close();
+    }
+  });
+  // Respect the disposable provider's resend interval. Use a fresh link for the positive control.
+  await new Promise(resolve => setTimeout(resolve, 65_000));
   await step("recovery-update","Disposable recovery link updated the password, replay denied and new login succeeded.",async ()=>{
     await requestRecovery();
-    const link = await captureConfirmation(email, db, app, "recovery", unused);
+    const link = await captureConfirmation(email, db, app, "recovery", otherLink);
     expect(link === unused).toBe(false);
     await page.goto(link);
     const updated=randomBytes(24).toString("base64url")+"Aa1!";
