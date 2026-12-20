@@ -17,8 +17,9 @@ function target(id:string){
 }
 type OfficeProps = {area:string;finance:boolean;commit?:string};
 
-function accessDenied(response: {status: number; error: {code: string} | null}) {
- return response.status === 401 || response.status === 403 || response.error?.code === "42501";
+function accessDenied({status, error}: {status: number; error: unknown}): boolean {
+ return status === 401 || status === 403 ||
+   (typeof error === "object" && error !== null && "code" in error && error.code === "42501");
 }
 
 export default function Office(props: OfficeProps) {
