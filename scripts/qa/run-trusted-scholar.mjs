@@ -13,7 +13,7 @@ const envNames = ["PATH", "HOME", "CI", "RUNNER_TEMP", "TMPDIR", "PLAYWRIGHT_BRO
   "PLAYWRIGHT_BASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "PBOS_QA_MAIL_URL"];
 const journeyStages = ["registration", "verification", "login", "onboarding", "activation", "dashboard",
   "cross-role-denial", "profile-save", "logout", "return-login", "persistence", "career-export",
-  "record-setup", "record-draft", "record-save", "recovery-mail", "recovery-update"];
+  "record-setup", "record-draft", "record-save", "recovery-mail", "recovery-expiry", "recovery-update"];
 const artifact = resolve("artifacts/trusted-local-scholar/evidence.json");
 
 export function assertTrustedRunner(environment) {
@@ -121,7 +121,9 @@ async function main() {
     await mkdir(join(project, "supabase"));
     await cp("supabase/migrations", join(project, "supabase/migrations"), { recursive: true });
     const projectId = `pbos-scholar-${randomUUID().slice(0, 12)}`;
-    await writeFile(join(project, "supabase/config.toml"), sources.replace(/^project_id = .*$/m, `project_id = "${projectId}"`));
+    await writeFile(join(project, "supabase/config.toml"), sources
+      .replace(/^\[auth\.email\]$/m, "[auth.email]\notp_expiry = 60")
+      .replace(/^project_id = .*$/m, `project_id = "${projectId}"`));
     report.setup[stage] = "PASS";
     await runDisposableLifecycle({
       start: async () => {

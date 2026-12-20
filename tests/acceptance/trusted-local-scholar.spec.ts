@@ -20,7 +20,7 @@ function required(key: string): string {
   return value;
 }
 
-async function captureConfirmation(email: string, db: URL, app: URL, kind: "signup" | "recovery" = "signup"): Promise<string> {
+async function captureConfirmation(email: string, db: URL, app: URL, kind: "signup" | "recovery" = "signup", exclude = ""): Promise<string> {
   const mail = new URL(required("PBOS_QA_MAIL_URL"));
   if (mail.href !== "http://127.0.0.1:54324/") throw new Error("Only the disposable Mailpit inbox is accepted");
   let confirmation = "";
@@ -40,6 +40,7 @@ async function captureConfirmation(email: string, db: URL, app: URL, kind: "sign
           url.searchParams.get("type") !== kind || !url.searchParams.get("token")) continue;
       const redirect = url.searchParams.get("redirect_to");
       if (!redirect || new URL(redirect).origin !== app.origin) continue;
+      if (url.href === exclude) continue;
       confirmation = url.href;
       return true;
     }
@@ -49,7 +50,7 @@ async function captureConfirmation(email: string, db: URL, app: URL, kind: "sign
 }
 
 test("registered Scholar verifies locally and returns to the persisted Scholar profile", async ({ page, context }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const evidenceFile = required("PBOS_QA_JOURNEY_FILE");
   const app = new URL(required("PLAYWRIGHT_BASE_URL"));
   const db = new URL(required("NEXT_PUBLIC_SUPABASE_URL"));
@@ -233,7 +234,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
   ] as const) {
     try { await step(key,detail,check); } catch { failures.push(key); }
   }
-  await step("recovery-mail","Local recovery received by the fictional account in Mailpit.",async ()=>{
+  const requestRecovery = async () => {
     await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
     await context.clearCookies();
     await page.goto("/reset-password");
@@ -243,10 +244,30 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await page.getByRole("button",{name:"Send reset link"}).click();
     expect((await response).ok()).toBe(true);
     await expect(page.getByText(/If an account matches that email/)).toBeVisible();
-    await captureConfirmation(email,db,app,"recovery");
+  };
+  let unused = "";
+  await step("recovery-mail","Local recovery received by the fictional account in Mailpit.",async ()=>{
+    await requestRecovery();
+    unused = await captureConfirmation(email, db, app, "recovery");
+  });
+  await step("recovery-expiry", "Unused link expired at the provider. No password form or dashboard access.", async () => {
+    // Only the disposable runner sets the email OTP lifetime to 60 seconds.
+    await new Promise(resolve => setTimeout(resolve, 65_000));
+    const verification = page.waitForResponse(response => response.url() === unused);
+    await page.goto(unused);
+    const redirect = new URL((await verification).headers().location);
+    expect(redirect.origin).toBe(app.origin);
+    expect(redirect.searchParams.get("error_code") ??
+      new URLSearchParams(redirect.hash.slice(1)).get("error_code")).toBe("otp_expired");
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
   });
   await step("recovery-update","Disposable recovery link updated the password, replay denied and new login succeeded.",async ()=>{
-    const link=await captureConfirmation(email,db,app,"recovery");
+    await requestRecovery();
+    const link = await captureConfirmation(email, db, app, "recovery", unused);
+    expect(link === unused).toBe(false);
     await page.goto(link);
     const updated=randomBytes(24).toString("base64url")+"Aa1!";
     await page.getByLabel("New password",{exact:true}).fill(flagged);
