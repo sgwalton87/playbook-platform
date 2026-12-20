@@ -3,6 +3,10 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Verification reviewer revocation · December 20, 2026
+
+Migration `20261220173500_active_verification_reviewer.sql` requires an active profile in addition to existing operator authority on every reviewer check. It preserves active legacy administrator designations and changes no profile rows or shared operator rules. The predicate remains private. Keep this restriction if the UI is rolled back. Confirm active access and denial after deactivation in disposable Database Certification before rollout.
+
 ## Reviewed achievement revisions
 
 Apply `20261214220000_revise_achievement.sql` after reviewed creation. The signed-in learner supplies the saved timestamp and a unique request ID. The command locks the active parent and achievement, checks consent and stores a private digest receipt. Concurrent stale edits fail. Direct learner updates and deletes are blocked. A revision invalidates existing issuer matches. Removal hides the achievement and timeline entries while preserving underlying history. This is not permanent erasure. On rollback, revert the UI first and revoke execute on both revision functions. Keep receipt history and restrictive policies.

@@ -218,6 +218,9 @@ jobs:
       - name: Certify verification reviewer authority boundary
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/verification_reviewer_authority_preflight.sql
+      - name: Certify reviewer revocation within an existing session
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/active_verification_reviewer.sql
       - name: Certify messaging revocation and attachment boundary
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/messaging_revocation_attachment_preflight.sql
