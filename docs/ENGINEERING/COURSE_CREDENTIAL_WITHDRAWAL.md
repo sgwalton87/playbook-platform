@@ -54,4 +54,4 @@ Related: [database handbook](../DATABASE.md), [release process](../RELEASE_PROCE
 
 ### Review candidate, December 19, 2026
 
-The Record retains historical credentials. Its current experience list excludes withdrawn credentials. A course completion alone supplies no independent verification. Vault displays an unavailable issue date when the source timestamp cannot be parsed. The transcript and Record PDF group the credential heading with the snapshot disclaimer. The notice and response cases use fictional receipts only. No notice delivery or decision authority is enabled.
+The private Record export retains credential history. A course completion alone supplies no independent verification. Vault displays an unavailable issue date when the source timestamp cannot be parsed. The badge page reads owner standing by course slug. Missing or failed reads leave the historical badge visible with its certificate status unavailable. Transcript PDF changes are tracked separately in #490. The notice and response cases use fictional receipts only. No notice delivery or decision authority is enabled.
