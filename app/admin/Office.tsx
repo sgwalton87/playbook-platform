@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {supabase} from "@/lib/supabaseClient";
 import {PLAYBOOK_ROLES,ROLE_ALIASES} from "@/lib/roles/registry";
 import {sections,findSections,downloadData,type Snapshot} from "@/lib/office/sections";
@@ -23,6 +23,7 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
  const [revision,refresh]=useState(0);
  const [result,setResult]=useState<{key:string;data:Snapshot|null}>();
  const [saving,setSaving]=useState(false);
+ const pendingCase=useRef<{topic:string;subject:string;requestId:string}|null>(null);
  const [feedback,setFeedback]=useState("");
  const [chosen,choose]=useState("");
  const [role,setRole]=useState("");
@@ -49,11 +50,17 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
    setSaving(true);
    try{
      const response=await supabase.rpc("office_v1",{section:"support",command});
-     if(response.error)throw Error();
+     const receipt:unknown=response.data;
+     if(response.error || !receipt || typeof receipt!=="object" || !("saved" in receipt) || receipt.saved!==true)throw Error();
      setFeedback("Case updated. The action was recorded.");
      setPage(0);setTerm("");choose("");refresh(n=>n+1);
      return true;
-   }catch{setFeedback("Could not update this case. Refresh and check the assignment and details.");return false;}
+   }catch{
+     setFeedback(command.action==="Create"
+       ? "Case creation unconfirmed. Retry here with the same details to avoid a duplicate."
+       : "Could not update this case. Refresh and check the assignment and details.");
+     return false;
+   }
    finally{setSaving(false);}
  }
  const matches=choices.map(item=><Link key={item.id} href={target(item.id)} onClick={()=>search("")}>
@@ -92,10 +99,18 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
     {area==="support"&&<details className={s.case}><summary>Open a case</summary>
       <form onSubmit={async e=>{
         e.preventDefault();const form=e.currentTarget; const fields=new FormData(form);
-        if(await change({action:"Create",topic:String(fields.get("topic")),subject:String(fields.get("subject"))})) form.reset();
+        const topic=String(fields.get("topic"));
+        const subject=String(fields.get("subject")).trim();
+        if(!pendingCase.current || pendingCase.current.topic!==topic || pendingCase.current.subject!==subject){
+          pendingCase.current={topic,subject,requestId:crypto.randomUUID()};
+        }
+        if(await change({action:"Create",...pendingCase.current})){
+          pendingCase.current=null;
+          form.reset();
+        }
       }}>
-      <label>Topic<select name="topic">{["Account access","Program question","Technical problem","Other"].map(t=><option key={t}>{t}</option>)}</select></label>
-      <label>Issue and reference<input required name="subject" minLength={4} maxLength={160}/></label>
+      <label>Topic<select disabled={saving} name="topic">{["Account access","Program question","Technical problem","Other"].map(t=><option key={t}>{t}</option>)}</select></label>
+      <label>Issue and reference<input disabled={saving} required name="subject" minLength={4} maxLength={160}/></label>
       <button disabled={saving}>Create case</button></form>
     </details>}
     {feedback&&<p role="status">{feedback}</p>}
