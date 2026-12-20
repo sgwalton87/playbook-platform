@@ -551,6 +551,13 @@ test("back office authenticates an operator, resolves a case and denies revoked 
     await page.setViewportSize({width:1280,height:900});
     await page.goto("/admin?area=reports");
     await expect(page.getByText(/Download totals/)).toBeVisible();
+    for(const area of ["people","schools","colleges","partners","courses","events","communications","security"]){
+      await page.goto("/admin?area="+area);
+      await expect(page.getByRole("button",{name:"Previous",exact:true})).toBeVisible();
+      await expect(page.getByText(/Records unavailable/)).toHaveCount(0);
+    }
+    await page.goto("/admin?area=reports");
+    await expect(page.getByText(/Download totals/)).toBeVisible();
     const revoke=await admin.from("profiles").update({is_active:false}).eq("id",id);
     if(revoke.error) throw revoke.error;
     await page.getByRole("button",{name:"Refresh"}).click();

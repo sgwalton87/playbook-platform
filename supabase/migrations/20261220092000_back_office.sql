@@ -22,12 +22,13 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  uid uuid := auth.uid();
  ticket uuid;
+ enrollment_total bigint;
  operation text := command->>'action';
  summary jsonb := '{}'::jsonb;
  rows_out jsonb;
  needle text := lower(trim(coalesce(term,'')));
 begin
- if uid is null or not exists (
+ if uid is null or not private.current_user_is_platform_operator() or not exists (
     select 1 from public.profiles p where p.id=uid and p.is_active is true
      and (p.role::text in ('admin','founder') or p.is_admin is true)
  ) then raise insufficient_privilege; end if;
@@ -54,12 +55,20 @@ begin
    select jsonb_build_object(
      'Profiles',count(*),'Active accounts',count(*) filter(where is_active),
      'Joined in 30 days',count(*) filter(where created_at>=now()-interval '30 days'),
-     'Course enrollments',(select count(*) from public.enrollments),
+     'Module completions in 30 days',(select count(*) from public.learning_module_progress where completed_at>=now()-interval '30 days'),
      'Verified attendance',(select count(*) from public.community_event_attendance where attended and verified_at is not null),
-     'Verification requests',(select count(*) from public.get_verification_review_queue()),
+
      'Open reports',(select count(*) from public.moderation_reports where status in ('open','reviewing')),
      'Unresolved cases',(select count(*) from private.office_cases where state<>'Resolved')
    ) into summary from public.profiles;
+   if private.current_user_is_verification_reviewer() then
+     summary := summary || jsonb_build_object('Verification requests',(select count(*) from public.get_verification_review_queue()));
+   end if;
+   -- Hosted legacy enrollments are optional and distinct from module completions.
+   if to_regclass('public.enrollments') is not null then
+     execute 'select count(*) from public.enrollments' into enrollment_total;
+     summary := summary || jsonb_build_object('Course enrollments',enrollment_total);
+   end if;
  end if;
  select coalesce(jsonb_agg(to_jsonb(page_rows)),'[]'::jsonb) into rows_out from (
  select * from (

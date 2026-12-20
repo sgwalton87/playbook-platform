@@ -4,6 +4,7 @@ import {useEffect,useState} from "react";
 import {supabase} from "@/lib/supabaseClient";
 import {PLAYBOOK_ROLES,ROLE_ALIASES} from "@/lib/roles/registry";
 import {sections,findSections,downloadData,type Snapshot} from "@/lib/office/sections";
+import {studioGroups} from "@/lib/office/studio";
 import s from "./office.module.css";
 
 const actions:Record<string,string>={
@@ -28,6 +29,7 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
  const key=JSON.stringify([section.id,term,page,revision,role]);
  const data=result?.key===key?result.data:undefined;
  const choices=findSections(query);
+ const tools=studioGroups.flatMap(group=>group.tools).filter(tool=>query.trim()&&tool.label.toLowerCase().includes(query.trim().toLowerCase()));
  const home=section.id==="overview";
  const load=home||section.records;
  useEffect(()=>{
@@ -63,7 +65,7 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
    <h1>{section.title}</h1><p>{section.hint}</p></div>
    <label>Find a workspace<input type="search" value={query} placeholder="Try attendance or email" onChange={e=>search(e.target.value)}/></label>
   </div>
-  {query.trim()?<section aria-label="Search results" className={s.cards}>{matches.length?matches:<p>No matches. Try another word.</p>}</section>:<>
+  {query.trim()?<section aria-label="Search results" className={s.cards}>{matches}{tools.map(tool=><Link key={tool.href} href={tool.href}><small>Studio</small><strong>{tool.label} ↗</strong></Link>)}{!matches.length&&!tools.length&&<p>No matches. Try another word.</p>}</section>:<>
    <div className={s.tools}>
     {!home&&<Link href="/admin">← Overview</Link>}
     {section.links.map(([name,url])=><Link key={url} href={url}>{name} ↗</Link>)}
