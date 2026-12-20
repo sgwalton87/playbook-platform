@@ -3,6 +3,11 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      trusted_local_scholar:
+        description: Approve synthetic Scholar writes to the disposable localhost stack
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,3 +52,52 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  scholar-e2e:
+    name: Trusted localhost Scholar QA
+    if: github.event_name == 'workflow_dispatch' && inputs.trusted_local_scholar == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PBOS_ALLOW_SYNTHETIC_AUTH_WRITE: "YES"
+      PBOS_ACCEPTANCE_COMMIT: ${{ github.sha }}
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      PBOS_QA_MAIL_URL: http://127.0.0.1:54324
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out dispatch SHA
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: supabase/setup-cli@v2
+        with:
+          version: 3.2.0
+      - name: Install dependencies
+        run: npm ci
+      - name: Block external SMTP on the disposable runner
+        run: |
+          set -euo pipefail
+          for tool in iptables ip6tables; do
+            sudo "$tool" -I OUTPUT 1 ! -o lo -p tcp -m multiport --dports 25,465,587,2525 -j REJECT
+            sudo "$tool" -C OUTPUT ! -o lo -p tcp -m multiport --dports 25,465,587,2525 -j REJECT
+          done
+          sudo iptables -I DOCKER-USER 1 -p tcp -m multiport --dports 25,465,587,2525 -j REJECT
+          sudo iptables -C DOCKER-USER -p tcp -m multiport --dports 25,465,587,2525 -j REJECT
+      - name: Run exact-SHA Scholar journey and tear down
+        run: node scripts/qa/run-trusted-scholar.mjs
+      - name: Upload allowlisted Scholar evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trusted-local-scholar-${{ github.sha }}
+          path: |
+            artifacts/trusted-local-scholar/evidence.json
+            artifacts/trusted-local-scholar/dashboard.png
+          if-no-files-found: warn
+          retention-days: 7

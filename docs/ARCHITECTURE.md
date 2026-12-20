@@ -279,3 +279,17 @@ Related: [Database retention](DATABASE.md#retained-brand-partner-document-folder
 `lib/verification/templates.ts` is the shared preview/server notification catalog: approval, review started, ten additional-information reasons and six decline reasons. `/api/admin/verification/brand-review` validates decisions, saves through the atomic database command and dispatches the committed communication. `/communications` exposes safe admin log projections and retries only eligible unsent records. Private notes remain separate from applicant messages and email. The existing Brand Partner authority flags activate its allowed workspace; no unrelated roles or student-data access are granted.
 
 `/api/admin/verification/registry` derives public lookup inputs from the authorized request, uses California's documented official API when keyed, and otherwise offers bounded official-domain AI research through Vercel AI Gateway. Returned research is advisory and cannot mutate approvals. Applicant safeguarding answers and private notes never enter the AI prompt. Details are in the [verification release](releases/2026-10-28_BRAND_VERIFICATION_RELEASE.md).
+
+## New password screening
+
+Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
+
+Signup and password reset check new passwords only on submission. The browser sends the first five hexadecimal characters of a SHA-1 digest to the [Pwned Passwords range service](https://haveibeenpwned.com/API/v3#PwnedPasswords) with padding requested, no credentials and no referrer. The service can see the client IP and prefix. The browser compares suffixes locally. A match, timeout or unusable result stops the submission. Existing sign-in remains available. Isolated tests simulate range responses.
+
+This control covers the Playbook forms only. Before launch, require provider enforcement or demonstrate equivalent server enforcement for every password write, including direct Auth requests. Verify production availability, privacy disclosures and recovery on the release revision.
+
+## Authentication page privacy and session checks
+
+Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
+
+Login, check-email, callback and reset responses suppress the Referer header on outgoing requests, reject framing and disable MIME sniffing. This limits disclosure of query parameters to subresources. It does not remove incoming request URLs from infrastructure logs. Verify these headers on the deployed revision. The disposable Scholar journey exercises the inactivity warning, keyboard focus, extension, expiration and denial of a subsequent dashboard visit using the browser clock. It makes no claim about provider-wide session revocation.
