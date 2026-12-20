@@ -34,10 +34,12 @@ jobs:
           image=$(docker inspect -f '{{.Image}}' "$auth")
           network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$auth")
           docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$auth" | grep -E '^(GOTRUE_|API_EXTERNAL_URL=|DATABASE_URL=|PORT=)' > auth.env
+          export LOCAL_PROOF_KEY="$(supabase status -o json | jq -er .SERVICE_ROLE_KEY)"
+          test -n "$LOCAL_PROOF_KEY"
           docker stop "$auth" >/dev/null
           docker run -d --name m01proof-check --network "$network" --env-file auth.env \
             -e GOTRUE_PASSWORD_HIBP_ENABLED=true -e GOTRUE_PASSWORD_HIBP_FAIL_CLOSED=true \
             -e GOTRUE_RATE_LIMIT_SIGNUPS=60 -e GOTRUE_API_PORT=9999 -e GOTRUE_API_HOST=0.0.0.0 \
             -p 127.0.0.1:59999:9999 "$image" >/dev/null
-          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:59999/health >/dev/null
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 http://127.0.0.1:59999/health >/dev/null
           node "$probe"
