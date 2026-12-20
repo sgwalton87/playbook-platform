@@ -1,3 +1,4 @@
+import { mockPasswordRange } from "./helpers/passwordRange";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -485,6 +486,7 @@ test("Scholar recovery consumes the link once and signs out before return login"
     const password = randomBytes(24).toString("base64url") + "Aa1!";
     await page.setViewportSize({width:390,height:844});
     await page.goto(path);
+    await mockPasswordRange(page);
     await page.getByLabel("New password",{exact:true}).fill(password);
     await page.getByLabel("Confirm new password",{exact:true}).fill(password);
     await page.getByRole("button",{name:"Update password"}).click();

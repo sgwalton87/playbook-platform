@@ -1,3 +1,4 @@
+import { mockPasswordRange } from "./helpers/passwordRange";
 import { missionChecks } from "./helpers/missionReadback";
 import { assertCareerExport } from "./helpers/assertCareerExport";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -94,13 +95,18 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await page.getByRole("button", { name: "Log In", exact: true }).click();
   };
 
-  await step("registration", "Browser signup returned a new unconfirmed identity and displayed check-email.", async () => {
+  const flagged = randomBytes(24).toString("base64url") + "Aa1!";
+  await mockPasswordRange(page, flagged);
+  await step("registration", "Screening rejected a simulated breach match. Browser signup returned a new unconfirmed identity and displayed check-email.", async () => {
     await page.goto("/login?mode=signup");
     const pathway = USER_PATHWAYS.find(item => item.role === "scholar")!;
     await page.getByRole("button").filter({ has: page.locator("strong").getByText(pathway.label, { exact: true }) }).click();
     await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByLabel("Password", { exact: true }).fill(flagged);
     await solveLocalCaptcha(page);
+    await page.getByRole("button", { name: "Create Account", exact: true }).click();
+    await expect(page.getByText(/This password appeared in a data breach/)).toBeVisible();
+    await page.getByLabel("Password", { exact: true }).fill(password);
     const pending = page.waitForResponse(response => new URL(response.url()).origin === db.origin &&
       new URL(response.url()).pathname === "/auth/v1/signup" && response.request().method() === "POST");
     await page.getByRole("button", { name: "Create Account", exact: true }).click();
@@ -243,6 +249,10 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     const link=await captureConfirmation(email,db,app,"recovery");
     await page.goto(link);
     const updated=randomBytes(24).toString("base64url")+"Aa1!";
+    await page.getByLabel("New password",{exact:true}).fill(flagged);
+    await page.getByLabel("Confirm new password",{exact:true}).fill(flagged);
+    await page.getByRole("button",{name:"Update password"}).click();
+    await expect(page.getByText(/This password appeared in a data breach/)).toBeVisible();
     await page.getByLabel("New password",{exact:true}).fill(updated);
     await page.getByLabel("Confirm new password",{exact:true}).fill(updated);
     await page.getByRole("button",{name:"Update password"}).click();

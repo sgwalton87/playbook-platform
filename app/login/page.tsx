@@ -1,5 +1,7 @@
 "use client";
 
+import { screenNewPassword } from "@/lib/auth/screenNewPassword";
+
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -121,6 +123,11 @@ function LoginContent() {
 
     try {
       if (isSignup) {
+        const screeningError = await screenNewPassword(password);
+        if (screeningError) {
+          setStatus(screeningError);
+          return;
+        }
         const origin = window.location.origin;
 
         const { error } = await supabase.auth.signUp({

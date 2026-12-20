@@ -1,5 +1,7 @@
 "use client";
 
+import { screenNewPassword } from "@/lib/auth/screenNewPassword";
+
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -139,6 +141,11 @@ function ResetPasswordContent() {
 
     setLoading(true);
     try {
+      const screeningError = await screenNewPassword(password);
+      if (screeningError) {
+        setStatus(screeningError);
+        return;
+      }
       const identity = await supabase.auth.getUser();
       if (identity.error || !recoveryUser.current || identity.data.user?.id !== recoveryUser.current) {
         invalidateRecovery();
