@@ -45,9 +45,18 @@ update public.support_relationships set status='removed'
 where supporter_id='00000000-0000-0000-0000-00000000bc02';
 update public.support_relationships set supporter_id='00000000-0000-0000-0000-00000000bc03',supporter_email='parent-bc03@example.invalid'
 where supporter_id='00000000-0000-0000-0000-00000000bc02';
-delete from public.support_relationships where scholar_id='00000000-0000-0000-0000-00000000bc01';
+-- Preserve audited relationships. A status change is the supported revocation path.
+update public.support_relationships set status='blocked'
+where scholar_id='00000000-0000-0000-0000-00000000bc01';
 do $$
 begin
+  if (select count(*) from public.support_relationships
+      where scholar_id='00000000-0000-0000-0000-00000000bc01' and status='blocked') <> 2
+      or not exists (select from public.relationship_security_events e
+        join snapshot_relationships r on r.id=e.relationship_id
+        where r.supporter_id='00000000-0000-0000-0000-00000000bc02') then
+    raise exception 'Missing relationship or security history';
+  end if;
   if (select count(*) from public.support_context_invalidations) <> 2 or
      (select count(*) from public.support_context_invalidations where revision=2) <> 2 then
     raise exception 'Expected one signal per affected supporter per change';
@@ -63,4 +72,4 @@ begin
   end if;
 end $$;
 rollback;
-\echo 'Legacy support PASS: preserved rows, no backfill, reassignment, removal, null supporter, RLS and publication.'
+\echo 'Legacy support PASS: preserved rows, no backfill, reassignment, audit history, null supporter, RLS and publication.'
