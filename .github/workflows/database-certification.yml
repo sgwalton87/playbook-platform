@@ -38,12 +38,11 @@ jobs:
         with:
           version: latest
           github-token: ${{ github.token }}
-      - name: Stage the 31 outstanding migrations outside the initial database
+      - name: Stage the 30 outstanding migrations outside the initial database
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/upgrade"
-          mv supabase/migrations/20261212194000_restrict_community_evidence_listing.sql "$RUNNER_TEMP/upgrade/"
           mv supabase/migrations/20261215010000_money_lab_rooms.sql "$RUNNER_TEMP/upgrade/"
           mv supabase/migrations/20261215120000_workshop_finance.sql "$RUNNER_TEMP/upgrade/"
           mv supabase/migrations/20261216001100_advanced_profile_role_resolution.sql "$RUNNER_TEMP/upgrade/"
@@ -101,7 +100,7 @@ jobs:
           done
           echo "Unable to provision PostgreSQL client." >&2
           exit 1
-      - name: Upgrade the disposable production-code baseline with three existing patches
+      - name: Upgrade the disposable production-code baseline with four existing patches
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
         run: |
           set -euo pipefail
@@ -111,16 +110,21 @@ jobs:
           alter table public.student_activities enable row level security;
           grant select on public.student_activities to anon;
           grant select, insert, update, delete on public.student_activities to authenticated;
-          create policy owner_read on public.student_activities for select to authenticated using (student_id=auth.uid());
-          create policy owner_write on public.student_activities for all to authenticated using (student_id=auth.uid()) with check (student_id=auth.uid());
+          create policy owner_read on public.student_activities for select to authenticated using ((select auth.uid())=student_id);
+          create policy owner_insert on public.student_activities for insert to authenticated with check ((select auth.uid())=student_id);
+          create policy owner_update on public.student_activities for update to authenticated using ((select auth.uid())=student_id) with check ((select auth.uid())=student_id);
+          create policy owner_delete on public.student_activities for delete to authenticated using ((select auth.uid())=student_id);
           SQL
           files=("$RUNNER_TEMP"/upgrade/*.sql)
-          test "${#files[@]}" -eq 31
+          test "${#files[@]}" -eq 30
           for f in "${files[@]}"; do
             echo "Applying $(basename "$f")"
             if [[ "$f" = */20261217051000_student_activities_baseline.sql ]]; then
               psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f scripts/qa/legacy-activities.sql
             else
+              if [[ "$f" = */20261218070000_compass_deferrals_and_support_dispatch.sql ]]; then
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-dispatch.sql
+              fi
               psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$f"
             fi
           done
