@@ -395,6 +395,29 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           timeout 120 node scripts/qa/support-realtime.mjs
+      - name: Rehearse direct Auth enforcement on the upgraded Playbook schema
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/qa/office-rollback-dec20"
+          umask 077
+          auth=supabase_auth_playbook-platform-local
+          image=$(docker inspect -f '{{.Image}}' "$auth")
+          network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$auth")
+          test -n "$network"
+          envfile=$(mktemp)
+          trap 'docker rm -f isolated-auth-policy >/dev/null 2>&1 || true; rm -f "$envfile"' EXIT
+          docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$auth" | grep -E '^(GOTRUE_|API_EXTERNAL_URL=|DATABASE_URL=|PORT=)' > "$envfile"
+          docker run -d --name isolated-auth-policy --network "$network" --env-file "$envfile" \
+            -e GOTRUE_PASSWORD_HIBP_ENABLED=true -e GOTRUE_PASSWORD_HIBP_FAIL_CLOSED=true \
+            -e GOTRUE_RATE_LIMIT_SIGNUPS=60 -e GOTRUE_API_PORT=9999 -e GOTRUE_API_HOST=0.0.0.0 \
+            -p 127.0.0.1::9999 "$image" >/dev/null
+          endpoint=$(docker port isolated-auth-policy 9999/tcp)
+          [[ "$endpoint" =~ ^127[.]0[.]0[.]1:[0-9]{4,5}$ ]]
+          export LOCAL_AUTH_TEST="http://$endpoint"
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$LOCAL_AUTH_TEST/health" >/dev/null
+          timeout 180 node scripts/qa/auth-schema-continuity.mjs
       - name: Stop isolated local Supabase
         if: always()
         run: supabase stop --no-backup
