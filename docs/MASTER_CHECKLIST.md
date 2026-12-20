@@ -227,3 +227,9 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 - [ ] Review migration against hosted schema before applying it. Require independent PR review and deployment checks.
 - [ ] Verify support login, records, navigation, exports and sign-out on the approved deployment.
 - [ ] Review additional institutional editing, role provisioning, curriculum publishing and mailbox integrations separately from read access. Keep billing and privileges unchanged.
+
+### M43 verification queue · December 20, 2026
+
+Check that a denied or unavailable queue hides prior evidence, decision controls, communication history and files. Only a successful queue response can show an empty result. A read retry must never resubmit a decision. See `tests/unit/verification-review/queue-access.test.tsx`. Hosted deactivation and operator walkthrough remain separate.
+
+During a refresh, hide the queue and disable interaction. Preserve unsaved Brand Partner drafts only for the same reviewer and applications still present after a successful read. Clear them on denial, unavailable reads or identity changes. See `tests/unit/brand/admin-brand-review-flow.test.tsx` for the five refresh cases.

@@ -79,3 +79,60 @@ describe("admin dashboard review and invitation",()=>{
   expect(screen.getByLabelText("Email preview").textContent).toContain("DBA");expect(screen.getByLabelText("Email preview").textContent).not.toContain("Staff-only");
  });
 });
+
+describe("draft lifetime across a different application decision", () => {
+  for (const result of ["authorized", "denied", "offline", "different reviewer", "removed"] as const) {
+    it("handles refresh when the result is " + result, async () => {
+      const original = mocks.fetch.getMockImplementation()!;
+      let finish!: (response: Response) => void;
+      const pending = new Promise<Response>(resolve => { finish = resolve; });
+      let reads = 0;
+      mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url !== "/api/admin/verification") return original(url, init);
+        if (init?.method === "PATCH") return Response.json({ review: true });
+        if (++reads === 1) return Response.json({requests: [
+          {...row, request_id: "coach-request", request_type: "coach", evidence: {name:"Other application"}},
+          row,
+        ]});
+        if (result === "offline") throw new Error("offline");
+        return pending;
+      });
+
+      render(<AdminPage />);
+      await screen.findByDisplayValue("Reviewed");
+      const draft = [
+        ["Review outcome", "rejected"],
+        ["Registration and safeguarding review note", "Unsaved registration"],
+        ["Additional message to the applicant", "Unsaved message"],
+        ["Private admin notes", "Unsaved notes"],
+      ];
+      for (const [label, value] of draft) {
+        fireEvent.change(screen.getByLabelText(new RegExp(label)), {target: {value}});
+      }
+      if (result === "different reviewer") mocks.getUser.mockResolvedValue({data:{user:{id:"other"}}});
+      fireEvent.click(screen.getByRole("button", {name:"Mark reviewing"}));
+
+      if (result === "authorized" || result === "removed") {
+        await waitFor(() => expect(reads).toBe(2));
+        expect(screen.queryByRole("textbox", {name:"Private admin notes"})).toBeNull();
+        finish(Response.json({requests: result === "removed" ? [] : [row]}));
+        if (result === "authorized") {
+          await screen.findByRole("textbox", {name:"Private admin notes"});
+          for (const [label, value] of draft) {
+            expect((screen.getByLabelText(new RegExp(label)) as HTMLInputElement).value).toBe(value);
+          }
+          expect(screen.queryByText("Other application")).toBeNull();
+          return;
+        }
+        await screen.findByText("All clear");
+      } else if (result === "offline") {
+        await screen.findByRole("alert");
+      } else {
+        finish(result === "different reviewer" ? Response.json({requests:[row]}) : Response.json({}, {status:403}));
+        await screen.findByText("Reviewer authority required");
+      }
+      expect(screen.queryByLabelText("Private admin notes")).toBeNull();
+      expect(screen.queryByText("Example Brand")).toBeNull();
+    });
+  }
+});
