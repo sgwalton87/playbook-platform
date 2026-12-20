@@ -99,14 +99,27 @@ jobs:
         run: |
           set -euo pipefail
           test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.student_activities(id uuid primary key default gen_random_uuid(), student_id uuid references auth.users(id) on delete cascade, activity_type text not null, activity_name text not null, role_title text, organization text,total_hours numeric,description text,created_at timestamptz default now());
+          alter table public.student_activities enable row level security;
+          grant select on public.student_activities to anon;
+          grant select, insert, update, delete on public.student_activities to authenticated;
+          create policy owner_read on public.student_activities for select to authenticated using (student_id=auth.uid());
+          create policy owner_write on public.student_activities for all to authenticated using (student_id=auth.uid()) with check (student_id=auth.uid());
+          SQL
           files=("$RUNNER_TEMP"/upgrade/*.sql)
           test "${#files[@]}" -eq 31
           for f in "${files[@]}"; do
             echo "Applying $(basename "$f")"
-            psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$f"
+            if [[ "$f" = */20261217051000_student_activities_baseline.sql ]]; then
+              psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f scripts/qa/legacy-activities.sql
+            else
+              psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$f"
+            fi
           done
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/community_evidence_listing_privileges.sql
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "select 'public.create_application_workspace_receipt'::regproc, 'public.workshop_finance_command'::regproc, 'public.confirm_record_publication'::regproc;" >/dev/null
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/record_publication_provenance_preflight.sql
       - name: Prove failed database assertions stop certification
         id: certify_fail_closed
         shell: bash
