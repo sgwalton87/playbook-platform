@@ -4,7 +4,7 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 const mocks=vi.hoisted(()=>({getUser:vi.fn(),fetch:vi.fn(),replace:vi.fn(),noDocuments:false,noScreenshot:false}));
 vi.mock("next/navigation",()=>({useRouter:()=>({replace:mocks.replace}),usePathname:()=>"/admin"}));
 vi.mock("@/lib/supabaseClient",()=>({supabase:{auth:{getUser:mocks.getUser}}}));
-import AdminPage from "@/app/admin/page";
+import AdminPage from "@/app/admin/verification/page";
 const requestId="11111111-1111-4111-8111-111111111111";
 const row={request_type:"brand-partner",request_id:requestId,status:"pending",submitted_at:"2026-10-28T18:25:00Z",evidence:{organization_name:"Example Brand"}};
 beforeEach(()=>{

@@ -61,6 +61,16 @@ Routes are implemented under `app/`. Page files compose feature experiences, lay
 ## Authentication
 Authentication is Supabase-backed. Client access should use public session-aware clients only for user-permitted operations. Server routes and server components are responsible for privileged decisions, identity verification, and writes that require trusted environment variables.
 
+### Recovery link privacy · December 20, 2026
+
+Playbook OS Engineering maintains the [recovery page](../app/reset-password/page.tsx). On mount it replaces the current history entry with the bare path before processing a recovery credential or presenting another CAPTCHA. The callback still requires the original PKCE verifier or a valid recovery token hash. Unsupported token fragments and ambiguous links cannot open the password form. Removing the URL parameters does not erase the original network request or control provider logs. [Disposable browser tests](../tests/acceptance/trusted-local-scholar.spec.ts) check the final address using boolean assertions to avoid recording links.
+
+### Recovery across browsers
+
+Email confirmation can succeed before the browser exchanges its one-time code. Only the browser that requested recovery holds the PKCE verifier. If exchange fails, explain how to start again on the intended device. Keep the password form closed, require a new security check and never resend automatically. A confirmed email alone does not prove a password update or back-office session.
+
+Playbook OS Engineering · December 20, 2026 · [Release process](RELEASE_PROCESS.md) · [Recovery change](https://github.com/sgwalton87/playbook-platform/pull/521)
+
 ## Supabase
 Supabase provides database, auth, and storage-adjacent capabilities. Schema changes live in `supabase/migrations/` and must be documented in [DATABASE.md](./DATABASE.md). Row Level Security protects user-owned, relationship-owned, and role-restricted records.
 
@@ -237,6 +247,10 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
+### Verification response privacy · December 20, 2026
+
+Playbook OS Engineering maintains [the verification API](../app/api/admin/verification/route.ts) for the authenticated reviewer queue and decisions. GET and PATCH use the caller’s session and existing review functions. The route sets private, no-store and nosniff on JSON results, including denials. It returns controlled messages for database errors and rejects malformed JSON before calling the review function. Brand Partner decisions still require the dedicated communication workflow. [Response tests](../tests/unit/verification-review/response-privacy.test.ts) cover both methods with isolated session and database substitutes.
+
 ## Brand Partner registration-save API — November 18, 2026
 
 **Purpose:** Persist complete applicant-supplied business-formation and safeguarding declarations without resubmitting or changing an already-pending Brand Partner verification decision. **Owner:** Playbook OS Engineering. Related: [Brand verification authority](GOVERNANCE/DECISIONS/BRAND_PARTNER_VERIFICATION_AUTHORITY.md), [database governance](DATABASE.md), [release process](RELEASE_PROCESS.md), `app/api/brand-verification/route.ts`, `components/brand/BrandPartnerVerificationGate.tsx`.
@@ -293,3 +307,10 @@ This control covers the Playbook forms only. Before launch, require provider enf
 Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
 
 Login, check-email, callback and reset responses suppress the Referer header on outgoing requests, reject framing and disable MIME sniffing. This limits disclosure of query parameters to subresources. It does not remove incoming request URLs from infrastructure logs. Verify these headers on the deployed revision. The disposable Scholar journey exercises the inactivity warning, keyboard focus, extension, expiration and denial of a subsequent dashboard visit using the browser clock. It makes no claim about provider-wide session revocation.
+
+### Back office · Dec 20, 2026
+Playbook Engineering owns /admin. Its operator-only layout replaces the overlapping product navigation on admin pages. Overview, people, verification, schools, universities, partners, learning, events, opportunities, communications, cases, reporting, security and PBOS share a searchable directory. Existing review APIs and publication controls stay authoritative at /admin/verification. Support work is separate from scholar messages. Reports export only summary values. Workshop accounts require the server flag. A missing data service shows an error and leaves the directory usable. See [migration notes](DATABASE.md) and [release checklist](MASTER_CHECKLIST.md).
+
+Studio preserves all 42 tools in five searchable groups with a return link to the back office. Dashboard search includes the same tool list. The reports section replaces the former analytics destination, which had no page. Module completions measure activity separately from enrollment. Only databases with the existing enrollment source report that count. Verification totals require reviewer authority.
+
+The Beta 3.1 entry opens the historical checklist at /studio#beta-31. It carries no current release or mission verdict.

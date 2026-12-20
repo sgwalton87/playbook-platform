@@ -13,6 +13,7 @@ import ActiveScholarContextSelector from "@/components/shell/ActiveScholarContex
 import { supabase } from "@/lib/supabaseClient";
 import { logout } from "@/lib/auth/logout";
 import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
+import styles from "./ScholarNavigation.module.css";
 import RoleJourneyDashboard from "@/components/guided/RoleJourneyDashboard";
 import { requirePlaybookRole, PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
 
@@ -56,8 +57,8 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
   const roleNav = useMemo(() => getRoleNavigation(profile?.profile_mode, profile?.role, profile?.is_admin === true && profile?.is_active === true), [profile?.profile_mode, profile?.role, profile?.is_admin, profile?.is_active]);
   const founderNav = useMemo(() => {
     if (!(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true))) return [];
-    return FOUNDER_NAV;
-  }, [profile?.role, profile?.is_admin, profile?.is_active]);
+    return isPlatformOperatorRole(profile?.role) ? [] : FOUNDER_NAV.filter(item=>!roleNav.items.some(link=>link.href===item.href));
+  }, [profile?.role, profile?.is_admin, profile?.is_active, roleNav.items]);
 
   if (!shouldUseAppShell(pathname || "/")) return <>{children}</>;
   if (AUTH_FULLSCREEN_ROUTES.some((route) => pathname === route || pathname.startsWith(route + "/"))) return <>{children}</>;
@@ -71,15 +72,17 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
   }
 
   const displayName = profile?.full_name || `${profile?.first_name || ""} ${profile?.last_name || ""}`.trim() || profile?.username || "Playbook User";
-  const mobileItems = roleNav.items.filter((item) => item.href !== "/profile").slice(0, 4);
   const profileItem: NavItem = { label: "Profile", href: "/profile", icon: "👤" };
+  const mobileItems = roleNav.primaryItems ?? [...roleNav.items.filter(item => item.href !== "/profile").slice(0, 4), profileItem];
+  const primaryPaths = new Set(roleNav.primaryItems?.map(item => item.href));
+  const scholarTools = roleNav.primaryItems ? roleNav.items.filter(item => !primaryPaths.has(item.href)) : [];
   const attentionTotal = context.unreadAttentionCount + context.pendingVerificationCount;
   let journeyRole: PlaybookRole | null = null;
   try { journeyRole = requirePlaybookRole(profile?.profile_mode ?? profile?.role); } catch { journeyRole = null; }
   const showRoleJourney = journeyRole !== null && pathname === PLAYBOOK_ROLES[journeyRole].osRoute;
   const canInviteSupport = ["scholar", "scholar-athlete", "transition-youth"].includes(String(profile?.profile_mode || profile?.role || "").replaceAll("_", "-"));
 
-  return <div className="playbook-app-shell" data-visual-canon="PGDS-001" data-playbook-surface="authenticated-product-shell" style={{ gridTemplateColumns: open ? "var(--pb-sidebar-width) 1fr" : "var(--pb-sidebar-compact) 1fr" }}>
+  return <div className={`playbook-app-shell${roleNav.primaryItems ? ` ${styles.scholarShell}` : ""}`} data-visual-canon="PGDS-001" data-playbook-surface="authenticated-product-shell" style={{ gridTemplateColumns: open ? "var(--pb-sidebar-width) 1fr" : "var(--pb-sidebar-compact) 1fr" }}>
     <aside className="playbook-sidebar" data-playbook-sidebar="true">
       <button onClick={() => setOpen((v) => !v)} className="playbook-sidebar__toggle" aria-label="Toggle sidebar">{open ? "← Collapse" : "→"}</button>
       <Link href={roleNav.home} className="playbook-brand"><PlaybookLogo size={open ? 64 : 48} priority />{open && <span><strong>Playbook OS</strong><small>{roleNav.label}</small></span>}</Link>
@@ -94,7 +97,7 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
           {journeyRole && (LEARNER_ROLES.some(role=>role===journeyRole)
             ? <ContextLink href="/transcript" label="Evidence" value={context.evidenceCount} />
             : <Link href="/record/issuer" style={contextTile}>Issuer assignments</Link>)}
-          <ContextLink href={isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true) ? "/admin" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
+          <ContextLink href={isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true) ? "/admin/verification" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
           <ContextLink href="/support-network" label="Support team" value={context.activeSupportCount} />
         </div>
       </section>}
@@ -109,9 +112,17 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
         <Link href={roleNav.home} className="playbook-brand" style={{ marginBottom: 0 }}><PlaybookLogo size={48} priority /><span><strong>Playbook</strong><small>{roleNav.label}</small></span></Link>
         <Link href="/notifications" aria-label={`${attentionTotal} items need attention`} style={mobileAttention}>{attentionTotal > 0 ? attentionTotal : "✓"}</Link>
         <ProfileAvatar src={profile?.avatar_url} name={displayName} size={38} />
-        {(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true)) && <Link href="/admin" style={{ color: "#fff", fontSize: 12, fontWeight: 800, textDecoration: "underline" }}>Reviews</Link>}
+        {(isPlatformOperatorRole(profile?.role) || (profile?.is_admin === true && profile?.is_active === true)) && <Link href="/admin/verification" style={{ color: "#fff", fontSize: 12, fontWeight: 800, textDecoration: "underline" }}>Reviews</Link>}
         <button type="button" onClick={handleSignOut} className="playbook-signout" disabled={signingOut} aria-describedby={signOutError ? "sign-out-error" : undefined}>{signingOut ? "Signing out…" : "Sign out"}</button>
       </header>
+      {scholarTools.length > 0 && (
+        <details key={pathname} className={styles.scholarTools}>
+          <summary>More tools</summary>
+          <nav aria-label="Scholar tools">
+            {scholarTools.map(item => <Link key={item.href} href={item.href}>{item.label}</Link>)}
+          </nav>
+        </details>
+      )}
       {signOutError && <p id="sign-out-error" role="alert" aria-live="polite" className="playbook-signout-error">{signOutError}</p>}
       <header className="playbook-topbar">
         <button onClick={() => router.back()} className="playbook-topbar__back">← Back</button>
@@ -124,9 +135,9 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
       {canInviteSupport && <div style={{ padding: "12px 16px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: "#102540", color: "#FFFFFF" }}><span>Build your support network</span><Link href="/invitations" style={{ background: "#F97316", color: "white", borderRadius: 10, padding: "10px 14px", fontWeight: 800, textDecoration: "none" }}>Invite supporter</Link></div>}
       {showRoleJourney && journeyRole && <RoleJourneyDashboard role={journeyRole} />}
       {children}
-      <nav className="playbook-mobile-bottom-nav" aria-label="Primary mobile navigation">{[...mobileItems, profileItem].map((item) => {
+      <nav className={`playbook-mobile-bottom-nav${roleNav.primaryItems ? ` ${styles.scholarPrimary}` : ""}`} aria-label="Primary mobile navigation">{mobileItems.map((item) => {
         const active = pathname === item.href || pathname?.startsWith(item.href + "/");
-        return <Link key={item.href} href={item.href} data-active={active}><span aria-hidden="true">{item.icon}</span><span>{item.label.replace(" Dashboard", "")}</span></Link>;
+        return <Link key={item.href} href={item.href} data-active={active} aria-current={active ? "page" : undefined}><span aria-hidden="true">{item.icon}</span><span>{item.label.replace(" Dashboard", "")}</span></Link>;
       })}</nav>
     </section>
   </div>;
