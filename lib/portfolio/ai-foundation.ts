@@ -1,3 +1,4 @@
+import { buildScholarApplicationData, buildResumeFromScholarData } from "../scholar-data/scholarApplicationData";
 import {earnedCredits} from "../scholar/academic-values";
 import { buildPortfolioAIContext } from "./services/ai";
 import { Portfolio } from "./types";
@@ -159,7 +160,10 @@ export function buildCanonicalAIProfile(assembled: AnyRecord): CanonicalAIProfil
   const activities = labels(assembled.activities, ["title", "activity_name", "name", "activity_type"]);
   const leadership = labels(assembled.activities, ["role_title", "leadership_role", "position"]);
   const badges = labels(assembled.badgeRows || assembled.badges, ["name", "badge_name", "id"]);
-  const certificates = labels(assembled.certificates, CERTIFICATE_LABEL_KEYS);
+  const certificateRows = Array.isArray(assembled.certificates) ? assembled.certificates as AnyRecord[] : [];
+  const certificates = buildResumeFromScholarData(buildScholarApplicationData({
+    certificates: certificateRows,
+  })).sections.certificates;
   const athletics = portfolio.athletics || {};
   const name = portfolio.identity.fullName || [portfolio.identity.firstName, portfolio.identity.lastName].filter(Boolean).join(" ") || "Scholar";
   const education = unique([portfolio.identity.school, portfolio.identity.graduationYear ? `Class of ${portfolio.identity.graduationYear}` : null].filter((item): item is string => Boolean(item)));
