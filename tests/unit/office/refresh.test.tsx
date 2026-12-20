@@ -77,3 +77,16 @@ it.each([
   expect(screen.getByRole("button", { name: "Recheck access" })).toBeTruthy();
   expect(rpc).toHaveBeenCalledTimes(2);
 });
+
+it("keeps the revocation notice and removes the report download on permission denial", async () => {
+  rpc.mockResolvedValueOnce(snapshot).mockResolvedValueOnce({
+    data: null, status: 403, error: { code: "42501" },
+  });
+  render(<Office area="reports" finance={false} />);
+  await screen.findByText("Example row");
+  expect(document.querySelector("a[download]")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Records unavailable");
+  expectRecordsHidden();
+  expect(screen.getByRole("button", { name: "Recheck access" })).toBeTruthy();
+});

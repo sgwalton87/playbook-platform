@@ -27,7 +27,7 @@ export default function Office(props: OfficeProps) {
  // rechecks the server layout without replaying the failed support command.
  if (denied) return <main className={s.office}>
    <h1>Back Office</h1>
-   <p role="alert">Access could not be verified. Your workspace has been cleared.</p>
+   <p role="alert">Records unavailable. Your access could not be verified. Your workspace has been cleared.</p>
    <button type="button" onClick={() => window.location.reload()}>Recheck access</button>
  </main>;
  return <OfficeWorkspace {...props} setDenied={setDenied}/>;
