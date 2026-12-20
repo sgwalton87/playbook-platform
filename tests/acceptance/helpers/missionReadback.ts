@@ -12,20 +12,45 @@ export function missionChecks(page:Page, owner:string) {
       {input,env:{NODE_ENV:"test",PATH:process.env.PATH,PGPASSWORD:"postgres"},encoding:"utf8",stdio:["pipe","pipe","pipe"]}).trim();
   }
   const active = `profile_id='${owner}' and status='active' and deleted_at is null`;
-  const readDurable = async () => JSON.parse(sql(`select json_build_object('summary',summary,'revision',updated_at,
+  const readDurable = async () => JSON.parse(sql(`select json_build_object('summary',record_row.summary,'revision',record_row.updated_at,
     'receipts',(select count(*) from private.record_summary_receipts where actor='${owner}'),
-    'verification',json_build_array((select json_agg(v order by id) from public.verifications v),
-    (select json_agg(b order by id) from public.achievement_badges b))) from public.playbook_records where ${active}`));
+    'verification',json_build_object(
+      'claims',coalesce((select json_agg(claim order by claim.id) from public.verifications claim
+        join public.achievements achievement on achievement.id=claim.achievement_id
+        where achievement.record_id=record_row.id),'[]'::json),
+      'badges',coalesce((select json_agg(badge order by badge.id) from public.achievement_badges badge
+        where badge.user_id=record_row.profile_id),'[]'::json)))
+    from public.playbook_records record_row where ${active}`));
   const sourceOptionLabel = "Fictional service project";
+  const verificationNote = "Fictional existing verification";
+  const badgeKey = "m05-fictional-existing-badge";
   return {
     async seed() {
       sql(`begin;
         insert into public.playbook_records(profile_id) select '${owner}' where not exists(select from public.playbook_records where ${active});
         update public.playbook_records set summary='Initial fictional summary' where ${active};
-        insert into public.achievements(record_id,title) select id,t from public.playbook_records
-        cross join unnest(array['${sourceOptionLabel}','Repeated award','Repeated award']) t where ${active};
+        with source as (
+          insert into public.achievements(record_id,title)
+          select id,'${sourceOptionLabel}' from public.playbook_records where ${active}
+          returning id
+        ), verification as (
+          insert into public.verifications(achievement_id,status,notes,verified_at)
+          select id,'verified','${verificationNote}',now() from source
+        )
+        insert into public.achievement_badges(user_id,badge_key,badge_name,description,source_type,source_id)
+        select '${owner}','${badgeKey}','Fictional existing badge','Disposable M05 fixture','achievement',id::text from source;
+        insert into public.achievements(record_id,title) select id,repeated.title from public.playbook_records
+        cross join (values ('Repeated award'),('Repeated award')) repeated(title) where ${active};
         commit;`);
-      expect((await readDurable()).summary).toBe("Initial fictional summary");
+      const baseline = await readDurable();
+      expect(baseline.summary).toBe("Initial fictional summary");
+      const claim = baseline.verification.claims.find((item: { notes?: string }) => item.notes === verificationNote);
+      expect(claim).toMatchObject({ status: "verified", deleted_at: null });
+      expect(baseline.verification.badges).toContainEqual(expect.objectContaining({
+        badge_key: badgeKey,
+        source_type: "achievement",
+        source_id: claim.achievement_id,
+      }));
     },
     draft:()=>assertM05RecordDraft(page,{sourceOptionLabel,readDurable}),
     async save() {
