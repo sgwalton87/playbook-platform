@@ -21,7 +21,7 @@ describe("Canonical Experiences domain", () => {
     expect(experiences.research[0].title).toBe("Lab Assistant");
     expect(experiences.apprenticeships[0].title).toBe("Electrician Apprentice");
     expect(experiences.fellowships[0].title).toBe("Civic Fellow");
-    expect(experiences.certifications[0].verified).toBe(true);
+    expect(experiences.certifications[0].verified).toBe(false);
   });
 
   it("lets ScholarRecord consume ExperienceRecord without breaking legacy community access", () => {
@@ -44,7 +44,20 @@ describe("Canonical Experiences domain", () => {
       kind: "certification",
       title: "CPR",
       source: "certificates",
-      verified: true,
+      verified: false,
     });
   });
+});
+
+it("preserves credential history while projecting only current experiences without inferred verification", () => {
+  const certificates = [
+    { id: "prior", standing: "withdrawn", credential_name: "Workshop" },
+    { id: "current", standing: "active", credential_name: "Workshop" },
+  ];
+  const record = buildScholarRecord({ certificates });
+  expect(record.achievements.certificates).toEqual(certificates);
+  expect(record.experiences.certifications).toMatchObject([
+    { id: "current", title: "Workshop", verified: false },
+  ]);
+  expect(record.experiences.verifiedTotal).toBe(0);
 });
