@@ -33,6 +33,41 @@ jobs:
         with:
           version: latest
           github-token: ${{ github.token }}
+      - name: Stage the 31 outstanding migrations outside the initial database
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/upgrade"
+          mv supabase/migrations/20261212194000_restrict_community_evidence_listing.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261215010000_money_lab_rooms.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261215120000_workshop_finance.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216001100_advanced_profile_role_resolution.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216170800_profile_audience_withdrawal.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216180000_portfolio_share_creation.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216202000_profile_block_visibility.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216204000_lesson_prerequisites.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216212200_portfolio_block_withdrawal.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216214000_feed_withdrawal.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217012000_support_context_invalidations.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217015500_private_feed_session_revocation.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217051000_student_activities_baseline.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217064800_application_workspace_create_receipt.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217154200_record_publication.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217172000_feed_record_accomplishments.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217182000_feed_story_group_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217185000_mentor_directory_block_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217195300_network_feed_block_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217205900_m27_shared_group_read_blocks.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217213100_m27_block_group_notification_enqueue.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217223400_m27_group_history_reopen.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217225700_m27_inbox_invalidation.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217225800_m27_group_notification_delivery.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217225900_m27_supervised_group_consent.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218025000_mentor_directory_availability.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218034918_network_mutual_count_block_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218040323_mentor_directory_fit.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218041306_record_publication_provenance.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218051822_network_action_choices.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218070000_compass_deferrals_and_support_dispatch.sql "$RUNNER_TEMP/upgrade/"
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
@@ -60,6 +95,18 @@ jobs:
           done
           echo "Unable to provision PostgreSQL client." >&2
           exit 1
+      - name: Upgrade the disposable production-code baseline with three existing patches
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          files=("$RUNNER_TEMP"/upgrade/*.sql)
+          test "${#files[@]}" -eq 31
+          for f in "${files[@]}"; do
+            echo "Applying $(basename "$f")"
+            psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$f"
+          done
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/community_evidence_listing_privileges.sql
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "select 'public.create_application_workspace_receipt'::regproc, 'public.workshop_finance_command'::regproc, 'public.confirm_record_publication'::regproc;" >/dev/null
       - name: Prove failed database assertions stop certification
         id: certify_fail_closed
         shell: bash

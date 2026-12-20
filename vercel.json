@@ -9,6 +9,7 @@
       "agent/pbos-release-worker": false,
       "agent/genesis-048-requirement-men-03-1c313d5f1c": false,
       "agent/pbos-queue-*": false,
+      "qa/m01-upgrade-dec20": false,
       "main": false,
       "security/m01-session-privacy-dec19": false,
       "security/m01-password-screening-dec19": false,
