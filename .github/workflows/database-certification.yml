@@ -402,6 +402,24 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/qa/office-rollback-dec20"
           umask 077
+          [[ "$LOCAL_DATABASE_URL" =~ ^postgresql://postgres:postgres@127[.]0[.]0[.]1:24[1-4][0-9]2/postgres$ ]]
+          # Model the managed signup trigger only inside the disposable runner.
+          candidate=862a68ff84a355d933226ad3893a966c4d18faa5
+          git fetch --no-tags --depth=1 origin "$candidate"
+          git show "$candidate:supabase/migrations/20261220233400_qualify_profile_confirmation.sql" > "$RUNNER_TEMP/qualified.sql"
+          echo "32357a0391e6163793f9d16e0296b38329583fbe387aa47e2e4353e25552193a  $RUNNER_TEMP/qualified.sql" | sha256sum -c -
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/qualified.sql"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $
+          begin
+            -- The managed project already binds this trigger. Fresh local stacks may lack it.
+            if not exists (select from pg_trigger where tgrelid='auth.users'::regclass
+                and tgname='on_auth_user_created') then
+              create trigger on_auth_user_created after insert on auth.users
+                for each row execute function public.handle_new_user();
+            end if;
+          end $;
+          SQL
           auth=supabase_auth_playbook-platform-local
           image=$(docker inspect -f '{{.Image}}' "$auth")
           network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$auth")

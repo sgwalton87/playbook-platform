@@ -67,6 +67,15 @@ function assertLeaked(res,label) {
 async function verify() {
   const known='Password123!';
   const scholar=await fixture('scholar');
+  for (let i=0;i<2;i++) {
+    const confirmed=await rest('rpc/initialize_playbook_profile',scholar.token,{desired_role:'scholar'});
+    check(confirmed.status===200 && confirmed.body?.length===1 &&
+      confirmed.body[0].verification_status==='email_confirmed' && confirmed.body[0].role==='scholar',
+      'Callback confirmation');
+  }
+  const mismatch=await rest('rpc/initialize_playbook_profile',scholar.token,{desired_role:'mentor'});
+  check(mismatch.status===403,'Callback role mismatch');
+  console.log('PASS real signup trigger, repeated profile confirmation and conflicting role denial');
   const post=randomUUID();
   const insert=await admin.from('feed_posts').insert({id:post,user_id:scholar.id,
     post_type:'community',body:'Isolated owner record',visibility:'private'});
