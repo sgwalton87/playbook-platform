@@ -11,7 +11,7 @@ begin
     create trigger on_auth_user_created after insert on auth.users
       for each row execute function public.handle_new_user();
   end if;
-end $;
+end $$;
 
 insert into auth.users(id,email,raw_user_meta_data)
 values ('00000000-0000-4000-8000-00000000fe11','profile-return@example.invalid',
