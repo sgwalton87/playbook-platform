@@ -4,7 +4,8 @@ create table private.office_cases (
  topic text not null check(topic in ('Account access','Program question','Technical problem','Other')),
  subject text not null check(char_length(subject) between 4 and 160),
  state text not null default 'Open' check(state in ('Open','In progress','Resolved')),
- created_by uuid not null, owner_id uuid, resolution text,
+ created_by uuid not null, create_request_id uuid not null, owner_id uuid, resolution text,
+ unique (created_by, create_request_id),
  updated_at timestamptz not null default now()
 );
 create index office_cases_updated on private.office_cases(updated_at desc);
@@ -38,8 +39,19 @@ begin
  if command is not null then
    if section is distinct from 'support' then raise insufficient_privilege; end if;
    if operation='Create' then
-     insert into private.office_cases(topic,subject,created_by)
-       values(command->>'topic',trim(command->>'subject'),uid) returning id into ticket;
+     -- The unique key serializes concurrent retries, including a lost first response.
+     insert into private.office_cases(topic,subject,created_by,create_request_id)
+       values(command->>'topic',trim(command->>'subject'),uid,(command->>'requestId')::uuid)
+       on conflict (created_by,create_request_id) do nothing returning id into ticket;
+     if ticket is null then
+       if not exists (
+         select 1 from private.office_cases c
+         where c.created_by=uid and c.create_request_id=(command->>'requestId')::uuid
+           and c.topic=command->>'topic' and c.subject=trim(command->>'subject')
+       ) then raise exception 'Case request does not match the original submission'; end if;
+       -- The original action already wrote its audit event in the same transaction.
+       return jsonb_build_object('saved',true);
+     end if;
    elsif operation='Claim' then
      update private.office_cases set state='In progress',owner_id=uid,updated_at=now()
        where id=(command->>'id')::uuid and state='Open' returning id into ticket;
