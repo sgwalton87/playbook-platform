@@ -1,3 +1,4 @@
+import { assertScholarshipJourney } from "./helpers/assertScholarshipJourney";
 import { assertCareerExport } from "./helpers/assertCareerExport";
 import { randomBytes, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -216,5 +217,6 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       onboarding_data: { first_name: "Returned" } });
   });
   await step("career-export", "The signed-in Scholar exported only the selected career goal and undid the choice.", () => assertCareerExport(page));
+  await step("scholarships", "Signed-in mobile and desktop catalog, date gating, search and workspace ID.", () => assertScholarshipJourney(page,userId));
   expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });
