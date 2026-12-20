@@ -79,6 +79,10 @@ The Record page sends its current owner ID for a session consistency check. The 
 ## Authentication
 Authentication is Supabase-backed. Client access should use public session-aware clients only for user-permitted operations. Server routes and server components are responsible for privileged decisions, identity verification, and writes that require trusted environment variables.
 
+### Recovery across browsers
+
+Email confirmation can succeed before the browser exchanges its one-time code. Only the browser that requested recovery holds the PKCE verifier. If exchange fails, explain how to start again on the intended device. Keep the password form closed, require a new security check and never resend automatically. A confirmed email alone does not prove a password update or back-office session.
+
 ## Supabase
 Supabase provides database, auth, and storage-adjacent capabilities. Schema changes live in `supabase/migrations/` and must be documented in [DATABASE.md](./DATABASE.md). Row Level Security protects user-owned, relationship-owned, and role-restricted records.
 
@@ -336,7 +340,3 @@ This control covers the Playbook forms only. Before launch, require provider enf
 Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
 
 Login, check-email, callback and reset responses suppress the Referer header on outgoing requests, reject framing and disable MIME sniffing. This limits disclosure of query parameters to subresources. It does not remove incoming request URLs from infrastructure logs. Verify these headers on the deployed revision. The disposable Scholar journey exercises the inactivity warning, keyboard focus, extension, expiration and denial of a subsequent dashboard visit using the browser clock. It makes no claim about provider-wide session revocation.
-
-### Recovery across browsers
-
-Email confirmation can succeed before the browser exchanges its one-time code. Only the browser that requested recovery holds the PKCE verifier. If exchange fails, explain how to start again on the intended device. Keep the password form closed, require a new security check and never resend automatically. A confirmed email alone does not prove a password update or back-office session.
