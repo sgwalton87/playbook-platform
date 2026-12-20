@@ -137,12 +137,16 @@ jobs:
               if [[ "$f" = */20261216204000_lesson_prerequisites.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-lessons.sql
               fi
+              if [[ "$f" = */20261217064800_application_workspace_create_receipt.sql ]]; then
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-workspace.sql
+              fi
               if [[ "$f" = */20261218070000_compass_deferrals_and_support_dispatch.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-dispatch.sql
               fi
               psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$f"
             fi
           done
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/application_workspace_create_receipt_preflight.sql
           check_office_rollback after-upgrade
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/community_evidence_listing_privileges.sql
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "select 'public.create_application_workspace_receipt'::regproc, 'public.workshop_finance_command'::regproc, 'public.confirm_record_publication'::regproc;" >/dev/null
