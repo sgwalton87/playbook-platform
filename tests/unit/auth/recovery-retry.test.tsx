@@ -3,7 +3,7 @@ import {afterEach,expect,it,vi} from "vitest";
 import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import Reset from "@/app/reset-password/page";
 
-const auth=vi.hoisted(()=>({resetPasswordForEmail:vi.fn(),onAuthStateChange:()=>({data:{subscription:{unsubscribe:vi.fn()}}})}));
+const auth=vi.hoisted(()=>({exchangeCodeForSession:vi.fn(),resetPasswordForEmail:vi.fn(),onAuthStateChange:()=>({data:{subscription:{unsubscribe:vi.fn()}}})}));
 const params=new URLSearchParams();
 vi.mock("next/navigation",()=>({useSearchParams:()=>params}));
 vi.mock("@/lib/supabaseClient",()=>({supabase:{auth}}));
@@ -12,7 +12,7 @@ vi.mock("@hcaptcha/react-hcaptcha",()=>({default:({onVerify,onExpire,onError}:{o
   <><button type="button" onClick={()=>onVerify("fixture")}>Complete fixture</button>
     <button type="button" onClick={onExpire}>Expire fixture</button>
     <button type="button" onClick={onError}>Fail fixture</button></>}));
-afterEach(()=>{cleanup();vi.unstubAllEnvs();vi.clearAllMocks()});
+afterEach(()=>{cleanup();params.delete('code');vi.unstubAllEnvs();vi.clearAllMocks()});
 function open(){
   vi.stubEnv("NEXT_PUBLIC_HCAPTCHA_SITE_KEY","fixture");
   render(<Reset/>);
@@ -40,4 +40,16 @@ it.each(["Expire","Fail"])("lets the user restart a failed challenge (%s) withou
   expect(send.disabled).toBe(true);
   expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue("sample@example.org")).toBeTruthy();
+});
+
+it.each(["missing", "rejected"])("offers a same-browser retry on %s verifier without resending", async mode => {
+  vi.stubEnv("NEXT_PUBLIC_HCAPTCHA_SITE_KEY","fixture");
+  params.set("code", "fixture");
+  if (mode === "missing") auth.exchangeCodeForSession.mockRejectedValueOnce(new Error("missing"));
+  else auth.exchangeCodeForSession.mockResolvedValueOnce({data:{session:null},error:{message:"rejected"}});
+  render(<Reset/>);
+  expect(await screen.findByText(/Request a fresh link here/)).toBeTruthy();
+  expect(screen.queryByLabelText("New password")).toBeNull();
+  expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+  expect((screen.getByRole("button", {name:"Send reset link"}) as HTMLButtonElement).disabled).toBe(true);
 });
