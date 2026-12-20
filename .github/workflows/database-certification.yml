@@ -10,6 +10,11 @@ on:
       - "tests/unit/onboarding/profile-authority-hardening.test.ts"
       - "tests/unit/public-profile/**"
   workflow_dispatch:
+    inputs:
+      legacy_activities:
+        description: Rehearse the December 20 legacy activity schema on disposable localhost
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
           version: latest
           github-token: ${{ github.token }}
       - name: Stage the 31 outstanding migrations outside the initial database
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/upgrade"
@@ -96,6 +102,7 @@ jobs:
           echo "Unable to provision PostgreSQL client." >&2
           exit 1
       - name: Upgrade the disposable production-code baseline with three existing patches
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
         run: |
           set -euo pipefail
           test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
