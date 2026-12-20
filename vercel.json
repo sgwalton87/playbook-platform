@@ -15,6 +15,7 @@
       "fix/recovery-privacy-dec20": false,
       "qa/office-refresh-dec20": false,
       "fix/reviewer-active-dec20": false,
+      "fix/recovery-cleanup-dec20": false,
       "main": false
     }
   }

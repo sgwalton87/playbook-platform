@@ -1,5 +1,9 @@
 # Playbook OS Master Engineering Checklist
 
+## M01 recovery sign-out · December 20, 2026
+
+- [ ] Verify with a consenting non-admin that a successful password change clears the form even when local sign-out fails. Retry only sign-out, stop on a different account, and confirm a fresh login after cleanup. The mocked recovery tests do not prove hosted enforcement or session revocation. See [release process](RELEASE_PROCESS.md).
+
 ## M43 verification review · December 20, 2026
 
 - [ ] Confirm queue and decision denial after deactivation in the same session, plus active administrator and legacy reviewer access. Track local and hosted proof separately. See [Database handbook](DATABASE.md#verification-reviewer-revocation--december-20-2026).
