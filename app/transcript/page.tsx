@@ -119,7 +119,7 @@ export default function TranscriptPage() {
         ...(row?.courses_taken??[]),row?.current_course?row.current_course+" (in progress)":""
       ].filter(Boolean).join("   /   ");
     })},
-    {title:"Credentials",lines:certificates.length ? [
+    {title:"Credentials",keepHeadingWithFirstLine:true,lines:certificates.length ? [
       `Record loaded at ${recordLoadedAt} (UTC). Status may change. This PDF does not verify current standing.`,
       ...certificates.map(c=>[c.certificate_name||c.course_slug,c.issued_at?.slice(0,10),c.standing === "withdrawn" ? "Withdrawn at load" : "Active at load"].filter(Boolean).join("   /   ")),
     ] : []},
