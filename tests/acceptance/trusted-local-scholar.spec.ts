@@ -284,6 +284,36 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await login(updated);
     await expect(page).toHaveURL(new URL("/dashboard",app).href);
   });
+  await step("auth-privacy", "Auth pages suppress referrers, deny framing and disable MIME sniffing.", async () => {
+    for (const path of ["/reset-password", "/auth/callback", "/check-email", "/login"]) {
+      const response = await context.request.get(new URL(path, app).href, { maxRedirects: 0 });
+      expect(response.status()).toBe(200);
+      const headers = response.headers();
+      expect(headers["referrer-policy"]).toBe("no-referrer");
+      expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+    }
+  });
+  await step("session-timeout", "Idle warning, extension, expiry and denial after dashboard reload passed.", async () => {
+    await page.clock.install();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Sign out", exact: true }).filter({ visible: true }).first()).toBeVisible();
+    const warning = page.getByRole("alertdialog", { name: "Are you still there?" });
+    const extend = page.getByRole("button", { name: "Stay signed in" });
+    await page.clock.fastForward(241_000);
+    await expect(warning).toBeVisible();
+    await expect(extend).toBeFocused();
+    await extend.click();
+    await expect(warning).toBeHidden();
+    await page.clock.fastForward(241_000);
+    await expect(warning).toBeVisible();
+    await page.clock.fastForward(61_000);
+    await expect(page).toHaveURL(new URL("/login?reason=session-timeout", app).href);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+    expect((await context.cookies()).some(cookie => cookie.name.startsWith("sb-"))).toBe(false);
+  });
   expect(failures).toEqual([]);
   expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });

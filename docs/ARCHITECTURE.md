@@ -330,3 +330,9 @@ Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCES
 Signup and password reset check new passwords only on submission. The browser sends the first five hexadecimal characters of a SHA-1 digest to the [Pwned Passwords range service](https://haveibeenpwned.com/API/v3#PwnedPasswords) with padding requested, no credentials and no referrer. The service can see the client IP and prefix. The browser compares suffixes locally. A match, timeout or unusable result stops the submission. Existing sign-in remains available. Isolated tests simulate range responses.
 
 This control covers the Playbook forms only. Before launch, require provider enforcement or demonstrate equivalent server enforcement for every password write, including direct Auth requests. Verify production availability, privacy disclosures and recovery on the release revision.
+
+## Authentication page privacy and session checks
+
+Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
+
+Login, check-email, callback and reset responses suppress the Referer header on outgoing requests, reject framing and disable MIME sniffing. This limits disclosure of query parameters to subresources. It does not remove incoming request URLs from infrastructure logs. Verify these headers on the deployed revision. The disposable Scholar journey exercises the inactivity warning, keyboard focus, extension, expiration and denial of a subsequent dashboard visit using the browser clock. It makes no claim about provider-wide session revocation.
