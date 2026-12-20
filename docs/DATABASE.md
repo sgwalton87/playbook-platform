@@ -471,3 +471,7 @@ The authenticated `public.set_mentor_directory_fit(goals text[], modalities text
 ### Disposable release rollback and network choices · December 20, 2026
 
 The opt-in [database certification](../.github/workflows/database-certification.yml) pins both Office and active reviewer SQL from aeadac9. Run the reviewer and [rollback checks](../scripts/qa/office-rollback.sql) before and after the 30 staged upgrades. During simulated UI rollback, keep the active reviewer predicate and verify that removing both Office execute grants preserves review access for active operators only. The [choice checks](../scripts/qa/network-choice-ownership.sql) exercise owner-only reads and writes, optimistic concurrency and undo on localhost. Fixtures roll back. These checks do not authorize hosted migrations.
+
+### Mentor directory upgrade rehearsal · December 20, 2026
+
+Playbook OS Engineering checks [existing mentor evidence](../scripts/qa/legacy-mentor-directory.sql) in the opt-in disposable [database workflow](../.github/workflows/database-certification.yml). Apply the three directory patches around an existing fixture, verify publication and owner permissions, and roll back before the standard sequence. Withdrawal clears fit tags. Re-publication must keep the at-capacity limit and preserve the original expertise. The ordered replay then checks block visibility in both directions, an unrelated viewer and unblock. Hosted migration status is separate.
