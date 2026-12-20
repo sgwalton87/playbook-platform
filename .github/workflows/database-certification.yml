@@ -134,6 +134,9 @@ jobs:
             if [[ "$f" = */20261217051000_student_activities_baseline.sql ]]; then
               psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f scripts/qa/legacy-activities.sql
             else
+              if [[ "$f" = */20261216001100_advanced_profile_role_resolution.sql ]]; then
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-profile-edits.sql
+              fi
               if [[ "$f" = */20261216204000_lesson_prerequisites.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-lessons.sql
               fi
