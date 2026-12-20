@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -56,61 +56,76 @@ function displayValue(value: unknown) {
 }
 
 export default function AdminPage() {
-  const router = useRouter();
+  const { replace } = useRouter();
+  const revision = useRef(0);
   const [reviewNotice, setReviewNotice] = useState("");
   const [filter,setFilter]=useState("");
   const [requests, setRequests] = useState<ReviewRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [forbidden, setForbidden] = useState(false);
+  const [access, setAccess] = useState<"loading" | "ready" | "denied" | "unavailable">("loading");
   const [canReviewRecord, setCanReviewRecord] = useState(false);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [reviewedDocuments, setReviewedDocuments] = useState<Record<string, boolean>>({});
 
+  const hideQueue = useCallback((state: "unavailable" | "denied", redirect = false) => {
+    revision.current++;
+    setAccess(state);
+    setRequests([]);
+    setCanReviewRecord(false);
+    setReviewedDocuments({});
+    setNotes({});
+    setError("");
+    setReviewNotice("");
+    if (redirect) replace("/login?next=/admin/verification");
+  }, [replace]);
+
   const load = useCallback(async () => {
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) {
-      router.replace("/login?next=/admin");
+    const current = ++revision.current;
+    setAccess("loading");
+    setCanReviewRecord(false);
+    setReviewedDocuments({});
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (revision.current !== current) return;
+      if (!userData.user) return hideQueue("denied", true);
+
+      const response = await fetch("/api/admin/verification", { cache: "no-store" });
+      if (revision.current !== current) return;
+      if (response.status === 401 || response.status === 403) {
+        return hideQueue("denied", response.status === 401);
+      }
+      if (!response.ok) return hideQueue("unavailable");
+      const body = await response.json();
+      if (revision.current !== current) return;
+      if (!Array.isArray(body?.requests)) return hideQueue("unavailable");
+      setRequests(body.requests);
+      const requested = new URLSearchParams(window.location.search).get("type");
+      if (requested && Object.hasOwn(LABELS, requested)) setFilter(requested);
+      setAccess("ready");
+    } catch {
+      if (revision.current === current) hideQueue("unavailable");
       return;
     }
 
-    const response = await fetch("/api/admin/verification", { cache: "no-store" });
-    if (response.status === 403) {
-      setCanReviewRecord(false);
-      setForbidden(true);
-      setLoading(false);
-      return;
-    }
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      setError(body.error || "Unable to load verification queue.");
-      setLoading(false);
-      return;
-    }
-
-    const body = await response.json();
-    setRequests(body.requests || []);
-    const requested=new URLSearchParams(window.location.search).get("type");
-    if(requested && Object.hasOwn(LABELS,requested)) setFilter(requested);
-    setForbidden(false);
-    setLoading(false);
-
-    // A publication capability failure must not block the existing verification queue.
+    // Publication is optional on older schemas. Never restore a stale capability.
     try {
       const recordReview = await supabase.rpc("can_review_record_publication");
-      const recordAuthority: unknown = recordReview.data;
-      setCanReviewRecord(!recordReview.error && recordAuthority === true);
+      if (revision.current === current) {
+        setCanReviewRecord(!recordReview.error && recordReview.data === true);
+      }
     } catch {
-      setCanReviewRecord(false);
+      if (revision.current === current) setCanReviewRecord(false);
     }
-  }, [router]);
+  }, [hideQueue]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void load();
-    }, 0);
-    return () => window.clearTimeout(timer);
+    const generation = revision;
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      generation.current++;
+    };
   }, [load]);
 
   useEffect(() => {
@@ -136,32 +151,49 @@ export default function AdminPage() {
     setBusyId(request.request_id);
     setError("");
 
-    const response = await fetch("/api/admin/verification", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        requestType: request.request_type,
-        requestId: request.request_id,
-        decision,
-        notes: decisionReason || null,
-      }),
-    });
-
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      setError(body.error || "Unable to update verification review.");
+    const current = revision.current;
+    try {
+      const response = await fetch("/api/admin/verification", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          requestType: request.request_type,
+          requestId: request.request_id,
+          decision,
+          notes: decisionReason || null,
+        }),
+      });
+      if (response.status === 401 || response.status === 403) {
+        return hideQueue("denied", response.status === 401);
+      }
+      if (current !== revision.current) return;
+      if (!response.ok) return hideQueue("unavailable");
+      setNotes((previous) => ({ ...previous, [request.request_id]: "" }));
+      await load();
+      window.dispatchEvent(new Event("brand-verification-review-completed"));
+    } catch {
+      if (current === revision.current) hideQueue("unavailable");
+    } finally {
       setBusyId("");
-      return;
     }
+  }
 
-    setNotes((current) => ({ ...current, [request.request_id]: "" }));
-    await load();
-    window.dispatchEvent(new Event("brand-verification-review-completed"));
-    setBusyId("");
+  if (access === "loading") {
+    return <PlaybookPage><section style={stateCard} role="status">Loading verification queue…</section></PlaybookPage>;
+  }
+  if (access === "unavailable") {
+    return (
+      <PlaybookPage>
+        <section style={stateCard}>
+          <p role="alert">Verification status unavailable. Reload the queue to check any recent decision before trying again.</p>
+          <button type="button" style={secondaryButton} onClick={() => void load()}>Reload queue</button>
+        </section>
+      </PlaybookPage>
+    );
   }
 
   const visible=filter ? requests.filter(r=>r.request_type===filter) : requests;
-  if (forbidden) {
+  if (access === "denied") {
     return (
       <PlaybookPage>
         <PlaybookHero eyebrow="Governed access" title="Verification Review Center" subtitle="This workspace is restricted to Playbook Founder/Admin verification reviewers." />
@@ -197,19 +229,17 @@ export default function AdminPage() {
       </label>
 
       <PlaybookMetrics>
-        <PlaybookMetric label="Open reviews" value={loading ? "…" : String(counts.total)} />
-        <PlaybookMetric label="Pending" value={loading ? "…" : String(counts.pending)} />
-        <PlaybookMetric label="Under review" value={loading ? "…" : String(counts.reviewing)} />
-        <PlaybookMetric label="Role types" value={loading ? "…" : String(counts.roles)} />
+        <PlaybookMetric label="Open reviews" value={String(counts.total)} />
+        <PlaybookMetric label="Pending" value={String(counts.pending)} />
+        <PlaybookMetric label="Under review" value={String(counts.reviewing)} />
+        <PlaybookMetric label="Role types" value={String(counts.roles)} />
       </PlaybookMetrics>
 
       {reviewNotice && <p role="status" style={copy}>{reviewNotice}</p>}
 
       {error ? <div style={errorBox} role="alert">{error}</div> : null}
 
-      {loading ? (
-        <section style={stateCard}>Loading governed verification queue…</section>
-      ) : visible.length === 0 ? (
+      {visible.length === 0 ? (
         <section style={stateCard}>
           <PlaybookPill>All clear</PlaybookPill>
           <h2 style={stateTitle}>{filter ? "No matching requests." : "No role verification requests need review."}</h2>
@@ -219,7 +249,7 @@ export default function AdminPage() {
         <PlaybookGrid min={340}>
           {visible.map((request) => {
             const decisionReason = (notes[request.request_id] || "").trim();
-            const finalDecisionDisabled = busyId === request.request_id || !decisionReason;
+            const finalDecisionDisabled = Boolean(busyId) || !decisionReason;
             const approvalDisabled = finalDecisionDisabled || (["brand-partner", "community-partner"].includes(request.request_type) && !reviewedDocuments[request.request_id]);
             return (
               <PlaybookCard
@@ -265,7 +295,7 @@ export default function AdminPage() {
                 </p>
 
                 <div style={actions}>
-                  <button type="button" disabled={busyId === request.request_id} onClick={() => void review(request, "under_review")} style={secondaryButton}>Mark reviewing</button>
+                  <button type="button" disabled={Boolean(busyId)} onClick={() => void review(request, "under_review")} style={secondaryButton}>Mark reviewing</button>
                   <button type="button" disabled={finalDecisionDisabled} onClick={() => void review(request, "rejected")} style={{ ...dangerButton, opacity: finalDecisionDisabled ? 0.55 : 1 }}>Reject</button>
                   <button type="button" disabled={approvalDisabled} onClick={() => void review(request, "approved")} style={{ ...primaryButton, opacity: approvalDisabled ? 0.55 : 1 }}>Approve</button>
                 </div>
