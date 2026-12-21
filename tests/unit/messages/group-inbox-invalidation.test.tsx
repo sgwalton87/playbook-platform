@@ -51,6 +51,8 @@ it("clears rendered group content on an owner-only invalidation and discards a s
   render(<VerifiedViewerContext.Provider value="viewer"><InboxV2 /></VerifiedViewerContext.Provider>);
   expect(group).not.toHaveBeenCalled();
   const setStatus = subscription.subscribe.mock.calls[0][0];
+  await act(async () => streamStatus("ok"));
+  expect(group).not.toHaveBeenCalled();
   await act(async () => setStatus("SUBSCRIBED"));
   await screen.findByText("Peer fixture");
 
@@ -84,6 +86,8 @@ it("clears choice labels and discards a superseded verification response", async
   }));
   render(<VerifiedViewerContext.Provider value="viewer"><InboxV2 /></VerifiedViewerContext.Provider>);
   await act(async () => subscription.subscribe.mock.calls[0][0]("SUBSCRIBED"));
+  expect(consent).not.toHaveBeenCalled();
+  await act(async () => streamStatus("ok"));
   await screen.findByRole("link", { name: "Open Original verification" });
 
   const [, , invalidate] = subscription.on.mock.calls[1];
@@ -95,4 +99,70 @@ it("clears choice labels and discards a superseded verification response", async
   expect(screen.queryByRole("link", { name: "Open Original verification" })).toBeNull();
   act(() => subscription.subscribe.mock.calls[0][0]("CHANNEL_ERROR"));
   expect(screen.queryByRole("link", { name: "Open Replacement verification" })).toBeNull();
+});
+
+function streamStatus(status: string, extension = "postgres_changes") {
+  const listener = subscription.on.mock.calls.find(([name]) => name === "system");
+  if (!listener) throw Error("Group change feed is not monitored");
+  listener[2]({ extension, status });
+}
+
+it("keeps messages and consent closed until the socket and change feed both acknowledge", async () => {
+  const reads: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    if (input.startsWith("/api/groups/")) reads.push(input);
+    if (input === "/api/groups/messages") return contents("Private post");
+    return Response.json({ conversations: [], choices: [] });
+  }));
+  render(<VerifiedViewerContext.Provider value="viewer"><InboxV2 /></VerifiedViewerContext.Provider>);
+  const socket = subscription.subscribe.mock.calls[0][0];
+  await act(async () => socket("SUBSCRIBED"));
+  expect(reads).toEqual([]);
+  await act(async () => streamStatus("ok", "presence"));
+  expect(reads).toEqual([]);
+  await act(async () => streamStatus("ok"));
+  await screen.findByText("Private post");
+  expect(reads).toContain("/api/groups/consent");
+  await act(async () => streamStatus("error"));
+  expect(screen.queryByText("Private post")).toBeNull();
+  const count = reads.length;
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(reads).toHaveLength(count);
+  await act(async () => streamStatus("ok"));
+  await screen.findByText("Private post");
+  await act(async () => socket("TIMED_OUT"));
+  expect(screen.queryByText("Private post")).toBeNull();
+  await act(async () => socket("SUBSCRIBED"));
+  expect(screen.queryByText("Private post")).toBeNull();
+  await act(async () => streamStatus("ok"));
+  await screen.findByText("Private post");
+});
+
+it("ignores late change acknowledgements belonging to a previous viewer", async () => {
+  const group = vi.fn().mockResolvedValueOnce(contents("Previous content"))
+    .mockResolvedValueOnce(contents("Current content"));
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    if (input === "/api/groups/messages") return group();
+    return Response.json({ conversations: [], choices: [] });
+  }));
+  const inbox = (id: string) => <VerifiedViewerContext.Provider value={id}><InboxV2 /></VerifiedViewerContext.Provider>;
+  const view = render(inbox("one"));
+  const ready = { extension: "postgres_changes", status: "ok" };
+  const oldStream = subscription.on.mock.calls[2][2];
+  await act(async () => {
+    subscription.subscribe.mock.calls[0][0]("SUBSCRIBED");
+    oldStream(ready);
+  });
+  await screen.findByText("Previous content");
+  view.rerender(inbox("two"));
+  await act(async () => {
+    subscription.subscribe.mock.calls[1][0]("SUBSCRIBED");
+    oldStream(ready);
+  });
+  expect(screen.queryByText("Previous content")).toBeNull();
+  expect(group).toHaveBeenCalledTimes(1);
+  await act(async () => subscription.on.mock.calls[5][2](ready));
+  await screen.findByText("Current content");
+  await act(async () => oldStream({ ...ready, status: "error" }));
+  expect(screen.getByText("Current content")).toBeTruthy();
 });

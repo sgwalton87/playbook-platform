@@ -10,6 +10,10 @@ Vercel `dpl_HQx7qwbRpQpYpcxXLPCuFhb2fgn4` is READY at exact `9ce0a93`. Stable pr
 
 The sections below retain historical evidence. This snapshot and machine-readable evidence layers supersede earlier current-state and certification claims.
 
+## Group inbox · December 20, 2026
+
+- [ ] On the reviewed deployment, verify that group messages and consent choices wait for the database change stream and socket in either order. Interrupt the stream. Confirm that content disappears, late responses cannot restore it and reconnect requires both acknowledgements. Direct conversations remain independent. See [release process](RELEASE_PROCESS.md).
+
 ## Authority
 
 This is the authoritative human-readable engineering status board for Playbook OS.
