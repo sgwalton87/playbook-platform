@@ -159,7 +159,8 @@ test("email callback removes credentials before exchange and rejects mixed or sp
   });
 });
 
-test("unattended recovery clears fields and closes the disposable session without a password write", async ({page,context}) => {
+for (const scenario of ["normal", "late verification", "clock rollback"] as const) {
+test(`unattended recovery closes only the local session without a write: ${scenario}`, async ({page,context}) => {
   assertLocalSyntheticAuthTarget();
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {auth:{persistSession:false,autoRefreshToken:false}});
@@ -187,27 +188,55 @@ test("unattended recovery clears fields and closes the disposable session withou
     await expect(page.getByText(/invalid or has expired/)).toBeVisible();
     expect(exchanges).toBe(0);
     expect(new URL(page.url()).search).toBe("");
+    if (scenario === "late verification") {
+      await page.route("**/auth/v1/verify**", async route => {
+        if (route.request().method() === "POST") {
+          // Move the browser clock while the actual local exchange is pending.
+          await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + limit + 1000));
+        }
+        await route.continue();
+      });
+      await page.addInitScript(() => {
+        const monitor = new MutationObserver(records => {
+          for (const record of records) for (const node of Array.from(record.addedNodes)) {
+            if (node instanceof Element && (node.matches('input[type="password"]') || node.querySelector('input[type="password"]'))) {
+              document.documentElement.dataset.sawPasswordForm = "yes";
+            }
+          }
+        });
+        monitor.observe(document, {childList:true, subtree:true});
+      });
+    }
     await page.goto(path);
-    const draft = randomBytes(24).toString("base64url") + "Aa1!";
-    await page.getByLabel("New password",{exact:true}).fill(draft);
-    await page.getByLabel("Confirm new password",{exact:true}).fill(draft);
-    expect(exchanges).toBe(1);
-    expect(new URL(page.url()).search).toBe("");
-    // Exercise history lifecycle events separately from wall-clock expiry.
-    await page.clock.fastForward(60000);
-    const cleared = await page.evaluate(() => {
-      window.dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
-      const fields = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="password"]'));
-      const empty = fields.length===2 && fields.every(field=>field.value==="");
-      window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
-      return empty;
-    });
-    expect(cleared).toBe(true);
-    await expect(page.getByLabel("New password",{exact:true})).toHaveValue("");
-    expect(exchanges).toBe(1);
-    await page.clock.fastForward(limit-60000+1000);
+    if (scenario !== "late verification") {
+      if (scenario === "clock rollback") {
+        await expect(page.getByLabel("New password",{exact:true})).toBeVisible();
+        await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) - limit));
+      }
+      const draft = randomBytes(24).toString("base64url") + "Aa1!";
+      await page.getByLabel("New password",{exact:true}).fill(draft);
+      await page.getByLabel("Confirm new password",{exact:true}).fill(draft);
+      expect(exchanges).toBe(1);
+      expect(new URL(page.url()).search).toBe("");
+      // Exercise history lifecycle events separately from wall-clock expiry.
+      await page.clock.fastForward(60000);
+      const cleared = await page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+        const fields = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="password"]'));
+        const empty = fields.length===2 && fields.every(field=>field.value==="");
+        window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+        return empty;
+      });
+      expect(cleared).toBe(true);
+      await expect(page.getByLabel("New password",{exact:true})).toHaveValue("");
+      expect(exchanges).toBe(1);
+      await page.clock.fastForward(limit-60000+1000);
+    }
     await expect(page.getByText(/Your recovery session expired. Request a fresh link/)).toBeVisible();
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    expect(exchanges).toBe(1);
+    expect(new URL(page.url()).search).toBe("");
+    await expect(page.locator("html")).not.toHaveAttribute("data-saw-password-form", "yes");
     expect(writes).toBe(0);
     expect(localLogout).toBe(1);
     expect((await context.cookies()).some(c=>c.name.startsWith("sb-") && c.name.includes("auth-token"))).toBe(false);
@@ -223,6 +252,7 @@ test("unattended recovery clears fields and closes the disposable session withou
     if (cleanup.error) throw Error("Failed local recovery cleanup");
   }
 });
+}
 
 // Simulate tab visibility without relying on headless browser focus behavior.
 async function setTabVisibility(page: Page, state: "hidden" | "visible") {

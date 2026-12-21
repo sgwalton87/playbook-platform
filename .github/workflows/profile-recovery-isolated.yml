@@ -13,21 +13,14 @@ jobs:
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v5
-      - name: Assemble only three pinned runtime deltas over the timeout candidate
+      - name: Pin application and migrations to the exact recovery review
         run: |
           set -euo pipefail
-          base=aeadac9f2d59eae31f4d772008f644a39b6ae374
-          idle=a033e6ca8fee302fa9b042a7112b0281c7424f84
-          window=943e7b6b753919eabfe956cc21d7b1685ca4d8d7
-          denial=bf45d9890e3dbbec0bde9bc3cf3610b65d04ebc8
-          headers=3a69adb43b0e9acd8ea0228633261de71c64c979
-          git fetch --no-tags --depth=1 origin "$base" "$idle" "$denial" "$headers" "$window"
-          python3 tests/acceptance/check-release-order.py "$base" "$denial" "$idle" "$headers" "$window"
-          git diff --exit-code "$idle" HEAD -- app lib components supabase next.config.ts package.json package-lock.json
-          git diff --exit-code "$base" "$idle" -- app/admin/Office.tsx next.config.ts app/reset-password/page.tsx
-          git show "$window:app/reset-password/page.tsx" > app/reset-password/page.tsx
-          git show "$denial:app/admin/Office.tsx" > app/admin/Office.tsx
-          git show "$headers:next.config.ts" > next.config.ts
+          candidate=e72fc0c5ae2a7db50a4d81aafbcdf8aac69a32b1
+          git fetch --no-tags --depth=1 origin "$candidate"
+          runtime=(app lib components supabase public next.config.ts package.json package-lock.json)
+          git restore --source="$candidate" -- "${runtime[@]}"
+          git diff --exit-code "$candidate" -- "${runtime[@]}"
           grep -Fq 'finance={false}' app/admin/page.tsx
           echo '3af11d8db72e871b3362e8672a370257b021ed6a3673de4fc621d9a45e3491e9  supabase/migrations/20261220092000_back_office.sql' | sha256sum -c -
           echo '5476e524f718c6e5c5ecf906cc2611073eb9fcff87ea22c5982f5d6cb3308462  supabase/migrations/20261220173500_active_verification_reviewer.sql' | sha256sum -c -
@@ -146,8 +139,8 @@ jobs:
             grep -Eo '[0-9]+ (failed|passed)|[a-z-]+[.]spec[.]ts:[0-9]+:[0-9]+|^checked section [a-z]+$|TimeoutError|AssertionError' "$RUNNER_TEMP/local-checks.log" | tail -35
             exit 1
           fi
-          grep -E '^checked section [a-z]+$|^  8 passed ' "$RUNNER_TEMP/local-checks.log"
-          grep -Eq '^  8 passed ' "$RUNNER_TEMP/local-checks.log"
+          grep -E '^checked section [a-z]+$|^  10 passed ' "$RUNNER_TEMP/local-checks.log"
+          grep -Eq '^  10 passed ' "$RUNNER_TEMP/local-checks.log"
       - name: Stop isolated Supabase
         if: always()
         run: npx supabase stop --no-backup
