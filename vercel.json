@@ -2,9 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "fix/profile-confirmation-dec20": false,
       "agent/genesis-scheduled-worker": false,
       "fix/workspace-sharing-recovery": false,
+      "fix/profile-confirmation-dec20": false,
       "fix/workspace-load-recovery": false,
       "release/pbos-four-ui": false,
       "qa/m01-upgrade-dec20": false,
