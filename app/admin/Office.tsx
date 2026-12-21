@@ -15,7 +15,26 @@ const actions:Record<string,string>={
 function target(id:string){
  return id==="overview"?"/admin":"/admin?area="+id;
 }
-export default function Office({area,finance,commit}:{area:string;finance:boolean;commit?:string}){
+type OfficeProps = {area:string;finance:boolean;commit?:string};
+
+function accessDenied({status, error}: {status: number; error: unknown}): boolean {
+ return status === 401 || status === 403 ||
+   (typeof error === "object" && error !== null && "code" in error && error.code === "42501");
+}
+
+export default function Office(props: OfficeProps) {
+ const [denied, setDenied] = useState(false);
+ // Unmount all record, search and draft state on denial. A full navigation
+ // rechecks the server layout without replaying the failed support command.
+ if (denied) return <main className={s.office}>
+   <h1>Back Office</h1>
+   <p role="alert">Records unavailable. Your access could not be verified. Your workspace has been cleared.</p>
+   <button type="button" onClick={() => window.location.reload()}>Recheck access</button>
+ </main>;
+ return <OfficeWorkspace {...props} setDenied={setDenied}/>;
+}
+
+function OfficeWorkspace({area,finance,commit,setDenied}:OfficeProps & {setDenied:(denied:boolean)=>void}){
  const section=sections.find(item=>item.id===area)??sections[0];
  const [query,search]=useState("");
  const [term,setTerm]=useState("");
@@ -23,10 +42,13 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
  const [revision,refresh]=useState(0);
  const [result,setResult]=useState<{key:string;data:Snapshot|null}>();
  const [saving,setSaving]=useState(false);
+ const [draft,setDraft]=useState({topic:"Account access",subject:""});
  const pendingCase=useRef<{topic:string;subject:string;requestId:string}|null>(null);
  const [feedback,setFeedback]=useState("");
  const [chosen,choose]=useState("");
  const [role,setRole]=useState("");
+ const [paused,setPaused]=useState(false);
+ const [rechecking,setRechecking]=useState(false);
  const key=JSON.stringify([section.id,term,page,revision,role]);
  const data=result?.key===key?result.data:undefined;
  const choices=findSections(query);
@@ -35,21 +57,60 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
  const load=home||section.records;
  useEffect(()=>{
    if(!load)return;
+   let hidden=false;
+   function pause(){
+     if(hidden)return;
+     hidden=true;
+     setPaused(true);
+     setResult(undefined);
+     setRechecking(true);
+     // Invalidate even when pagehide and pageshow share a render.
+     refresh(n=>n+1);
+   }
+   function resume(){
+     if(!hidden||document.visibilityState!=="visible")return;
+     hidden=false;
+     setPaused(false);
+   }
+   function visibility(){
+     if(document.visibilityState==="visible")resume();
+     else pause();
+   }
+   document.addEventListener("visibilitychange",visibility);
+   window.addEventListener("pagehide",pause);
+   window.addEventListener("pageshow",resume);
+   visibility();
+   return ()=>{
+     document.removeEventListener("visibilitychange",visibility);
+     window.removeEventListener("pagehide",pause);
+     window.removeEventListener("pageshow",resume);
+   };
+ },[load]);
+ useEffect(()=>{
+   if(!load||paused||document.visibilityState!=="visible")return;
    let current=true;
    async function fetchData(){
      try{
        const response=await supabase.rpc("office_v1",{section:section.id,term,page_number:page,role_filter:role?[role,...Object.keys(ROLE_ALIASES).filter(alias=>ROLE_ALIASES[alias]===role)]:null});
-       if(current)setResult({key,data:response.error?null:response.data as unknown as Snapshot});
+       if(current && accessDenied(response)) return setDenied(true);
+       if(current){
+         setResult({key,data:response.error?null:response.data as unknown as Snapshot});
+         if(!response.error && response.data)setRechecking(false);
+       }
      }catch{if(current)setResult({key,data:null});}
    }
    void fetchData();
    return ()=>{current=false;};
- },[key,section.id,term,page,load,role]);
+ },[key,section.id,term,page,load,role,setDenied,paused]);
  async function change(command:Record<string,string>){
    if(saving)return false;
    setSaving(true);
    try{
      const response=await supabase.rpc("office_v1",{section:"support",command});
+     if(accessDenied(response)){
+       setDenied(true);
+       return false;
+     }
      const receipt:unknown=response.data;
      if(response.error || !receipt || typeof receipt!=="object" || !("saved" in receipt) || receipt.saved!==true)throw Error();
      setFeedback("Case updated. The action was recorded.");
@@ -63,6 +124,15 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
    }
    finally{setSaving(false);}
  }
+ // Do not display previous rows, drafts or CSV URLs until the read is authorized.
+ // Keep the pending case key in memory. A resume never submits a command.
+ if(load && (paused||rechecking))return <main className={s.office}>
+   <h1>Back Office</h1>
+   {!paused && data===null ? <>
+     <p role="alert">Records unavailable. Check your connection and refresh to recheck access.</p>
+     <button type="button" onClick={()=>refresh(n=>n+1)}>Refresh</button>
+   </> : <p role="status">{paused?"Workspace paused":"Rechecking access…"}</p>}
+ </main>;
  const matches=choices.map(item=><Link key={item.id} href={target(item.id)} onClick={()=>search("")}>
    <small>{item.group}</small><strong>{item.title} <span aria-hidden="true">↗</span></strong><span>{item.hint}</span>
  </Link>);
@@ -106,11 +176,11 @@ export default function Office({area,finance,commit}:{area:string;finance:boolea
         }
         if(await change({action:"Create",...pendingCase.current})){
           pendingCase.current=null;
-          form.reset();
+          setDraft({topic:"Account access",subject:""});
         }
       }}>
-      <label>Topic<select disabled={saving} name="topic">{["Account access","Program question","Technical problem","Other"].map(t=><option key={t}>{t}</option>)}</select></label>
-      <label>Issue and reference<input disabled={saving} required name="subject" minLength={4} maxLength={160}/></label>
+      <label>Topic<select disabled={saving} name="topic" value={draft.topic} onChange={e=>setDraft({...draft,topic:e.target.value})}>{["Account access","Program question","Technical problem","Other"].map(t=><option key={t}>{t}</option>)}</select></label>
+      <label>Issue and reference<input disabled={saving} required name="subject" value={draft.subject} onChange={e=>setDraft({...draft,subject:e.target.value})} minLength={4} maxLength={160}/></label>
       <button disabled={saving}>Create case</button></form>
     </details>}
     {feedback&&<p role="status">{feedback}</p>}

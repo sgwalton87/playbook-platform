@@ -1,5 +1,9 @@
 # Playbook OS Master Engineering Checklist
 
+## M43 support access · December 20, 2026
+
+- [ ] Verify that a denied read, claim or creation clears the workspace and unsent drafts. Recheck through the server layout without replaying a command. Test connection loss separately to preserve the pending case ID. Background a report and verify no export returns until the operator is reauthorized. Check that resuming a case never submits it, and that an explicit retry uses its original ID. See [release process](RELEASE_PROCESS.md).
+
 ## M01 recovery sign-out · December 20, 2026
 
 - [ ] Verify that mixed links fail before exchange. Within the five-minute recovery window, navigating away must clear password drafts and cancel pending checks before the write. Returning must preserve the original deadline. Confirm hosted cleanup with a participating non-admin. Direct Auth enforcement and independent acceptance remain separate.

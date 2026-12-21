@@ -53,3 +53,115 @@ for (const area of ["reports", "people", "support"]) {
     });
   }
 }
+
+it.each([
+  ["Claim case", 403, "42501"],
+  ["Create case", 401, "PGRST301"],
+  ["Refresh", 400, "42501"],
+] as const)("removes support records and drafts after access denial on %s", async (action, status, code) => {
+  rpc.mockResolvedValueOnce(snapshot).mockResolvedValueOnce({
+    data: null, status, error: { code, message: "private error detail" },
+  });
+  render(<Office area="support" finance={false} />);
+  await screen.findByText("Example row");
+  fireEvent.click(screen.getByText("Open a case"));
+  fireEvent.change(screen.getByLabelText("Issue and reference"), { target: { value: "Private draft" } });
+  fireEvent.change(screen.getByLabelText("Search records"), { target: { value: "Private query" } });
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  await screen.findByRole("alert");
+  expectRecordsHidden();
+  expect(screen.queryByDisplayValue("Private draft")).toBeNull();
+  expect(screen.queryByDisplayValue("Private query")).toBeNull();
+  expect(screen.queryByText(/private error detail/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create case" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Recheck access" })).toBeTruthy();
+  expect(rpc).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the revocation notice and removes the report download on permission denial", async () => {
+  rpc.mockResolvedValueOnce(snapshot).mockResolvedValueOnce({
+    data: null, status: 403, error: { code: "42501" },
+  });
+  render(<Office area="reports" finance={false} />);
+  await screen.findByText("Example row");
+  expect(document.querySelector("a[download]")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Records unavailable");
+  expectRecordsHidden();
+  expect(screen.getByRole("button", { name: "Recheck access" })).toBeTruthy();
+});
+
+function visibility(state: "hidden" | "visible") {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  fireEvent(document, new Event("visibilitychange"));
+}
+afterEach(() => { vi.restoreAllMocks(); });
+
+it("removes an existing export when hidden and rechecks revocation before restoring reports", async () => {
+  let finish!: () => void;
+  const pending = new Promise(resolve => { finish = () => resolve({status:403,error:{code:"42501"}}); });
+  rpc.mockResolvedValueOnce(snapshot).mockReturnValueOnce(pending);
+  render(<Office area="reports" finance={false}/>);
+  await screen.findByText("Example row");
+  visibility("hidden");
+  expectRecordsHidden();
+  expect(rpc).toHaveBeenCalledTimes(1);
+  visibility("visible");
+  visibility("visible");
+  expectRecordsHidden();
+  expect(rpc).toHaveBeenCalledTimes(2);
+  await act(async () => { finish(); await pending; });
+  expect(screen.getByRole("button",{name:"Recheck access"})).toBeTruthy();
+  expectRecordsHidden();
+});
+
+it("rejects a stale pre-hide read after an offline resume, then recovers through a fresh read", async () => {
+  let finish!: () => void;
+  const stale = new Promise(resolve => { finish = () => resolve(snapshot); });
+  rpc.mockReturnValueOnce(stale).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(snapshot);
+  render(<Office area="people" finance={false}/>);
+  visibility("hidden");
+  visibility("visible");
+  await act(async () => { finish(); await stale; });
+  expectRecordsHidden();
+  expect(screen.getByRole("alert")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Refresh"}));
+  await screen.findByText("Example row");
+  expect(rpc).toHaveBeenCalledTimes(3);
+});
+
+it("does not load a hidden tab until it is visible", async () => {
+  visibility("hidden");
+  rpc.mockResolvedValue(snapshot);
+  render(<Office area="reports" finance={false}/>);
+  expect(rpc).not.toHaveBeenCalled();
+  visibility("visible");
+  await screen.findByText("Example row");
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+it("pauses support on pagehide and never replays a case on history restore", async () => {
+  rpc.mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce(snapshot);
+  render(<Office area="support" finance={false}/>);
+  await screen.findByText("Example row");
+  fireEvent.click(screen.getByText("Open a case"));
+  fireEvent.change(screen.getByLabelText("Issue and reference"),{target:{value:"Private request"}});
+  fireEvent.click(screen.getByRole("button",{name:"Create case"}));
+  await screen.findByText(/Case creation unconfirmed/);
+  fireEvent(window,new Event("pagehide"));
+  expectRecordsHidden();
+  expect(screen.queryByDisplayValue("Private request")).toBeNull();
+  fireEvent(window,new PageTransitionEvent("pageshow",{persisted:true}));
+  await screen.findByText("Example row");
+  expect(rpc).toHaveBeenCalledTimes(3);
+  expect(rpc.mock.calls.filter(([,args]) => args.command)).toHaveLength(1);
+  expect(screen.getByDisplayValue("Private request")).toBeTruthy();
+  rpc.mockResolvedValueOnce({data:{saved:true}}).mockResolvedValueOnce(snapshot);
+  fireEvent.click(screen.getByText("Open a case"));
+  fireEvent.click(screen.getByRole("button",{name:"Create case"}));
+  await screen.findByText(/Case updated/);
+  const commands = rpc.mock.calls.filter(([,args]) => args.command);
+  expect(commands).toHaveLength(2);
+  expect(commands[1][1].command.requestId).toBe(commands[0][1].command.requestId);
+  expect(screen.queryByDisplayValue("Private request")).toBeNull();
+});
