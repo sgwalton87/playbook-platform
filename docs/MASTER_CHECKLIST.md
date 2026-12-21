@@ -245,3 +245,7 @@ During a refresh, hide the queue and disable interaction. Preserve unsaved Brand
 ## December 20 · QA only · M01 and M43
 
 Run the isolated profile workflow only on qa/office-idle-dec20. The runner overlays the exact #528 Office component and #530 header configuration on #529. Test a clean local schema, recovery with simulated range data, touch navigation, CSV reconciliation, operator revocation and an expired public-to-private transition while sign-out stalls. Do not promote this branch. This rehearsal does not establish hosted leak enforcement or hosted sign-in. See the [release process](RELEASE_PROCESS.md).
+
+### Email callback extension · December 20, 2026
+
+On the isolated release assembly, hold the verification request before it reaches local Auth. Confirm that the address bar is clean, the inactivity clock is still expired, and a fresh verified exchange restores the right operator. Mixed input and spent links must leave profile controls unavailable. No links, tokens or account identifiers in the report.

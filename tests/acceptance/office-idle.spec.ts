@@ -8,7 +8,7 @@ import { solveLocalCaptcha } from "./helpers/solveLocalCaptcha";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
-async function withOperator(page: Page, check: (login: () => Promise<void>) => Promise<void>) {
+async function withOperator(page: Page, check: (login: () => Promise<void>, issueLink: () => Promise<string>) => Promise<void>) {
   assertLocalSyntheticAuthTarget();
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {auth:{persistSession:false,autoRefreshToken:false}});
@@ -29,7 +29,11 @@ async function withOperator(page: Page, check: (login: () => Promise<void>) => P
       await expect(page.getByText("Active accounts",{exact:true})).toBeVisible();
     };
     await login();
-    await check(login);
+    await check(login, async () => {
+      const link = await db.auth.admin.generateLink({ type: "magiclink", email });
+      if (link.error || link.data.user.id !== id) throw Error("Local verification link unavailable");
+      return "/auth/callback?type=email&token_hash=" + encodeURIComponent(link.data.properties.hashed_token);
+    });
   } finally {
     const cleaned = await db.auth.admin.deleteUser(id);
     if (cleaned.error) throw Error("Failed local operator cleanup");
@@ -99,5 +103,45 @@ test("public navigation preserves expiry and stalled logout never starts a repor
     await login();
     expect(reads).toBeGreaterThan(0);
     expect(await page.evaluate(k => Number(localStorage.getItem(k)),key)).toBeGreaterThan(Number(expired));
+  });
+});
+
+test("email callback removes credentials before exchange and rejects mixed or spent links", async ({page,context}) => {
+  await withOperator(page, async (_login, issueLink) => {
+    const path = await issueLink();
+    let exchanges = 0;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/auth/v1/verify**", async route => {
+      if (route.request().method() === "POST") {
+        exchanges++;
+        await held;
+      }
+      await route.continue();
+    });
+    const invalid = () => expect(page).toHaveURL(url =>
+      url.pathname === "/check-email" && url.searchParams.get("status") === "invalid");
+    try {
+      await page.goto(path + "&code=ambiguous", {waitUntil:"domcontentloaded"});
+      await invalid();
+      expect(exchanges).toBe(0);
+      await context.clearCookies();
+      await page.evaluate(k => localStorage.setItem(k, "1"), key);
+      const res = await page.goto(path, {waitUntil:"domcontentloaded"});
+      expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+      await expect.poll(() => exchanges).toBe(1);
+      const address = new URL(page.url());
+      expect(address.pathname === "/auth/callback" && !address.search && !address.hash).toBe(true);
+      expect(await page.evaluate(k => localStorage.getItem(k),key)).toBe("1");
+    } finally { release(); }
+    await expect(page.getByText("Active accounts",{exact:true})).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/admin");
+    const renewed = await page.evaluate(k => localStorage.getItem(k),key);
+    expect(Number(renewed)).toBeGreaterThan(1);
+    await page.goto(path,{waitUntil:"domcontentloaded"});
+    await invalid();
+    expect(exchanges).toBe(2);
+    expect(await page.evaluate(k => localStorage.getItem(k),key)).toBe(renewed);
+    await expect(page.locator("article,a[download]")).toHaveCount(0);
   });
 });
