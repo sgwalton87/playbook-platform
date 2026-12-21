@@ -2,6 +2,8 @@
 
 ## M01 recovery sign-out · December 20, 2026
 
+- [ ] Verify that mixed links fail before exchange. Within the five-minute recovery window, navigating away must clear password drafts and cancel pending checks before the write. Returning must preserve the original deadline. Confirm hosted cleanup with a participating non-admin. Direct Auth enforcement and independent acceptance remain separate.
+
 - [ ] Verify with a consenting non-admin that a successful password change clears the form even when local sign-out fails. Retry only sign-out, stop on a different account, and confirm a fresh login after cleanup. The mocked recovery tests do not prove hosted enforcement or session revocation. See [release process](RELEASE_PROCESS.md).
 
 ## M43 verification review · December 20, 2026
@@ -237,5 +239,3 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 Check that a denied or unavailable queue hides prior evidence, decision controls, communication history and files. Only a successful queue response can show an empty result. A read retry must never resubmit a decision. See `tests/unit/verification-review/queue-access.test.tsx`. Hosted deactivation and operator walkthrough remain separate.
 
 During a refresh, hide the queue and disable interaction. Preserve unsaved Brand Partner drafts only for the same reviewer and applications still present after a successful read. Clear them on denial, unavailable reads or identity changes. See `tests/unit/brand/admin-brand-review-flow.test.tsx` for the five refresh cases.
-
-- [ ] Dec 20 · M01 recovery window. Mixed links are rejected and the verified form permits five minutes to submit. 44 local tests passed. Confirm hosted timeout, local cleanup and fresh recovery with a participating non-admin. Provider enforcement and independent acceptance remain separate.

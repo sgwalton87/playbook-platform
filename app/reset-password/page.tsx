@@ -43,6 +43,8 @@ function ResetPasswordContent() {
   const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY || (process.env.NODE_ENV === "development" ? HCAPTCHA_DEVELOPMENT_SITE_KEY : undefined);
 
   const deadline = useRef(0);
+  const draftGeneration = useRef(0);
+  const recoveryForm = useRef<HTMLFormElement>(null);
   const writing = useRef(false);
   const cleaning = useRef(false);
   const [expired, setExpired] = useState(false);
@@ -214,13 +216,27 @@ function ResetPasswordContent() {
   useEffect(() => {
     if (state !== "update") return;
     const check = () => { expireIfDue(); };
+    const clearDraft = () => {
+      // A cached page may freeze before React commits its next render.
+      draftGeneration.current++;
+      recoveryForm.current?.querySelectorAll<HTMLInputElement>('input[type="password"]')
+        .forEach(input => { input.value = ""; });
+      setPassword("");
+      setConfirmation("");
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) clearDraft();
+      check();
+    };
     const timer = window.setTimeout(check, Math.max(0, deadline.current - Date.now()));
-    window.addEventListener("pageshow", check);
+    window.addEventListener("pagehide", clearDraft);
+    window.addEventListener("pageshow", restore);
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("pageshow", check);
+      window.removeEventListener("pagehide", clearDraft);
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
@@ -230,6 +246,7 @@ function ResetPasswordContent() {
     event.preventDefault();
     setStatus("");
     if (sending.current || expireIfDue()) return;
+    const generation = draftGeneration.current;
     const validationError = validateResetPasswords(password, confirmation);
     if (validationError) {
       setStatus(validationError);
@@ -240,13 +257,13 @@ function ResetPasswordContent() {
     setLoading(true);
     try {
       const screeningError = await screenNewPassword(password);
-      if (expireIfDue()) return;
+      if (generation !== draftGeneration.current || expireIfDue()) return;
       if (screeningError) {
         setStatus(screeningError);
         return;
       }
       const identity = await supabase.auth.getUser();
-      if (expireIfDue()) return;
+      if (generation !== draftGeneration.current || expireIfDue()) return;
       if (identity.error || !recoveryUser.current || identity.data.user?.id !== recoveryUser.current) {
         invalidateRecovery();
         return;
@@ -340,7 +357,7 @@ function ResetPasswordContent() {
           )}
 
           {state === "update" && (
-            <form onSubmit={updatePassword} className="password-reset-form">
+            <form ref={recoveryForm} onSubmit={updatePassword} className="password-reset-form">
               <div>
                 <p className="password-reset-label">Secure link verified</p>
                 <h2>Create a new password</h2>

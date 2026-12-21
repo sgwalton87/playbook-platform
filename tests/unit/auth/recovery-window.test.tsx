@@ -113,3 +113,36 @@ it.each([true,false])("does not race expiry against a submitted write (success %
   expect(auth.signOut).toHaveBeenCalledTimes(1);
   expect(screen.getByText(success ? /your account is secure/i : /recovery session expired/i)).toBeTruthy();
 });
+
+it("clears both drafts across history navigation without resetting the verified window", async () => {
+  await act(async () => { await vi.advanceTimersByTimeAsync(limit-1000); });
+  fireEvent(window,new Event("pagehide"));
+  fireEvent(window,new PageTransitionEvent("pageshow",{persisted:true}));
+  for (const label of ["New password","Confirm new password"]) {
+    expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe("");
+  }
+  expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(screen.getByText(/recovery session expired/i)).toBeTruthy();
+});
+
+it("cancels a pending pre-write identity check on pagehide and permits deliberate re-entry", async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  auth.getUser.mockImplementationOnce(async () => {
+    await held;
+    return {data:{user:session.user},error:null};
+  });
+  await act(async () => { submit(); });
+  expect(auth.getUser).toHaveBeenCalledTimes(1);
+  fireEvent(window,new Event("pagehide"));
+  await act(async () => { release(); });
+  expect(auth.updateUser).not.toHaveBeenCalled();
+  fireEvent(window,new PageTransitionEvent("pageshow",{persisted:true}));
+  for (const label of ["New password","Confirm new password"]) {
+    fireEvent.change(screen.getByLabelText(label), {target:{value:"reentered-fixture"}});
+  }
+  await act(async () => { submit(); });
+  expect(auth.updateUser).toHaveBeenCalledExactlyOnceWith({password:"reentered-fixture"});
+  expect(auth.signOut).toHaveBeenCalledExactlyOnceWith({scope:"local"});
+});
