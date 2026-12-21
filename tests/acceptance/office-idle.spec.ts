@@ -138,10 +138,20 @@ test("email callback removes credentials before exchange and rejects mixed or sp
     expect(new URL(page.url()).pathname).toBe("/admin");
     const renewed = await page.evaluate(k => localStorage.getItem(k),key);
     expect(Number(renewed)).toBeGreaterThan(1);
+    let replayReads = 0;
+    page.on("request", req => {
+      if (new URL(req.url()).pathname === "/rest/v1/rpc/office_v1" && req.method() === "POST") replayReads++;
+    });
     await page.goto(path,{waitUntil:"domcontentloaded"});
     await invalid();
     expect(exchanges).toBe(2);
     expect(await page.evaluate(k => localStorage.getItem(k),key)).toBe(renewed);
-    await expect(page.locator("article,a[download]")).toHaveCount(0);
+    // Check-email has public role cards rendered as articles. Check Office content specifically.
+    await expect(page.locator('p[role="status"]')).toContainText("That verification link is invalid or has expired");
+    await expect(page.getByLabel("Find a workspace")).toHaveCount(0);
+    await expect(page.getByText("Active accounts",{exact:true})).toHaveCount(0);
+    await expect(page.locator("a[download],article time")).toHaveCount(0);
+    await expect(page.getByText(/^Ref · /)).toHaveCount(0);
+    expect(replayReads).toBe(0);
   });
 });
