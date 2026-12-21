@@ -13,6 +13,12 @@ The [mentor directory block policy](../supabase/migrations/20261217185000_mentor
 
 The [Network and Feed block migration](../supabase/migrations/20261217195300_network_feed_block_authority.sql) applies the same bidirectional block check to Network suggestions, new connection requests and acceptance of pending requests. Recipients can still decline a pending request. The canonical authenticated comment read policy hides replies from blocked authors even when an unrelated account owns the parent story. The parent story's visibility and report access remain governed by their existing policies.
 
+## Returning profile confirmation · December 20, 2026
+
+Playbook OS Engineering maintains the [profile initializer](../supabase/migrations/20261220233400_qualify_profile_confirmation.sql). The Auth callback invokes the public wrapper after sign-in. Existing profiles need qualified column references so the verification status output parameter cannot shadow the stored value. This forward correction preserves the original signature, search path, access checks and grants. It does not install Auth triggers or rewrite profile rows.
+
+The [local regression](../supabase/tests/returning_profile_confirmation.sql) uses the existing profile preflight transaction and reproduces the managed signup trigger when absent. Test confirmation twice and reject a conflicting role. The fixture rolls back. Before release compare the target function with the migration. The observed hosted implementation already qualifies the columns.
+
 ## Record accomplishment stories · December 17, 2026
 
 The [Record accomplishment migration](../supabase/migrations/20261217172000_feed_record_accomplishments.sql) adds four RLS-enabled private relations. Feed Record stories have one consent receipt keyed by Scholar and intent. The receipt records the exact approved fields and audience snapshot. Recipient grants bind each Friend to the current reciprocal Network edge IDs and block revision. A block revision changes on every new block and persists through unblocking. Current-story, author and recipient indexes support read and withdrawal checks. Foreign keys tie receipts and grants to the story and to the appropriate Scholar profiles.
