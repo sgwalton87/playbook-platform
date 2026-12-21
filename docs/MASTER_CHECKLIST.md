@@ -223,3 +223,7 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 - [ ] Review migration against hosted schema before applying it. Require independent PR review and deployment checks.
 - [ ] Verify support login, records, navigation, exports and sign-out on the approved deployment.
 - [ ] Review additional institutional editing, role provisioning, curriculum publishing and mailbox integrations separately from read access. Keep billing and privileges unchanged.
+
+## Group inbox · December 20, 2026
+
+- [ ] On the reviewed deployment, verify that group messages and consent choices wait for the database change stream and socket in either order. Interrupt the stream. Confirm that content disappears, late responses cannot restore it and reconnect requires both acknowledgements. Direct conversations remain independent. See [release process](RELEASE_PROCESS.md).
