@@ -10,7 +10,8 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    return ["/reset-password", "/auth/callback", "/check-email", "/login"].map(source => ({
+    const protectedPages = ["/reset-password", "/auth/callback", "/check-email", "/login", "/admin/:path*"];
+    const pageHeaders = protectedPages.map(source => ({
       source,
       headers: [
         { key: "Referrer-Policy", value: "no-referrer" },
@@ -19,6 +20,14 @@ const nextConfig: NextConfig = {
         { key: "X-Content-Type-Options", value: "nosniff" },
       ],
     }));
+    // Keep evidence previews usable. Frame restrictions apply to pages only.
+    return [
+      ...pageHeaders,
+      ...["/admin/:path*", "/api/admin/:path*"].map(source => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
+    ];
   },
   async redirects() {
     return [
