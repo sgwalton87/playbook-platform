@@ -1,4 +1,5 @@
 "use client";
+import {CsvExport} from "./ReportFile";
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "@/lib/supabaseClient";
@@ -195,7 +196,7 @@ function OfficeWorkspace({area,finance,commit,setDenied}:OfficeProps & {setDenie
       {(term||role)&&<button type="button" onClick={()=>{setTerm("");setRole("");setPage(0);}}>Clear</button>}
     </form>
     {data&&<>
-     {area==="reports"&&<a className={s.download} download="playbook-summary.csv" href={"data:text/csv;charset=utf-8,"+encodeURIComponent(downloadData(data.metrics,data.rows.slice(0,25)))}>Download totals and displayed roles (CSV)</a>}
+     {area==="reports"&&<CsvExport className={s.download} csv={downloadData(data.metrics,data.rows.slice(0,25))}/>}
      {!data.rows.length&&<p>No matching records.</p>}
      {data.rows.slice(0,25).map((r,i)=><article key={r.ref+"-"+i} className={s.row}>
       <div><strong>{r.label||"Unnamed"}</strong><span>{r.kind}</span></div>
