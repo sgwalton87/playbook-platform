@@ -3,6 +3,10 @@
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Shared contacts and blocks · December 20, 2026
+
+The [shared contact migration](../supabase/migrations/20261221034000_network_shared_contact_blocks.sql) follows supervised group consent and the mutual count migration. Both people must have an unblocked connection with the shared contact. An otherwise visible member remains visible with zero mutual connections when the last shared contact is blocked, and leaves suggestions. Unblocking restores eligible counts without rewriting relationships. RPC signatures, grants and supervised group exclusions stay unchanged. The [network preflight](../supabase/tests/network_mutual_connection_counts_preflight.sql) checks all four directions. Keep this migration off the legacy production schema until the dependencies are installed. To revert, restore both previous private function bodies from the two preceding source migrations without replaying their other statements.
+
 ## Mentor directory blocking · December 17, 2026
 
 The [mentor directory block policy](../supabase/migrations/20261217185000_mentor_directory_block_authority.sql) removes searchable support directory rows from authenticated list and direct reads when either account has blocked the other. The policy uses the caller's session and the existing block predicate. Owners retain access to their unpublished directory evidence. Unrelated viewers retain access to searchable rows. Removing a block restores matching only if the directory entry is still published and no reverse block remains.

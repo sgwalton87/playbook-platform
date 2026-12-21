@@ -223,3 +223,5 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 - [ ] Review migration against hosted schema before applying it. Require independent PR review and deployment checks.
 - [ ] Verify support login, records, navigation, exports and sign-out on the approved deployment.
 - [ ] Review additional institutional editing, role provisioning, curriculum publishing and mailbox integrations separately from read access. Keep billing and privileges unchanged.
+
+- [ ] Dec 20 · M27 shared contacts. Review the four-direction Network count and suggestion preflight, verify prerequisite migrations and approve separately before rollout. See [Database handbook](DATABASE.md).
