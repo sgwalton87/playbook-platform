@@ -3,7 +3,8 @@
 import { screenNewPassword } from "@/lib/auth/screenNewPassword";
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { SESSION_INACTIVITY_LIMIT_MS } from "@/lib/auth/sessionTimeout";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import {
   buildPasswordResetRedirectUrl,
@@ -41,6 +42,10 @@ function ResetPasswordContent() {
   const [captchaKey, setCaptchaKey] = useState(0);
   const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY || (process.env.NODE_ENV === "development" ? HCAPTCHA_DEVELOPMENT_SITE_KEY : undefined);
 
+  const deadline = useRef(0);
+  const writing = useRef(false);
+  const cleaning = useRef(false);
+  const [expired, setExpired] = useState(false);
   const cleanupUser = useRef<string | null>(null);
   const sending = useRef(false);
   const recoveryUser = useRef<string | null>(null);
@@ -83,11 +88,12 @@ function ResetPasswordContent() {
         return;
       }
       const fragmentParams = new URLSearchParams(fragment.slice(1));
-      const invalidFragment = ["access_token", "refresh_token", "code", "token_hash", "error", "error_code"]
+      const invalidFragment = ["access_token", "refresh_token", "code", "token_hash", "error", "error_code", "error_description", "type"]
         .some(key => fragmentParams.has(key));
       const hash = params.get("token_hash");
       const code = params.get("code");
-      if (invalidFragment || params.has("error") || params.has("error_code") ||
+      if (invalidFragment || params.has("error") || params.has("error_code") || params.has("error_description") ||
+          params.has("access_token") || params.has("refresh_token") ||
           params.getAll("type").length > 1 ||
           params.getAll("code").length + params.getAll("token_hash").length !== 1 ||
           (params.has("type") && params.get("type") !== "recovery") || (!hash && !code)) {
@@ -110,6 +116,7 @@ function ResetPasswordContent() {
         invalidateRecovery();
         return;
       }
+      deadline.current = Date.now() + SESSION_INACTIVITY_LIMIT_MS;
       recoveryUser.current = id;
       setStatus("");
       setState("update");
@@ -121,6 +128,7 @@ function ResetPasswordContent() {
     }));
     return () => {
       active = false;
+      recoveryUser.current = null;
       listener.subscription.unsubscribe();
     };
   }, []);
@@ -153,9 +161,9 @@ function ResetPasswordContent() {
     }
   }
 
-  async function finishRecovery() {
-    if (!cleanupUser.current || sending.current) return;
-    sending.current = true;
+  const finishRecovery = useCallback(async (timedOut: boolean) => {
+    if (!cleanupUser.current || cleaning.current) return;
+    cleaning.current = true;
     setLoading(true);
     setStatus("");
     try {
@@ -172,19 +180,56 @@ function ResetPasswordContent() {
         if (result.error) throw result.error;
       }
       cleanupUser.current = null;
-      setState("complete");
+      if (timedOut) {
+        setStatus("Your recovery session expired. Request a fresh link to reset your password.");
+        setState("request");
+      } else {
+        setState("complete");
+      }
     } catch {
-      setStatus("Your password changed, but we couldn’t confirm sign-out. Keep this device with you and retry when connected.");
+      setStatus((timedOut ? "Your recovery session expired, but " : "Your password changed, but ") +
+        "we couldn’t confirm sign-out. Keep this device with you and retry when connected.");
     } finally {
-      sending.current = false;
+      cleaning.current = false;
       setLoading(false);
     }
-  }
+  }, []);
+
+  const expireIfDue = useCallback(() => {
+    if (!recoveryUser.current) return true;
+    if (Date.now() < deadline.current) return false;
+    setPassword("");
+    setConfirmation("");
+    // An already submitted Auth write cannot be cancelled. Resolve its outcome
+    // before deciding whether cleanup should report a password change.
+    if (writing.current) return true;
+    cleanupUser.current = recoveryUser.current;
+    recoveryUser.current = null;
+    setExpired(true);
+    setState("cleanup");
+    void finishRecovery(true);
+    return true;
+  }, [finishRecovery]);
+
+  useEffect(() => {
+    if (state !== "update") return;
+    const check = () => { expireIfDue(); };
+    const timer = window.setTimeout(check, Math.max(0, deadline.current - Date.now()));
+    window.addEventListener("pageshow", check);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", check);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [state, expireIfDue]);
 
   async function updatePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setStatus("");
-    if (sending.current || !recoveryUser.current) return;
+    if (sending.current || expireIfDue()) return;
     const validationError = validateResetPasswords(password, confirmation);
     if (validationError) {
       setStatus(validationError);
@@ -195,16 +240,19 @@ function ResetPasswordContent() {
     setLoading(true);
     try {
       const screeningError = await screenNewPassword(password);
+      if (expireIfDue()) return;
       if (screeningError) {
         setStatus(screeningError);
         return;
       }
       const identity = await supabase.auth.getUser();
+      if (expireIfDue()) return;
       if (identity.error || !recoveryUser.current || identity.data.user?.id !== recoveryUser.current) {
         invalidateRecovery();
         return;
       }
       const verifiedUser = recoveryUser.current;
+      writing.current = true;
       const { error } = await supabase.auth.updateUser({ password });
       if (error) {
         setStatus(PASSWORD_RESET_UPDATE_ERROR);
@@ -217,13 +265,15 @@ function ResetPasswordContent() {
       setConfirmation("");
       setState("cleanup");
     } catch {
-      setStatus(PASSWORD_RESET_UPDATE_ERROR);
+      if (recoveryUser.current) setStatus(PASSWORD_RESET_UPDATE_ERROR);
       return;
     } finally {
+      writing.current = false;
       sending.current = false;
-      setLoading(false);
+      if (recoveryUser.current) expireIfDue();
+      if (!cleaning.current) setLoading(false);
     }
-    await finishRecovery();
+    await finishRecovery(false);
   }
 
   return (
@@ -294,6 +344,7 @@ function ResetPasswordContent() {
               <div>
                 <p className="password-reset-label">Secure link verified</p>
                 <h2>Create a new password</h2>
+                <p>For your security, complete this step within five minutes of opening the link.</p>
                 <p id="password-rules">Use at least {PASSWORD_RESET_MIN_LENGTH} characters and a password you do not use elsewhere.</p>
               </div>
               <label>
@@ -301,6 +352,7 @@ function ResetPasswordContent() {
                 <input
                   name="password"
                   type="password"
+                  disabled={loading}
                   autoComplete="new-password"
                   minLength={PASSWORD_RESET_MIN_LENGTH}
                   required
@@ -314,6 +366,7 @@ function ResetPasswordContent() {
                 <input
                   name="password-confirmation"
                   type="password"
+                  disabled={loading}
                   autoComplete="new-password"
                   minLength={PASSWORD_RESET_MIN_LENGTH}
                   required
@@ -333,14 +386,14 @@ function ResetPasswordContent() {
               {status ? (
                 <>
                   <p role="alert">{status}</p>
-                  <button type="button" disabled={loading} onClick={finishRecovery}>Retry sign-out</button>
+                  <button type="button" disabled={loading} onClick={() => void finishRecovery(expired)}>Retry sign-out</button>
                 </>
-              ) : <p role="status">Password changed. Signing out…</p>}
+              ) : <p role="status">{expired ? "Recovery session expired. Signing out…" : "Password changed. Signing out…"}</p>}
             </div>
           )}
 
           {state === "changedAccount" && (
-            <p role="alert">Your password changed. A different account is now signed in on this browser. Check that account before leaving this device.</p>
+            <p role="alert">{expired ? "Recovery session expired." : "Your password changed."} A different account is now signed in on this browser. Check that account before leaving this device.</p>
           )}
 
           {state === "complete" && (
