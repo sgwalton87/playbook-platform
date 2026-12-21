@@ -25,6 +25,7 @@ vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
     auth: {
       verifyOtp: mock.exchange,
+      setSession: mock.exchange,
       exchangeCodeForSession: mock.exchange,
       signInWithPassword: mock.login,
       getUser: async () => ({ data: { user: { id: "one", email_confirmed_at: "verified" } } }),
@@ -41,6 +42,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  history.replaceState(null, "", "/");
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.resetAllMocks();
 });
@@ -56,7 +59,7 @@ it.each([
   // Stop before the browser redirect.
   mock.profile.mockReturnValue(new Promise(() => {}));
   await act(async () => { render(<Callback />); });
-  expect(mock.profile).toHaveBeenCalledOnce();
+  expect(mock.profile).toHaveBeenCalledTimes(id === "one" ? 1 : 0);
   expect(Number(localStorage.getItem(key)) > 1).toBe(fresh);
 });
 
@@ -70,4 +73,53 @@ it.each([true, false])("starts a new activity window only after successful passw
   expect(Number(localStorage.getItem(key)) > 1).toBe(success);
   if (success) expect(mock.replace).toHaveBeenCalledWith("/admin");
   else expect(mock.replace).not.toHaveBeenCalled();
+});
+
+it.each([
+  "?code=fixture&provider=google&role=family",
+  "?token_hash=fixture&type=signup",
+  "?provider=google#access_token=fixture&refresh_token=fixture&type=signup",
+])("removes query and fragment before exchange at %s", async suffix => {
+  history.replaceState(null, "", "/auth/callback" + suffix);
+  mock.params = new URLSearchParams(location.search);
+  let address = "";
+  mock.exchange.mockImplementation(() => {
+    address = location.pathname + location.search + location.hash;
+    return new Promise(() => {});
+  });
+  await act(async () => { render(<Callback />); });
+  expect(mock.exchange).toHaveBeenCalledOnce();
+  expect(address).toBe("/auth/callback");
+});
+
+it.each([
+  "?code=one&code=two",
+  "?type=signup&token_hash=fixture&code=other",
+  "?code=fixture#access_token=one&refresh_token=two",
+  "?code=fixture&type=recovery",
+  "?code=",
+  "?error=access_denied",
+  "?access_token=one&refresh_token=two",
+  "#error=access_denied",
+  "#access_token=one&refresh_token=two&type=recovery",
+  "#access_token=one&access_token=two&refresh_token=three",
+])("rejects ambiguous or failed callbacks without using the current user at %s", async suffix => {
+  history.replaceState(null, "", "/auth/callback" + suffix);
+  mock.params = new URLSearchParams(location.search);
+  mock.exchange.mockReturnValue(new Promise(() => {}));
+  mock.profile.mockReturnValue(new Promise(() => {}));
+  await act(async () => { render(<Callback />); });
+  expect(mock.exchange).not.toHaveBeenCalled();
+  expect(mock.profile).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBe("1");
+  expect(location.search + location.hash).toBe("");
+});
+
+it("does not use another stored identity when exchange returned no session", async () => {
+  mock.params = new URLSearchParams("code=fixture");
+  mock.exchange.mockResolvedValue({ data: { session: null } });
+  mock.profile.mockReturnValue(new Promise(() => {}));
+  await act(async () => { render(<Callback />); });
+  expect(mock.profile).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBe("1");
 });

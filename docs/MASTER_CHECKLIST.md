@@ -241,3 +241,7 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 Check that a denied or unavailable queue hides prior evidence, decision controls, communication history and files. Only a successful queue response can show an empty result. A read retry must never resubmit a decision. See `tests/unit/verification-review/queue-access.test.tsx`. Hosted deactivation and operator walkthrough remain separate.
 
 During a refresh, hide the queue and disable interaction. Preserve unsaved Brand Partner drafts only for the same reviewer and applications still present after a successful read. Clear them on denial, unavailable reads or identity changes. See `tests/unit/brand/admin-brand-review-flow.test.tsx` for the five refresh cases.
+
+## M01 callback privacy · December 20, 2026
+
+- [ ] Before approval check an email and a provider callback while the exchange is pending. Query and fragment must disappear before Auth is called. Reject conflicting or failed handoffs and stop if the verified account differs from the exchange. Confirm a legitimate continuation still uses the stored profile and does not renew inactivity. Browser cleanup cannot redact the initial HTTP request. Inspect only sanitized hosted evidence. See [release process](RELEASE_PROCESS.md).
