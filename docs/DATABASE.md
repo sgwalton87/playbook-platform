@@ -1,5 +1,9 @@
 # Playbook OS Database Handbook
 
+## Workshop activation · December 20, 2026
+
+Apply [the active profile check](../supabase/migrations/20261221013500_money_lab_active_profile.sql) after the original Money Lab room migration and before enabling the workshop. Every room operation requires an explicitly active profile. A missing or unset activation denies access. The function retains the existing server capability, authenticated grant, host checks and room rows. The application still enforces course, membership and learner rules. Keep the feature disabled on rollback. See the [release plan](releases/money-lab.md).
+
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 

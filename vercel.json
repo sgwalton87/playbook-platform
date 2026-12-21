@@ -13,6 +13,7 @@
       "agent/pbos-release-worker": false,
       "agent/genesis-048-requirement-men-03-1c313d5f1c": false,
       "agent/pbos-queue-*": false,
+      "fix/room-active-dec20": false,
       "fix/back-office-login-dec20": false,
       "feat/office-dec20": false,
       "main": false,

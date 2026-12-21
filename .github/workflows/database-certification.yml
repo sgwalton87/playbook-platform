@@ -42,6 +42,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
         run: |
           set -euo pipefail
+          mv supabase/migrations/20261221013500_money_lab_active_profile.sql "$RUNNER_TEMP/room-active.sql"
           mkdir "$RUNNER_TEMP/upgrade"
           mv supabase/migrations/20261221034000_network_shared_contact_blocks.sql "$RUNNER_TEMP/shared-contact.sql"
           mv supabase/migrations/20261215010000_money_lab_rooms.sql "$RUNNER_TEMP/upgrade/"
@@ -131,6 +132,7 @@ jobs:
           done
           psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/shared-contact.sql"
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/community_evidence_listing_privileges.sql
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/room-active.sql"
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "select 'public.create_application_workspace_receipt'::regproc, 'public.workshop_finance_command'::regproc, 'public.confirm_record_publication'::regproc;" >/dev/null
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/record_publication_provenance_preflight.sql
       - name: Prove failed database assertions stop certification

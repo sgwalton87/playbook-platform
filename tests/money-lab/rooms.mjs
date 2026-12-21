@@ -16,6 +16,23 @@ await db.exec(`create table profiles(id uuid,role text,is_active boolean);
 const rpc=async(op,item,secret='a'.repeat(64))=>(await db.query('select money_lab_store($1,$2,$3) as result',[secret,op,item])).rows[0].result;
 await assert.rejects(rpc('create',row,'wrong'));
 assert.equal(await rpc('create',row),true);
+// Exercise the original migration first. Preserve a real room across the upgrade.
+await db.exec('reset role');
+await db.exec(readFileSync('supabase/migrations/20261221013500_money_lab_active_profile.sql','utf8'));
+const activate = async value => {
+  await db.exec('reset role');
+  await db.query('update profiles set is_active=$1 where id=$2',[value,host]);
+  await db.exec('set role authenticated');
+};
+for (const value of [null,false]) {
+  await activate(value);
+  for (const [op,item] of [['read',{id:row.id}],['save',row],['close',row],['create',createSession(host).row]]) {
+    await assert.rejects(rpc(op,item),{code:'42501'});
+  }
+}
+await activate(true);
+assert.equal((await rpc('read',{id:row.id})).revision,0);
+assert.equal(await rpc('create',createSession(host).row),true);
 assert.equal((await rpc('read',{code_digest:row.code_digest})).id,row.id);
 await assert.rejects(rpc('read',{id:row.id},'wrong'));
 const learner=crypto.randomUUID(),enroll={op:'enroll',code};
