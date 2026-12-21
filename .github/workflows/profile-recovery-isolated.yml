@@ -60,7 +60,7 @@ jobs:
           p = Path("supabase/config.toml")
           contents = p.read_text()
           import re
-          import socket
+          import socket, os
           # Rewrite only the runner's disposable config, never a hosted project.
           # SMTP/POP3 exposure must not collide with another service on the runner.
           # Hold every probe open until all ports are chosen and check wildcard binds,
@@ -70,7 +70,7 @@ jobs:
           try:
               for old_port in range(54320, 54327):
                   listener = socket.socket()
-                  listener.bind(("0.0.0.0", 0 if old_port in (54325, 54326) else old_port + 1100))
+                  listener.bind(("0.0.0.0", 0))
                   probes.append(listener)
                   new_port = listener.getsockname()[1]
                   chosen.append(new_port)
@@ -79,6 +79,9 @@ jobs:
                   if count != 1:
                       raise SystemExit(f"Unexpected local port configuration for {old_port}")
               p.write_text(contents)
+              with open(os.environ["GITHUB_ENV"], "a") as output:
+                  print(f"LOCAL_API_PORT={chosen[1]}", file=output)
+                  print(f"LOCAL_MAIL_PORT={chosen[4]}", file=output)
               print("Disposable Supabase ports checked available:", chosen)
           finally:
               for listener in probes:
@@ -102,7 +105,7 @@ jobs:
           for(const key of ['API_URL','ANON_KEY','SERVICE_ROLE_KEY']) {
             if(!pairs[key]) throw Error('Missing local Supabase value: '+key);
           }
-          if (new URL(pairs.API_URL).origin !== 'http://127.0.0.1:55421') {
+          if (new URL(pairs.API_URL).origin !== 'http://127.0.0.1:'+process.env.LOCAL_API_PORT) {
             throw Error('Refusing nonlocal Supabase target');
           }
           for(const key of ['ANON_KEY','SERVICE_ROLE_KEY']) console.log('::add-mask::'+pairs[key]);
@@ -112,7 +115,7 @@ jobs:
             'SUPABASE_SERVICE_ROLE_KEY='+pairs.SERVICE_ROLE_KEY,
             'PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000',
             'PBOS_ALLOW_SYNTHETIC_AUTH_WRITE=YES',
-            'PBOS_QA_MAIL_URL=http://127.0.0.1:55424',
+            'PBOS_QA_MAIL_URL=http://127.0.0.1:'+process.env.LOCAL_MAIL_PORT,
             'NEXT_PUBLIC_HCAPTCHA_SITE_KEY=10000000-ffff-ffff-ffff-000000000001'
           ].join('\n')+'\n');
           NODE
