@@ -235,3 +235,5 @@ Run the isolated database workflow with legacy activities on qa/group-inbox-dec2
 - [ ] Dec 20 · Disposable network upgrade check in scripts/qa/legacy-network.sql covers a pre-existing block, zero-overlap control, unblock and reverse block. Review the shared contact count separately. No hosted changes.
 
 - [ ] Dec 20 · M27 and M28 directory upgrade. Exercise observed anonymous grants, existing blocks, updated capacity and fit, and fixture rollback on guarded disposable CI. Keep hosted migrations pending.
+
+- [ ] Dec 20 · M01 verify private Feed session policy with a prepared owner read carried across the row 16 migration. Disposable rollback and replay only. Hosted enforcement remains pending.

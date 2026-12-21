@@ -123,6 +123,10 @@ jobs:
             if [[ "$f" = */20261217051000_student_activities_baseline.sql ]]; then
               psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f scripts/qa/legacy-activities.sql
             else
+              if [[ "$f" = */20261217015500_private_feed_session_revocation.sql ]]; then
+                echo "61374256305019216092df55be7fb17ffe74081b406d5cb9004625846548f2f8  $f" | sha256sum -c -
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-feed-session.sql
+              fi
               if [[ "$f" = */20261217185000_mentor_directory_block_authority.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
                   -v block_file="$f" -v availability_file="$RUNNER_TEMP/upgrade/20261218025000_mentor_directory_availability.sql" \
