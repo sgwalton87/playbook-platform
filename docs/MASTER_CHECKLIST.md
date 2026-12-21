@@ -231,3 +231,5 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 ## Group inbox permissions · December 20, 2026
 
 Run the isolated database workflow with legacy activities on qa/group-inbox-dec20. Join three local viewers without channel filters. Confirm membership, blocking, unblocking, departure and rejoin advance only the appropriate revisions. Require minimal payloads, private persisted projections and signed-out denial. See [database handbook](DATABASE.md). This branch has no release role.
+
+- [ ] Dec 20 · Disposable network upgrade check in scripts/qa/legacy-network.sql covers a pre-existing block, zero-overlap control, unblock and reverse block. Review the shared contact count separately. No hosted changes.

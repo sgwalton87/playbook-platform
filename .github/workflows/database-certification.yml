@@ -123,6 +123,9 @@ jobs:
             if [[ "$f" = */20261217051000_student_activities_baseline.sql ]]; then
               psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f scripts/qa/legacy-activities.sql
             else
+              if [[ "$f" = */20261218034918_network_mutual_count_block_authority.sql ]]; then
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-network.sql
+              fi
               if [[ "$f" = */20261218070000_compass_deferrals_and_support_dispatch.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-dispatch.sql
               fi
