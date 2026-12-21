@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "fix/share-status-dec20": false,
       "agent/genesis-scheduled-worker": false,
       "fix/workspace-sharing-recovery": false,
       "fix/workspace-load-recovery": false,
