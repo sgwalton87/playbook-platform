@@ -2,7 +2,7 @@
 
 ## M43 support access · December 20, 2026
 
-- [ ] Verify that a denied read, claim or creation clears the workspace and unsent drafts. Recheck through the server layout without replaying a command. Test connection loss separately to preserve the pending case ID. See [release process](RELEASE_PROCESS.md).
+- [ ] Verify that a denied read, claim or creation clears the workspace and unsent drafts. Recheck through the server layout without replaying a command. Test connection loss separately to preserve the pending case ID. Background a report and verify no export returns until the operator is reauthorized. Check that resuming a case never submits it, and that an explicit retry uses its original ID. See [release process](RELEASE_PROCESS.md).
 
 ## M01 recovery sign-out · December 20, 2026
 
