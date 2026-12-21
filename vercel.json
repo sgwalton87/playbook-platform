@@ -13,6 +13,7 @@
       "fix/back-office-login-dec20": false,
       "feat/office-dec20": false,
       "fix/room-active-dec20": false,
+      "qa/group-inbox-dec20": false,
       "main": false,
       "fix/recovery-browser-dec20": false,
       "security/m01-session-privacy-dec19": false,

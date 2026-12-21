@@ -300,6 +300,16 @@ jobs:
       - name: Certify governed Mentor validation commands
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/mentor_validation_command_preflight.sql
+      - name: Prepare the local group stream test
+        if: github.ref == 'refs/heads/qa/group-inbox-dec20' && inputs.legacy_activities == true
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check three isolated group inbox streams after the ordered upgrade
+        if: github.ref == 'refs/heads/qa/group-inbox-dec20' && inputs.legacy_activities == true
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          timeout 120 node scripts/qa/group-inbox-realtime.mjs
       - name: Stop isolated local Supabase
         if: always()
         run: supabase stop --no-backup

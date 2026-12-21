@@ -227,3 +227,7 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 - [ ] Review migration against hosted schema before applying it. Require independent PR review and deployment checks.
 - [ ] Verify support login, records, navigation, exports and sign-out on the approved deployment.
 - [ ] Review additional institutional editing, role provisioning, curriculum publishing and mailbox integrations separately from read access. Keep billing and privileges unchanged.
+
+## Group inbox permissions · December 20, 2026
+
+Run the isolated database workflow with legacy activities on qa/group-inbox-dec20. Join three local viewers without channel filters. Confirm membership, blocking, unblocking, departure and rejoin advance only the appropriate revisions. Require minimal payloads, private persisted projections and signed-out denial. See [database handbook](DATABASE.md). This branch has no release role.
