@@ -11,21 +11,20 @@ import {
   SESSION_ACTIVITY_STORAGE_KEY,
 } from "@/lib/auth/sessionTimeout";
 
-import { isPublicRoute, isPortfolioLink } from "@/lib/app-shell";
+import { isPublicRoute } from "@/lib/app-shell";
 
 export default function SessionGuard({children}:{children:React.ReactNode}) {
   const pathname = usePathname();
   const isPublic = isPublicRoute(pathname) || pathname === "/check-email";
-  useEffect(() => {
-    if (isPublic && !isPortfolioLink(pathname)) localStorage.removeItem(SESSION_ACTIVITY_STORAGE_KEY);
-  }, [isPublic, pathname]);
   return isPublic ? <>{children}</> : <PrivateSession pathname={pathname}>{children}</PrivateSession>;
 }
 
 function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:string}) {
   const [showWarning, setShowWarning] = useState(false);
   const [identity, setIdentity] = useState<string | null | undefined>(undefined);
+  const [checkedPath, setCheckedPath] = useState<string | null>(null);
   const hasSession = identity === undefined ? null : identity !== null;
+  const [lock, setLock] = useState<"pending" | "failed" | null>(null);
   const expiringRef = useRef(false);
 
 
@@ -36,6 +35,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     function verify(expected?: string) {
       const ticket = ++generation;
       verified = undefined;
+      setCheckedPath(null);
       setIdentity(undefined);
       // Run outside the auth callback lock. Never mount private content from a cached session alone.
       queueMicrotask(async () => {
@@ -60,6 +60,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       if (event === "SIGNED_OUT" || !session) {
         generation++;
         verified = undefined;
+        setCheckedPath(null);
         setIdentity(null);
       } else if (session.user.id !== verified || event === "USER_UPDATED") {
         verify(session.user.id);
@@ -81,7 +82,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
   }, [hasSession, pathname]);
 
   useEffect(() => {
-    if (hasSession !== true) return;
+    if (hasSession !== true || expiringRef.current) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastActivityAt = Date.now();
@@ -89,19 +90,28 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     async function expireSession() {
       if (expiringRef.current) return;
       expiringRef.current = true;
-      localStorage.removeItem(SESSION_ACTIVITY_STORAGE_KEY);
-
-      const result = await logout(supabase);
-      if (!result.ok) {
-        // If global revocation is temporarily unavailable, still remove this
-        // browser's session before leaving an unattended authenticated route.
-        await supabase.auth.signOut({ scope: "local" });
+      // Hide private content before any network operation. Keep the expired
+      // timestamp so a failed sign-out cannot renew this session on reload.
+      setLock("pending");
+      const global = await logout(supabase).catch(() => null);
+      if (!global?.ok) {
+        try {
+          const local = await supabase.auth.signOut({ scope: "local" });
+          if (local.error) {
+            setLock("failed");
+            return;
+          }
+        } catch {
+          setLock("failed");
+          return;
+        }
       }
 
       window.location.replace("/login?reason=session-timeout");
     }
 
     function scheduleCheck() {
+      if (expiringRef.current) return;
       if (timer) clearTimeout(timer);
       const now = Date.now();
       const state = getSessionTimeoutState(lastActivityAt, now);
@@ -112,11 +122,20 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
         return;
       }
 
+      // Identity alone cannot admit children that start reads on mount.
+      setCheckedPath(pathname);
       timer = setTimeout(scheduleCheck, getNextSessionCheckDelay(lastActivityAt, now));
     }
 
     function recordActivity() {
-      lastActivityAt = Date.now();
+      if (expiringRef.current) return;
+      const now = Date.now();
+      // A throttled tab can receive input before its overdue timer fires.
+      if (getSessionTimeoutState(lastActivityAt, now) === "expired") {
+        void expireSession();
+        return;
+      }
+      lastActivityAt = now;
       localStorage.setItem(SESSION_ACTIVITY_STORAGE_KEY, String(lastActivityAt));
       scheduleCheck();
     }
@@ -162,7 +181,19 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     };
   }, [hasSession, pathname]);
 
-  if (!identity) return <main role="status">Checking your session…</main>;
+  if (lock) return (
+    <main role="status">
+      <h1>Session locked</h1>
+      {lock === "pending" ? <p>Signing out after inactivity…</p> : (
+        <>
+          <p>We couldn’t confirm sign-out. Keep this device with you and reconnect before retrying.</p>
+          <button type="button" onClick={() => window.location.reload()}>Reload to retry</button>
+        </>
+      )}
+    </main>
+  );
+
+  if (!identity || checkedPath !== pathname) return <main role="status">Checking your session…</main>;
 
   return (
     <Fragment key={identity}>

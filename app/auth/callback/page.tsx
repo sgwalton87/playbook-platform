@@ -1,5 +1,6 @@
 "use client";
 
+import { startSignedInActivity } from "@/lib/auth/sessionTimeout";
 import { isBackOfficeProfile } from "@/lib/auth/login";
 import { Suspense, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
@@ -8,7 +9,8 @@ import { getCanonicalOnboardingRoute } from "@/lib/onboarding";
 import { resolveAuthCallbackRole } from "@/lib/auth/callbackRole";
 import { getGoogleRequestedRole } from "@/lib/auth/google";
 import { PKCE_CALLBACK_ERROR_MESSAGE } from "@/lib/auth/pkce";
-import { getEmailVerificationOtpType, hasVerifiedEmail } from "@/lib/auth/emailVerification";
+import { parseCallbackInput } from "@/lib/auth/callbackInput";
+import { hasVerifiedEmail } from "@/lib/auth/emailVerification";
 import { getRoleDestination } from "@/lib/roles/registry";
 
 export default function AuthCallbackPage() {
@@ -28,74 +30,47 @@ function AuthCallbackContent() {
     exchangeStarted.current = true;
 
     async function finishAuth() {
-      const tokenHash = params.get("token_hash");
-      const emailVerificationType = getEmailVerificationOtpType(params.get("type"));
+      // Snapshot the query before Next synchronizes the sanitized history entry.
+      const query = new URLSearchParams(params.toString());
+      const fragment = new URLSearchParams(window.location.hash.slice(1));
+      if (window.location.search || window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
 
-      if (tokenHash) {
-        if (!emailVerificationType) {
-          window.location.replace("/check-email?status=invalid");
+      const input = parseCallbackInput(query, fragment);
+      const failure = query.has("token_hash") ? "/check-email?status=invalid" : "/login?error=auth_callback";
+      if (input.kind === "invalid") {
+        window.location.replace(failure);
+        return;
+      }
+
+      let signedInUserId: string | undefined;
+      if (input.kind !== "existing") {
+        const result = input.kind === "email"
+          ? await supabase.auth.verifyOtp({ token_hash: input.hash, type: input.type })
+          : input.kind === "code"
+            ? await supabase.auth.exchangeCodeForSession(input.code)
+            : await supabase.auth.setSession({ access_token: input.access, refresh_token: input.refresh });
+        signedInUserId = result.data.session?.user.id;
+        if (result.error || !signedInUserId) {
+          window.location.replace(failure);
           return;
-        }
-
-        const { error } = await supabase.auth.verifyOtp({
-          token_hash: tokenHash,
-          type: emailVerificationType,
-        });
-
-        if (error) {
-          console.error("Auth token verification failed.");
-          window.location.replace("/check-email?status=invalid");
-          return;
-        }
-      } else {
-        const code = params.get("code");
-
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) {
-            console.error("Auth callback exchange failed.");
-            window.location.replace("/login?error=auth_callback");
-            return;
-          }
-        } else {
-          // Supabase confirmation links may return a verified implicit-flow
-          // session in the fragment. Our PKCE client deliberately disables
-          // automatic URL detection, so complete this explicit handoff here.
-          const fragment = new URLSearchParams(window.location.hash.slice(1));
-          const accessToken = fragment.get("access_token");
-          const refreshToken = fragment.get("refresh_token");
-          if (accessToken || refreshToken) {
-            // Strip sensitive one-time credentials from the address bar before
-            // performing any network calls or redirecting.
-            window.history.replaceState(null, "", window.location.pathname + window.location.search);
-            if (!accessToken || !refreshToken) {
-              window.location.replace("/login?error=auth_callback");
-              return;
-            }
-            const { error: sessionError } = await supabase.auth.setSession({
-              access_token: accessToken,
-              refresh_token: refreshToken,
-            });
-            if (sessionError) {
-              console.error("Auth callback session validation failed.");
-              window.location.replace("/login?error=auth_callback");
-              return;
-            }
-          }
         }
       }
 
       const { data, error } = await supabase.auth.getUser();
-
-      if (error || !data.user || !hasVerifiedEmail(data.user)) {
-        await supabase.auth.signOut();
-        if (tokenHash) {
-          window.location.replace("/check-email?status=invalid");
-          return;
-        }
-        window.location.replace("/login?error=auth_callback");
+      // A different tab may have switched accounts during the exchange.
+      // Do not route, initialize a profile, or sign out the other account.
+      if (error || !data.user || (signedInUserId && signedInUserId !== data.user.id)) {
+        window.location.replace(failure);
         return;
       }
+      if (!hasVerifiedEmail(data.user)) {
+        await supabase.auth.signOut();
+        window.location.replace(failure);
+        return;
+      }
+      if (signedInUserId) startSignedInActivity();
 
       const { data: existing, error: profileReadError } = await supabase
         .from("profiles")
@@ -114,7 +89,7 @@ function AuthCallbackContent() {
         return;
       }
 
-      const verifiedSignupRole = tokenHash && emailVerificationType === "signup"
+      const verifiedSignupRole = input.kind === "email" && input.type === "signup"
         ? data.user.user_metadata?.profile_mode ||
           data.user.user_metadata?.role ||
           data.user.user_metadata?.requested_role
@@ -123,8 +98,8 @@ function AuthCallbackContent() {
       let role;
       try {
         const googleRequestedRole = getGoogleRequestedRole(
-          params.get("provider"),
-          params.get("role"),
+          query.get("provider"),
+          query.get("role"),
           typeof data.user.app_metadata?.provider === "string"
             ? data.user.app_metadata.provider
             : null,
@@ -173,7 +148,10 @@ function AuthCallbackContent() {
       }
     }
 
-    void finishAuth();
+    void finishAuth().catch(() => {
+      // Leave the credential-bearing entry even if history replacement failed.
+      window.location.replace("/login?error=auth_callback");
+    });
   }, [params]);
 
   return (

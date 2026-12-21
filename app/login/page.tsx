@@ -19,7 +19,7 @@ import {
 import { PLAYBOOK_HERO_VISUALS } from "@/lib/brand-story";
 import { getLoginDestination, getLoginErrorMessage, type LoginProfile } from "@/lib/auth/login";
 import { getRememberMePreference, setRememberMePreference } from "@/lib/auth/rememberMe";
-import { SESSION_TIMEOUT_MESSAGE } from "@/lib/auth/sessionTimeout";
+import { SESSION_TIMEOUT_MESSAGE, startSignedInActivity } from "@/lib/auth/sessionTimeout";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
 import "./login.css";
 
@@ -188,6 +188,7 @@ function LoginContent() {
         data.user.user_metadata?.role ||
         data.user.user_metadata?.requested_role;
 
+      startSignedInActivity();
       router.replace(getLoginDestination(profile, metadataRole));
     } catch (error) {
       // Network failures and unexpected auth/profile exceptions must not leave

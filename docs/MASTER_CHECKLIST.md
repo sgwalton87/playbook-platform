@@ -4,6 +4,10 @@
 
 - [ ] Verify with a consenting non-admin that a successful password change clears the form even when local sign-out fails. Retry only sign-out, stop on a different account, and confirm a fresh login after cleanup. The mocked recovery tests do not prove hosted enforcement or session revocation. See [release process](RELEASE_PROCESS.md).
 
+## M01 timeout · December 20, 2026
+
+- [ ] Verify that private content disappears at expiry before sign-out finishes, including delayed timers and loss of connectivity. Check local fallback and sign-in after reconnect. Reload an expired Back Office session and visit public pages before returning. Confirm that no private components mount until the idle check passes. Only a fresh password login or validated callback should restart an expired clock. Browser locking does not prove hosted session revocation. See [release process](RELEASE_PROCESS.md).
+
 ## M43 verification review · December 20, 2026
 
 - [ ] Confirm queue and decision denial after deactivation in the same session, plus active administrator and legacy reviewer access. Track local and hosted proof separately. See [Database handbook](DATABASE.md#verification-reviewer-revocation--december-20-2026).
@@ -237,3 +241,7 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 Check that a denied or unavailable queue hides prior evidence, decision controls, communication history and files. Only a successful queue response can show an empty result. A read retry must never resubmit a decision. See `tests/unit/verification-review/queue-access.test.tsx`. Hosted deactivation and operator walkthrough remain separate.
 
 During a refresh, hide the queue and disable interaction. Preserve unsaved Brand Partner drafts only for the same reviewer and applications still present after a successful read. Clear them on denial, unavailable reads or identity changes. See `tests/unit/brand/admin-brand-review-flow.test.tsx` for the five refresh cases.
+
+## M01 callback privacy · December 20, 2026
+
+- [ ] Before approval check an email and a provider callback while the exchange is pending. Query and fragment must disappear before Auth is called. Reject conflicting or failed handoffs and stop if the verified account differs from the exchange. Confirm a legitimate continuation still uses the stored profile and does not renew inactivity. Browser cleanup cannot redact the initial HTTP request. Inspect only sanitized hosted evidence. See [release process](RELEASE_PROCESS.md).
