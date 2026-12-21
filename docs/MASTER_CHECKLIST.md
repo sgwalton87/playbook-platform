@@ -2,6 +2,8 @@
 
 ## M01 recovery sign-out · December 20, 2026
 
+- [ ] Verify that mixed links fail before exchange. Within the five-minute recovery window, navigating away must clear password drafts and cancel pending checks before the write. Returning must preserve the original deadline. Confirm hosted cleanup with a participating non-admin. Direct Auth enforcement and independent acceptance remain separate.
+
 - [ ] Verify with a consenting non-admin that a successful password change clears the form even when local sign-out fails. Retry only sign-out, stop on a different account, and confirm a fresh login after cleanup. The mocked recovery tests do not prove hosted enforcement or session revocation. See [release process](RELEASE_PROCESS.md).
 
 ## M01 timeout · December 20, 2026

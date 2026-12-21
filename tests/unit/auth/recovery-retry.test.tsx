@@ -54,6 +54,11 @@ it.each(["missing", "rejected"])("offers a same-browser retry on %s verifier wit
 });
 
 it.each([
+  "?code=fixture&access_token=unsupported",
+  "?token_hash=fixture&refresh_token=unsupported",
+  "?code=fixture&error_description=expired",
+  "?token_hash=fixture#error_description=expired",
+  "?token_hash=fixture&type=recovery#type=signup",
   "?code=first&code=second",
   "?token_hash=fixture&type=recovery&type=signup",
   "?code=fixture&token_hash=other",
