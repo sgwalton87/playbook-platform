@@ -8,7 +8,7 @@ import { solveLocalCaptcha } from "./helpers/solveLocalCaptcha";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
-async function withOperator(page: Page, check: (login: () => Promise<void>, issueLink: () => Promise<string>) => Promise<void>) {
+async function withOperator(page: Page, check: (login: () => Promise<void>, issueLink: () => Promise<string>, revoke: () => Promise<void>) => Promise<void>) {
   assertLocalSyntheticAuthTarget();
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {auth:{persistSession:false,autoRefreshToken:false}});
@@ -33,6 +33,9 @@ async function withOperator(page: Page, check: (login: () => Promise<void>, issu
       const link = await db.auth.admin.generateLink({ type: "magiclink", email });
       if (link.error || link.data.user.id !== id) throw Error("Local verification link unavailable");
       return "/auth/callback?type=email&token_hash=" + encodeURIComponent(link.data.properties.hashed_token);
+    }, async () => {
+      const result = await db.from("profiles").update({is_active:false}).eq("id",id);
+      if (result.error) throw Error("Could not deactivate disposable operator");
     });
   } finally {
     const cleaned = await db.auth.admin.deleteUser(id);
@@ -190,7 +193,19 @@ test("unattended recovery clears fields and closes the disposable session withou
     await page.getByLabel("Confirm new password",{exact:true}).fill(draft);
     expect(exchanges).toBe(1);
     expect(new URL(page.url()).search).toBe("");
-    await page.clock.fastForward(limit+1000);
+    // Exercise history lifecycle events separately from wall-clock expiry.
+    await page.clock.fastForward(60000);
+    const cleared = await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+      const fields = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="password"]'));
+      const empty = fields.length===2 && fields.every(field=>field.value==="");
+      window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+      return empty;
+    });
+    expect(cleared).toBe(true);
+    await expect(page.getByLabel("New password",{exact:true})).toHaveValue("");
+    expect(exchanges).toBe(1);
+    await page.clock.fastForward(limit-60000+1000);
     await expect(page.getByText(/Your recovery session expired. Request a fresh link/)).toBeVisible();
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     expect(writes).toBe(0);
@@ -207,4 +222,61 @@ test("unattended recovery clears fields and closes the disposable session withou
     const cleanup = await db.auth.admin.deleteUser(id);
     if (cleanup.error) throw Error("Failed local recovery cleanup");
   }
+});
+
+// Simulate tab visibility without relying on headless browser focus behavior.
+async function setTabVisibility(page: Page, state: "hidden" | "visible") {
+  await page.evaluate(value => {
+    Object.defineProperty(document,"visibilityState",{configurable:true,value});
+    document.dispatchEvent(new Event("visibilitychange"));
+  },state);
+}
+
+test("returning Office checks revocation before a paused report can be downloaded", async ({page}) => {
+  await withOperator(page, async (_login, _link, revoke) => {
+    await page.goto("/admin?area=reports");
+    await expect(page.locator("a[download]")).toBeVisible();
+    await setTabVisibility(page,"hidden");
+    await expect(page.getByText("Workspace paused")).toBeVisible();
+    await expect(page.locator("a[download],article")).toHaveCount(0);
+    await revoke();
+    let release!: () => void;
+    let reads = 0;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/rest/v1/rpc/office_v1**", async route => {
+      if (route.request().method()==="POST") {
+        reads++;
+        await held;
+      }
+      await route.continue();
+    });
+    try {
+      await setTabVisibility(page,"visible");
+      await expect.poll(()=>reads).toBe(1);
+      await expect(page.locator("a[download],article")).toHaveCount(0);
+      await expect(page.getByText("Active accounts",{exact:true})).toHaveCount(0);
+    } finally { release(); }
+    await expect(page.getByRole("button",{name:"Recheck access"})).toBeVisible();
+    await expect(page.locator("a[download],article")).toHaveCount(0);
+    expect(reads).toBe(1);
+  });
+});
+
+test("returning Office after the idle deadline starts no new read", async ({page}) => {
+  await withOperator(page, async () => {
+    await page.goto("/admin?area=reports");
+    await expect(page.locator("a[download]")).toBeVisible();
+    await setTabVisibility(page,"hidden");
+    await expect(page.getByText("Workspace paused")).toBeVisible();
+    let reads = 0;
+    page.on("request", req => {
+      if (new URL(req.url()).pathname === "/rest/v1/rpc/office_v1" && req.method()==="POST") reads++;
+    });
+    // Jump the clock without running the delayed timer before visibilitychange.
+    await page.clock.setFixedTime(new Date(await page.evaluate(()=>Date.now()) + limit + 1000));
+    await setTabVisibility(page,"visible");
+    await expect(page).toHaveURL(url=>url.pathname==="/login" && url.searchParams.get("reason")==="session-timeout");
+    expect(reads).toBe(0);
+    await expect(page.locator("a[download]")).toHaveCount(0);
+  });
 });
