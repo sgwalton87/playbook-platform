@@ -2,11 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "fix/share-status-dec20": false,
       "agent/genesis-scheduled-worker": false,
       "fix/workspace-sharing-recovery": false,
       "fix/workspace-load-recovery": false,
       "release/pbos-four-ui": false,
+      "fix/share-status-dec20": false,
       "qa/m01-upgrade-dec20": false,
       "agent/pbos-release-worker": false,
       "agent/genesis-048-requirement-men-03-1c313d5f1c": false,
