@@ -13,16 +13,18 @@ jobs:
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v5
-      - name: Assemble only the two pinned runtime deltas over the timeout candidate
+      - name: Assemble only three pinned runtime deltas over the timeout candidate
         run: |
           set -euo pipefail
           base=aeadac9f2d59eae31f4d772008f644a39b6ae374
           idle=a033e6ca8fee302fa9b042a7112b0281c7424f84
+          window=a822e229dcbf3db92f096f349fd044d1a69bbfdf
           denial=58023bf0d15d7fecf8092f8c19b4928b2b678e8a
           headers=3a69adb43b0e9acd8ea0228633261de71c64c979
-          git fetch --no-tags --depth=1 origin "$base" "$idle" "$denial" "$headers"
+          git fetch --no-tags --depth=1 origin "$base" "$idle" "$denial" "$headers" "$window"
           git diff --exit-code "$idle" HEAD -- app lib components supabase next.config.ts package.json package-lock.json
-          git diff --exit-code "$base" "$idle" -- app/admin/Office.tsx next.config.ts
+          git diff --exit-code "$base" "$idle" -- app/admin/Office.tsx next.config.ts app/reset-password/page.tsx
+          git show "$window:app/reset-password/page.tsx" > app/reset-password/page.tsx
           git show "$denial:app/admin/Office.tsx" > app/admin/Office.tsx
           git show "$headers:next.config.ts" > next.config.ts
           grep -Fq 'finance={false}' app/admin/page.tsx
@@ -139,12 +141,12 @@ jobs:
       - name: Test private release journeys without publishing browser traces
         run: |
           set -euo pipefail
-          if ! npx playwright test tests/acceptance/office-idle.spec.ts tests/acceptance/profile-recovery-roundtrip.spec.ts --grep 'email callback removes|touch navigation reaches|public navigation preserves|Scholar recovery consumes|back office authenticates' --project=mobile --trace=off --reporter=list > "$RUNNER_TEMP/local-checks.log" 2>&1; then
+          if ! npx playwright test tests/acceptance/office-idle.spec.ts tests/acceptance/profile-recovery-roundtrip.spec.ts --grep 'unattended recovery|email callback removes|touch navigation reaches|public navigation preserves|Scholar recovery consumes|back office authenticates' --project=mobile --trace=off --reporter=list > "$RUNNER_TEMP/local-checks.log" 2>&1; then
             grep -Eo '[0-9]+ (failed|passed)|[a-z-]+[.]spec[.]ts:[0-9]+:[0-9]+|^checked section [a-z]+$|TimeoutError|AssertionError' "$RUNNER_TEMP/local-checks.log" | tail -35
             exit 1
           fi
-          grep -E '^checked section [a-z]+$|^  5 passed ' "$RUNNER_TEMP/local-checks.log"
-          grep -Eq '^  5 passed ' "$RUNNER_TEMP/local-checks.log"
+          grep -E '^checked section [a-z]+$|^  6 passed ' "$RUNNER_TEMP/local-checks.log"
+          grep -Eq '^  6 passed ' "$RUNNER_TEMP/local-checks.log"
       - name: Stop isolated Supabase
         if: always()
         run: npx supabase stop --no-backup

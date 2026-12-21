@@ -155,3 +155,56 @@ test("email callback removes credentials before exchange and rejects mixed or sp
     expect(replayReads).toBe(0);
   });
 });
+
+test("unattended recovery clears fields and closes the disposable session without a password write", async ({page,context}) => {
+  assertLocalSyntheticAuthTarget();
+  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {auth:{persistSession:false,autoRefreshToken:false}});
+  const email = "window-" + randomUUID() + "@example.com";
+  const password = randomBytes(24).toString("base64url") + "Aa1!";
+  const created = await db.auth.admin.createUser({email,password,email_confirm:true,
+    user_metadata:{role:"scholar",profile_mode:"scholar",synthetic:true}});
+  if (created.error) throw Error("Local recovery fixture unavailable");
+  const id = created.data.user.id;
+  try {
+    const generated = await db.auth.admin.generateLink({type:"recovery",email});
+    if (generated.error || generated.data.user.id !== id) throw Error("Local recovery link unavailable");
+    const path = "/reset-password?type=recovery&token_hash=" + encodeURIComponent(generated.data.properties.hashed_token);
+    let exchanges = 0;
+    let writes = 0;
+    let localLogout = 0;
+    page.on("request", req => {
+      const url = new URL(req.url());
+      if (url.pathname === "/auth/v1/verify" && req.method() === "POST") exchanges++;
+      if (url.pathname === "/auth/v1/user" && req.method() === "PUT") writes++;
+      if (url.pathname === "/auth/v1/logout" && req.method() === "POST" && url.searchParams.get("scope")==="local") localLogout++;
+    });
+    await page.clock.install();
+    await page.goto(path + "&access_token=unsupported");
+    await expect(page.getByText(/invalid or has expired/)).toBeVisible();
+    expect(exchanges).toBe(0);
+    expect(new URL(page.url()).search).toBe("");
+    await page.goto(path);
+    const draft = randomBytes(24).toString("base64url") + "Aa1!";
+    await page.getByLabel("New password",{exact:true}).fill(draft);
+    await page.getByLabel("Confirm new password",{exact:true}).fill(draft);
+    expect(exchanges).toBe(1);
+    expect(new URL(page.url()).search).toBe("");
+    await page.clock.fastForward(limit+1000);
+    await expect(page.getByText(/Your recovery session expired. Request a fresh link/)).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    expect(writes).toBe(0);
+    expect(localLogout).toBe(1);
+    expect((await context.cookies()).some(c=>c.name.startsWith("sb-") && c.name.includes("auth-token"))).toBe(false);
+    const denied = await page.request.get("/api/record/summary",{headers:{"x-record-owner":id}});
+    expect(denied.status()).toBe(401);
+    const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {auth:{persistSession:false,autoRefreshToken:false}});
+    const login = await client.auth.signInWithPassword({email,password});
+    expect(login.data.user?.id).toBe(id);
+    await client.auth.signOut();
+  } finally {
+    const cleanup = await db.auth.admin.deleteUser(id);
+    if (cleanup.error) throw Error("Failed local recovery cleanup");
+  }
+});
