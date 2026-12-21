@@ -184,6 +184,13 @@ jobs:
               if [[ "$f" = */20261216170800_profile_audience_withdrawal.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-profile-withdrawal.sql
               fi
+              if [[ "$f" = */20261216180000_portfolio_share_creation.sql ]]; then
+                withdrawal="$RUNNER_TEMP/upgrade/20261216212200_portfolio_block_withdrawal.sql"
+                echo "2adccda40631a84580da85a673fb2c5f083c60ae1455e8e4fbef6ceefe158ae9  $f" | sha256sum -c -
+                echo "ff11ec2c711d7d0bcc407bda7c3f2b7ce0b86e1e78db5d4f4d702b24afe7130a  $withdrawal" | sha256sum -c -
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+                  -v creation="$f" -v withdrawal="$withdrawal" -f scripts/qa/legacy-portfolio.sql
+              fi
               if [[ "$f" = */20261216204000_lesson_prerequisites.sql ]]; then
                 PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-lessons.sql
               fi
@@ -425,7 +432,7 @@ jobs:
           network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$auth")
           test -n "$network"
           envfile=$(mktemp)
-          trap 'docker rm -f isolated-auth-policy >/dev/null 2>&1 || true; rm -f "$envfile"' EXIT
+          trap 'docker rm -f isolated-auth-offline isolated-auth-policy >/dev/null 2>&1 || true; rm -f "$envfile"' EXIT
           docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$auth" | grep -E '^(GOTRUE_|API_EXTERNAL_URL=|DATABASE_URL=|PORT=)' > "$envfile"
           docker run -d --name isolated-auth-policy --network "$network" --env-file "$envfile" \
             -e GOTRUE_PASSWORD_HIBP_ENABLED=true -e GOTRUE_PASSWORD_HIBP_FAIL_CLOSED=true \
@@ -435,6 +442,16 @@ jobs:
           [[ "$endpoint" =~ ^127[.]0[.]0[.]1:[0-9]{4,5}$ ]]
           export LOCAL_AUTH_TEST="http://$endpoint"
           curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$LOCAL_AUTH_TEST/health" >/dev/null
+          # Only the extra loopback Auth process sees an unavailable breach service.
+          docker run -d --name isolated-auth-offline --network "$network" --env-file "$envfile" \
+            --add-host api.pwnedpasswords.com:127.0.0.1 -e HTTPS_PROXY=http://127.0.0.1:1 \
+            -e GOTRUE_PASSWORD_HIBP_ENABLED=true -e GOTRUE_PASSWORD_HIBP_FAIL_CLOSED=true \
+            -e GOTRUE_RATE_LIMIT_SIGNUPS=60 -e GOTRUE_API_PORT=9999 -e GOTRUE_API_HOST=0.0.0.0 \
+            -p 127.0.0.1::9999 "$image" >/dev/null
+          offline=$(docker port isolated-auth-offline 9999/tcp)
+          [[ "$offline" =~ ^127[.]0[.]0[.]1:[0-9]{4,5}$ ]]
+          export LOCAL_AUTH_OFFLINE="http://$offline"
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$LOCAL_AUTH_OFFLINE/health" >/dev/null
           timeout 180 node scripts/qa/auth-schema-continuity.mjs
       - name: Stop isolated local Supabase
         if: always()

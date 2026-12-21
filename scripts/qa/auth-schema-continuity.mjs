@@ -44,8 +44,10 @@ const fixture = async (role) => {
   check(login.data.user?.id===id && login.data.session?.access_token,'Original sign-in');
   return {email,password,id,username,token:login.data.session.access_token};
 };
-async function auth(path,payload,token) {
-  const res = await fetch(base+path,{
+const offline=process.env.LOCAL_AUTH_OFFLINE;
+check(/^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(offline) && offline!==base,'Disposable offline Auth only');
+async function auth(path,payload,token,unavailable=false) {
+  const res = await fetch((unavailable?offline:base)+path,{
     method:path==='/user'?'PUT':'POST', redirect:'error',signal:AbortSignal.timeout(20000),
     headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
     body:JSON.stringify(payload)
@@ -63,6 +65,12 @@ async function rest(path,token,body) {
 function assertLeaked(res,label) {
   check(res.status===422 && res.body.weak_password?.reasons?.includes('pwned'),label);
   console.log('PASS',label);
+}
+function requireOutageDenial(result,operation) {
+  check(result.status===500 && result.body.error_code==='unexpected_failure' &&
+    !result.body.access_token && !result.body.user && !result.body.id,
+    'Expected fail-closed '+operation+' HTTP '+result.status);
+  console.log('PASS unavailable breach service blocks '+operation);
 }
 async function verify() {
   const known='Password123!';
@@ -89,6 +97,8 @@ async function verify() {
   await feed(scholar.token,true,'existing owner can read private record');
   assertLeaked(await auth('/signup',{email:randomUUID()+'@example.invalid',password:known}),'direct signup rejects known breach');
   assertLeaked(await auth('/user',{password:known},scholar.token),'existing session update rejects known breach');
+  requireOutageDenial(await auth('/signup',{email:randomUUID()+'@example.invalid',password:pass()},null,true),'signup');
+  requireOutageDenial(await auth('/user',{password:pass()},scholar.token,true),'existing password change');
   const before=await auth('/token?grant_type=password',{email:scholar.email,password:scholar.password});
   check(before.status===200 && before.body.user?.id===scholar.id,'Pre-existing login');
   await feed(before.body.access_token,true,'second Auth process preserves owner and session claims');
@@ -101,6 +111,10 @@ async function verify() {
   check(replay.status===403 && replay.body.error_code==='otp_expired' && !replay.body.access_token,'Replay denial');
   console.log('PASS recovery restricted to original account and replay denied');
   assertLeaked(await auth('/user',{password:known},recovery.body.access_token),'direct recovery rejects known breach');
+  requireOutageDenial(await auth('/user',{password:pass()},recovery.body.access_token,true),'recovery password change');
+  const unchanged=await auth('/token?grant_type=password',{email:scholar.email,password:scholar.password});
+  check(unchanged.status===200 && unchanged.body.user?.id===scholar.id,'Pre-outage credential preserved');
+  console.log('PASS failed changes preserve the original disposable credential');
   const password=pass();
   const changed=await auth('/user',{password},recovery.body.access_token);
   check(changed.status===200 && changed.body.id===scholar.id,'Clean recovery');
@@ -122,8 +136,19 @@ async function verify() {
   const reports=()=>rest('rpc/office_v1',login.body.access_token,{section:'reports'});
   const report=await reports();
   check(report.status===200 && report.body.metrics?.Profiles>=2 && Array.isArray(report.body.rows),'Operator report');
+  const supportRequest={section:'support',command:{action:'Create',topic:'Technical problem',
+    requestId:randomUUID(),subject:'Disposable operator revocation check'}};
+  const support=()=>rest('rpc/office_v1',login.body.access_token,supportRequest);
+  const opened=await support();
+  check(opened.status===200 && opened.body.saved===true,'Active operator case creation');
+  const totals=await reports();
+  check(totals.body.metrics['Unresolved cases']===report.body.metrics['Unresolved cases']+1,
+    'Report reconciles case count');
   const revoked=await admin.from('profiles').update({is_active:false}).eq('id',operator.id).select('is_active').single();
   check(revoked.data?.is_active===false && (await reports()).status===403,'Inactive operator denied');
+  supportRequest.command.requestId=randomUUID();
+  check((await support()).status===403,'Inactive operator cannot open another case');
+  console.log('PASS support case increments report total and deactivation denies new case');
   console.log('PASS Scholar denied reports, active operator allowed, deactivation denied same session');
   // Return to the original CI Auth process. No restoration of the old password.
   const rollback=await client('ANON_KEY').auth.signInWithPassword({email:scholar.email,password});

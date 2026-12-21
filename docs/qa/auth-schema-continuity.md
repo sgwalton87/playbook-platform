@@ -9,3 +9,9 @@ This disposable check extends [the isolated password policy test](https://github
 Returning to the original instance is a compatibility check only. It cannot certify an actual provider migration, production recovery delivery, hosted timeouts, or continued leak protection on a provider without that feature. Never route hosted traffic to this workflow.
 
 The local database models the observed `on_auth_user_created` trigger binding and pins the qualified initializer from [PR 532](https://github.com/sgwalton87/playbook-platform/pull/532). Verify confirmation twice and require rejection of an incompatible role before starting recovery.
+
+## Unavailable breach service and existing shares
+
+A third disposable Auth process uses loopback-only test endpoints and a deliberately unreachable HTTPS proxy. Require rejection of new passwords for signup, update and recovery, then confirm the unchanged credential with the healthy process. This checks the isolated configuration only. Office coverage also checks that opening a case changes report totals and that deactivation prevents another write in the same session.
+
+[The portfolio upgrade transaction](../../scripts/qa/legacy-portfolio.sql) exercises the two hash-checked migrations with existing fixture links, then rolls back before ordered replay. An account block and explicit link revocation have different scopes. Record how the anonymous resolver behaves separately. Never export share IDs, user records or tokens from the test.
