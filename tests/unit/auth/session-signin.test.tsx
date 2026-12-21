@@ -10,6 +10,8 @@ const mock = vi.hoisted(() => ({
   login: vi.fn(),
   replace: vi.fn(),
   profile: vi.fn(),
+  session: vi.fn(),
+  logout: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mock.replace }),
@@ -28,6 +30,8 @@ vi.mock("@/lib/supabaseClient", () => ({
       setSession: mock.exchange,
       exchangeCodeForSession: mock.exchange,
       signInWithPassword: mock.login,
+      getSession: mock.session,
+      signOut: mock.logout,
       getUser: async () => ({ data: { user: { id: "one", email_confirmed_at: "verified" } } }),
     },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mock.profile }) }) }),
@@ -122,4 +126,50 @@ it("does not use another stored identity when exchange returned no session", asy
   await act(async () => { render(<Callback />); });
   expect(mock.profile).not.toHaveBeenCalled();
   expect(localStorage.getItem(key)).toBe("1");
+});
+
+it.each(["returned", "thrown", "changed user", "changed session", "offline", "logout failed", "closed"])(
+  "handles profile failure after sign-in without affecting other sessions (%s)", async mode => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = { id: "one" };
+    const session = { user, access_token: "fixture" };
+    const error = new Error("private-provider-detail");
+    mock.login.mockResolvedValue({ data: { user, session } });
+    if (mode === "thrown") mock.profile.mockRejectedValue(error);
+    else mock.profile.mockResolvedValue({ error });
+    const current = mode === "changed user" ? { ...session, user: { id: "two" } }
+      : mode === "changed session" ? { ...session, access_token: "other" }
+      : mode === "closed" ? null : session;
+    if (mode === "offline") mock.session.mockRejectedValue(error);
+    else mock.session.mockResolvedValue({ data: { session: current }, error: null });
+    mock.logout.mockResolvedValue({ error: mode === "logout failed" ? error : null });
+    const view = render(<Login />);
+    fireEvent.click(screen.getByText("Test verification"));
+    await act(async () => { fireEvent.submit(view.container.querySelector("form")!); });
+    expect(log).not.toHaveBeenCalled();
+    expect(mock.replace).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe("1");
+    expect(document.body.textContent).not.toContain(error.message);
+    expect(screen.getByText("Security check required.")).toBeTruthy();
+    expect(mock.session).toHaveBeenCalledOnce();
+    if (["returned", "thrown", "logout failed"].includes(mode)) {
+      expect(mock.logout).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
+    } else expect(mock.logout).not.toHaveBeenCalled();
+    if (["offline", "logout failed"].includes(mode)) expect(screen.getByText(/confirm sign-out/i)).toBeTruthy();
+    else if (mode.startsWith("changed")) expect(screen.getByText(/session changed/i)).toBeTruthy();
+    else expect(screen.getByText(/access profile/i)).toBeTruthy();
+  }
+);
+
+it("keeps provider exceptions out of login diagnostics and leaves existing sessions alone", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  mock.login.mockRejectedValue(new Error("private-provider-detail"));
+  const view = render(<Login />);
+  fireEvent.click(screen.getByText("Test verification"));
+  await act(async () => { fireEvent.submit(view.container.querySelector("form")!); });
+  expect(screen.getByRole("alert").textContent).toContain("could not complete your login");
+  expect(document.body.textContent).not.toContain("private-provider-detail");
+  expect(log).not.toHaveBeenCalled();
+  expect(mock.logout).not.toHaveBeenCalled();
+  expect(mock.replace).not.toHaveBeenCalled();
 });

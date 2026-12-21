@@ -171,15 +171,36 @@ function LoginContent() {
         return;
       }
 
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("onboarding_completed,profile_mode,role,is_admin,is_active")
-        .eq("id", data.user.id)
-        .maybeSingle<LoginProfile>();
-
-      if (profileError) {
-        await supabase.auth.signOut();
-        setStatus("Your account was verified, but Playbook could not load your access profile. Please try again.");
+      let profile: LoginProfile | null;
+      try {
+        const result = await supabase
+          .from("profiles")
+          .select("onboarding_completed,profile_mode,role,is_admin,is_active")
+          .eq("id", data.user.id)
+          .maybeSingle<LoginProfile>();
+        if (result.error) throw result.error;
+        profile = result.data;
+      } catch {
+        setPassword("");
+        setCaptchaToken(null);
+        setCaptchaKey((current) => current + 1);
+        // The profile request may have outlived the session that initiated it.
+        try {
+          const current = await supabase.auth.getSession();
+          if (current.error) throw current.error;
+          const session = current.data.session;
+          if (session) {
+            if (session.user.id !== data.user.id || session.access_token !== data.session.access_token) {
+              setStatus("Your browser session changed. Check the signed-in account before continuing.");
+              return;
+            }
+            const cleanup = await supabase.auth.signOut({ scope: "local" });
+            if (cleanup.error) throw cleanup.error;
+          }
+          setStatus("Your account was verified, but Playbook could not load your access profile. Please try again.");
+        } catch {
+          setStatus("Playbook could not load your access profile or confirm sign-out. Keep this device with you and sign out once connected.");
+        }
         return;
       }
 
@@ -190,10 +211,9 @@ function LoginContent() {
 
       startSignedInActivity();
       router.replace(getLoginDestination(profile, metadataRole));
-    } catch (error) {
+    } catch {
       // Network failures and unexpected auth/profile exceptions must not leave
       // a constituent on an indefinitely spinning login or signup form.
-      console.error("Playbook authentication request failed", error);
       setCaptchaToken(null);
       setCaptchaKey((current) => current + 1);
       setStatus(isSignup
