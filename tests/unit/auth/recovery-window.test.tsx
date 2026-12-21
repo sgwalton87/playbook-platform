@@ -146,3 +146,28 @@ it("cancels a pending pre-write identity check on pagehide and permits deliberat
   expect(auth.updateUser).toHaveBeenCalledExactlyOnceWith({password:"reentered-fixture"});
   expect(auth.signOut).toHaveBeenCalledExactlyOnceWith({scope:"local"});
 });
+
+it("does not extend the verified window when the device clock moves back", async () => {
+  vi.setSystemTime(Date.now() - limit);
+  await expire();
+  expect(screen.getByText(/recovery session expired/i)).toBeTruthy();
+  expect(auth.signOut).toHaveBeenCalledExactlyOnceWith({scope:"local"});
+});
+
+it.each([limit - 1000, limit])("counts %i ms spent verifying the link", async delay => {
+  cleanup();
+  window.history.replaceState(null, "", "/reset-password?token_hash=delayed&type=recovery");
+  auth.verifyOtp.mockImplementationOnce(async () => {
+    vi.setSystemTime(Date.now() + delay);
+    return {data:{session}, error:null};
+  });
+  await act(async () => { render(<Reset/>); });
+  if (delay < limit) {
+    expect(screen.getByLabelText("New password")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(limit - delay); });
+  }
+  expect(screen.queryByLabelText("New password")).toBeNull();
+  expect(screen.getByText(/recovery session expired/i)).toBeTruthy();
+  expect(auth.signOut).toHaveBeenCalledExactlyOnceWith({scope:"local"});
+  expect(auth.updateUser).not.toHaveBeenCalled();
+});

@@ -42,7 +42,12 @@ function ResetPasswordContent() {
   const [captchaKey, setCaptchaKey] = useState(0);
   const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY || (process.env.NODE_ENV === "development" ? HCAPTCHA_DEVELOPMENT_SITE_KEY : undefined);
 
-  const deadline = useRef(0);
+  // Wall time covers suspended tabs. Monotonic time covers a clock set back.
+  const deadline = useRef({ wall: 0, monotonic: 0 });
+  const remaining = useCallback(() => Math.min(
+    deadline.current.wall - Date.now(),
+    deadline.current.monotonic - performance.now(),
+  ), []);
   const draftGeneration = useRef(0);
   const recoveryForm = useRef<HTMLFormElement>(null);
   const writing = useRef(false);
@@ -59,81 +64,6 @@ function ResetPasswordContent() {
     setStatus(message);
     setState("request");
   }
-
-  useEffect(() => {
-    let active = true;
-    let exchangedUser: string | undefined;
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!active) return;
-      if (event === "PASSWORD_RECOVERY") exchangedUser = session?.user.id;
-      if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && session?.user.id !== recoveryUser.current)) {
-        exchangedUser = undefined;
-        if (recoveryUser.current) invalidateRecovery();
-      }
-    });
-
-    async function establishRecoverySession() {
-      if (!active) return;
-      // Read once after mount. Subscribing to useSearchParams here would cancel
-      // the exchange when Next synchronizes the cleaned history entry.
-      const { pathname, search, hash: fragment } = window.location;
-      if (!search && !fragment) {
-        setState("request");
-        return;
-      }
-      const params = new URLSearchParams(search);
-      try {
-        window.history.replaceState(null, "", pathname);
-      } catch {
-        // Leave the credential-bearing entry before showing a new challenge.
-        window.location.replace(pathname);
-        return;
-      }
-      const fragmentParams = new URLSearchParams(fragment.slice(1));
-      const invalidFragment = ["access_token", "refresh_token", "code", "token_hash", "error", "error_code", "error_description", "type"]
-        .some(key => fragmentParams.has(key));
-      const hash = params.get("token_hash");
-      const code = params.get("code");
-      if (invalidFragment || params.has("error") || params.has("error_code") || params.has("error_description") ||
-          params.has("access_token") || params.has("refresh_token") ||
-          params.getAll("type").length > 1 ||
-          params.getAll("code").length + params.getAll("token_hash").length !== 1 ||
-          (params.has("type") && params.get("type") !== "recovery") || (!hash && !code)) {
-        invalidateRecovery();
-        return;
-      }
-      // The emailed PKCE code cannot establish a session in a different browser.
-      // Let the SDK handle the exchange. Never substitute an existing sign-in.
-      const retryHere = "This browser couldn’t verify the link. Request a fresh link here and open it in this same browser on this device.";
-      const result = hash
-        ? await supabase.auth.verifyOtp({ token_hash: hash, type: "recovery" })
-        : await supabase.auth.exchangeCodeForSession(code!).catch(() => null);
-      if (!active) return;
-      if (!result || (code && result.error)) {
-        invalidateRecovery(retryHere);
-        return;
-      }
-      const id = result.data.session?.user.id;
-      if (result.error || !id || (!hash && exchangedUser !== id)) {
-        invalidateRecovery();
-        return;
-      }
-      deadline.current = Date.now() + SESSION_INACTIVITY_LIMIT_MS;
-      recoveryUser.current = id;
-      setStatus("");
-      setState("update");
-    }
-
-    // A development effect replay must not consume the one-time code twice.
-    queueMicrotask(() => void establishRecoverySession().catch(() => {
-      if (active) invalidateRecovery();
-    }));
-    return () => {
-      active = false;
-      recoveryUser.current = null;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
 
   async function requestReset(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -199,7 +129,7 @@ function ResetPasswordContent() {
 
   const expireIfDue = useCallback(() => {
     if (!recoveryUser.current) return true;
-    if (Date.now() < deadline.current) return false;
+    if (remaining() > 0) return false;
     setPassword("");
     setConfirmation("");
     // An already submitted Auth write cannot be cancelled. Resolve its outcome
@@ -211,7 +141,86 @@ function ResetPasswordContent() {
     setState("cleanup");
     void finishRecovery(true);
     return true;
-  }, [finishRecovery]);
+  }, [finishRecovery, remaining]);
+
+  useEffect(() => {
+    let active = true;
+    let exchangedUser: string | undefined;
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "PASSWORD_RECOVERY") exchangedUser = session?.user.id;
+      if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && session?.user.id !== recoveryUser.current)) {
+        exchangedUser = undefined;
+        if (recoveryUser.current) invalidateRecovery();
+      }
+    });
+
+    async function establishRecoverySession() {
+      if (!active) return;
+      // Read once after mount. Subscribing to useSearchParams here would cancel
+      // the exchange when Next synchronizes the cleaned history entry.
+      const { pathname, search, hash: fragment } = window.location;
+      if (!search && !fragment) {
+        setState("request");
+        return;
+      }
+      deadline.current = {
+        wall: Date.now() + SESSION_INACTIVITY_LIMIT_MS,
+        monotonic: performance.now() + SESSION_INACTIVITY_LIMIT_MS,
+      };
+      const params = new URLSearchParams(search);
+      try {
+        window.history.replaceState(null, "", pathname);
+      } catch {
+        // Leave the credential-bearing entry before showing a new challenge.
+        window.location.replace(pathname);
+        return;
+      }
+      const fragmentParams = new URLSearchParams(fragment.slice(1));
+      const invalidFragment = ["access_token", "refresh_token", "code", "token_hash", "error", "error_code", "error_description", "type"]
+        .some(key => fragmentParams.has(key));
+      const hash = params.get("token_hash");
+      const code = params.get("code");
+      if (invalidFragment || params.has("error") || params.has("error_code") || params.has("error_description") ||
+          params.has("access_token") || params.has("refresh_token") ||
+          params.getAll("type").length > 1 ||
+          params.getAll("code").length + params.getAll("token_hash").length !== 1 ||
+          (params.has("type") && params.get("type") !== "recovery") || (!hash && !code)) {
+        invalidateRecovery();
+        return;
+      }
+      // The emailed PKCE code cannot establish a session in a different browser.
+      // Let the SDK handle the exchange. Never substitute an existing sign-in.
+      const retryHere = "This browser couldn’t verify the link. Request a fresh link here and open it in this same browser on this device.";
+      const result = hash
+        ? await supabase.auth.verifyOtp({ token_hash: hash, type: "recovery" })
+        : await supabase.auth.exchangeCodeForSession(code!).catch(() => null);
+      if (!active) return;
+      if (!result || (code && result.error)) {
+        invalidateRecovery(retryHere);
+        return;
+      }
+      const id = result.data.session?.user.id;
+      if (result.error || !id || (!hash && exchangedUser !== id)) {
+        invalidateRecovery();
+        return;
+      }
+      recoveryUser.current = id;
+      if (expireIfDue()) return;
+      setStatus("");
+      setState("update");
+    }
+
+    // A development effect replay must not consume the one-time code twice.
+    queueMicrotask(() => void establishRecoverySession().catch(() => {
+      if (active) invalidateRecovery();
+    }));
+    return () => {
+      active = false;
+      recoveryUser.current = null;
+      listener.subscription.unsubscribe();
+    };
+  }, [expireIfDue]);
 
   useEffect(() => {
     if (state !== "update") return;
@@ -228,7 +237,7 @@ function ResetPasswordContent() {
       if (event.persisted) clearDraft();
       check();
     };
-    const timer = window.setTimeout(check, Math.max(0, deadline.current - Date.now()));
+    const timer = window.setTimeout(check, Math.max(0, Math.ceil(remaining())));
     window.addEventListener("pagehide", clearDraft);
     window.addEventListener("pageshow", restore);
     window.addEventListener("focus", check);
@@ -240,7 +249,7 @@ function ResetPasswordContent() {
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [state, expireIfDue]);
+  }, [state, expireIfDue, remaining]);
 
   async function updatePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
