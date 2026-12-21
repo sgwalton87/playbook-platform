@@ -241,3 +241,7 @@ Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) 
 Check that a denied or unavailable queue hides prior evidence, decision controls, communication history and files. Only a successful queue response can show an empty result. A read retry must never resubmit a decision. See `tests/unit/verification-review/queue-access.test.tsx`. Hosted deactivation and operator walkthrough remain separate.
 
 During a refresh, hide the queue and disable interaction. Preserve unsaved Brand Partner drafts only for the same reviewer and applications still present after a successful read. Clear them on denial, unavailable reads or identity changes. See `tests/unit/brand/admin-brand-review-flow.test.tsx` for the five refresh cases.
+
+## December 20 · QA only · M01 and M43
+
+Run the isolated profile workflow only on qa/office-idle-dec20. The runner overlays the exact #528 Office component and #530 header configuration on #529. Test a clean local schema, recovery with simulated range data, touch navigation, CSV reconciliation, operator revocation and an expired public-to-private transition while sign-out stalls. Do not promote this branch. This rehearsal does not establish hosted leak enforcement or hosted sign-in. See the [release process](RELEASE_PROCESS.md).

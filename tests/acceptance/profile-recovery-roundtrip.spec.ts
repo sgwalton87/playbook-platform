@@ -482,11 +482,20 @@ test("Scholar recovery consumes the link once and signs out before return login"
     const path = "/reset-password?type=recovery&token_hash=" + generated.data.properties.hashed_token;
     const password = randomBytes(24).toString("base64url") + "Aa1!";
     await page.setViewportSize({width:390,height:844});
+    // Keep the range request local to this test. Only the browser contract is under test.
+    let screened = false;
+    await page.route("https://api.pwnedpasswords.com/range/**", async route => {
+      const headers = route.request().headers();
+      screened = headers["add-padding"] === "true" && !headers.referer && !headers.cookie;
+      await route.fulfill({status:200,headers:{"access-control-allow-origin":"*"},body:"A".repeat(35)+":1"});
+    });
     await page.goto(path);
     await page.getByLabel("New password",{exact:true}).fill(password);
     await page.getByLabel("Confirm new password",{exact:true}).fill(password);
     await page.getByRole("button",{name:"Update password"}).click();
     await expect(page.getByText("Your account is secure")).toBeVisible();
+    expect(screened).toBe(true);
+    expect(new URL(page.url()).search).toBe("");
     await page.goto("/record");
     await expect(page).toHaveURL(url=>url.pathname==="/login");
     const denied = await page.request.get("/api/record/summary",{headers:{"x-record-owner":id}});

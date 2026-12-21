@@ -1,26 +1,6 @@
 name: Isolated Profile Recovery QA
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "app/profile/**"
-      - "app/*-os/**"
-      - "app/dashboard/**"
-      - "components/role-os/**"
-      - "app/auth/callback/**"
-      - "lib/onboarding/**"
-      - "lib/roles/**"
-      - "lib/pbos/**"
-      - "pbos/connector/**"
-      - "app/api/pbos/**"
-      - "tests/unit/onboarding/**"
-      - "tests/acceptance/profile-recovery-roundtrip.spec.ts"
-      - "tests/acceptance/role-onboarding-activation.spec.ts"
-      - "tests/acceptance/role-signup-email-verification.spec.ts"
-      - "tests/acceptance/helpers/**"
-      - "supabase/**"
-      - ".github/workflows/profile-recovery-isolated.yml"
   workflow_dispatch:
 
 permissions:
@@ -28,10 +8,26 @@ permissions:
 
 jobs:
   isolated-profile-recovery:
+    if: github.ref == 'refs/heads/qa/office-idle-dec20'
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v5
+      - name: Assemble only the two pinned runtime deltas over the timeout candidate
+        run: |
+          set -euo pipefail
+          base=aeadac9f2d59eae31f4d772008f644a39b6ae374
+          idle=01c2b260c3fb263c22dd317c7c19062bd57591a5
+          denial=58023bf0d15d7fecf8092f8c19b4928b2b678e8a
+          headers=3a69adb43b0e9acd8ea0228633261de71c64c979
+          git fetch --no-tags --depth=1 origin "$base" "$idle" "$denial" "$headers"
+          git diff --exit-code "$idle" HEAD -- app lib components supabase next.config.ts package.json package-lock.json
+          git diff --exit-code "$base" "$idle" -- app/admin/Office.tsx next.config.ts
+          git show "$denial:app/admin/Office.tsx" > app/admin/Office.tsx
+          git show "$headers:next.config.ts" > next.config.ts
+          grep -Fq 'finance={false}' app/admin/page.tsx
+          echo '3af11d8db72e871b3362e8672a370257b021ed6a3673de4fc621d9a45e3491e9  supabase/migrations/20261220092000_back_office.sql' | sha256sum -c -
+          echo '5476e524f718c6e5c5ecf906cc2611073eb9fcff87ea22c5982f5d6cb3308462  supabase/migrations/20261220173500_active_verification_reviewer.sql' | sha256sum -c -
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
@@ -110,9 +106,10 @@ jobs:
           for(const key of ['API_URL','ANON_KEY','SERVICE_ROLE_KEY']) {
             if(!pairs[key]) throw Error('Missing local Supabase value: '+key);
           }
-          if (!pairs.API_URL.includes('127.0.0.1') && !pairs.API_URL.includes('localhost')) {
+          if (new URL(pairs.API_URL).origin !== 'http://127.0.0.1:55421') {
             throw Error('Refusing nonlocal Supabase target');
           }
+          for(const key of ['ANON_KEY','SERVICE_ROLE_KEY']) console.log('::add-mask::'+pairs[key]);
           fs.appendFileSync(process.env.GITHUB_ENV, [
             'NEXT_PUBLIC_SUPABASE_URL='+pairs.API_URL,
             'NEXT_PUBLIC_SUPABASE_ANON_KEY='+pairs.ANON_KEY,
@@ -123,8 +120,8 @@ jobs:
             'NEXT_PUBLIC_HCAPTCHA_SITE_KEY=10000000-ffff-ffff-ffff-000000000001'
           ].join('\n')+'\n');
           NODE
-      - name: Provision and verify all 15 disposable role QA accounts
-        run: node scripts/qa/provision-role-test-accounts.mjs
+      - name: Lint the assembled candidate
+        run: npm run lint
       - name: Build app against local database
         run: npm run build
       - name: Start Playbook preview on runner
@@ -135,35 +132,19 @@ jobs:
             if curl --fail --silent http://127.0.0.1:3000/login > /dev/null; then exit 0; fi
             sleep 2
           done
-          tail -n 100 /tmp/pbos-profile-recovery-app.log
+          echo "Local Next server did not start"
           exit 1
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Certify Family onboarding profile save and reload first
-        timeout-minutes: 6
-        run: npx playwright test tests/acceptance/profile-recovery-roundtrip.spec.ts --project=chromium --grep "Family account sees Family onboarding"
-      - name: Run all 15 full-field onboarding persistence journeys
-        timeout-minutes: 15
-        env:
-          PBOS_QA_FULL_ONBOARDING: "YES"
-        run: npx playwright test tests/acceptance/role-signup-email-verification.spec.ts --project=chromium --max-failures=1
-      - name: Run complete isolated role profiles and onboarding activation journeys
-        timeout-minutes: 20
-        run: npx playwright test tests/acceptance/profile-recovery-roundtrip.spec.ts tests/acceptance/role-onboarding-activation.spec.ts tests/acceptance/role-signup-email-verification.spec.ts --project=chromium
-      - name: Run all 15 mobile core role journeys
-        timeout-minutes: 12
-        run: npx playwright test tests/acceptance/role-signup-email-verification.spec.ts --project=mobile
-      - name: Run all 15 tablet core role journeys
-        timeout-minutes: 12
-        run: npx playwright test tests/acceptance/role-signup-email-verification.spec.ts --project=tablet
-      - name: Upload sanitized diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: isolated-profile-recovery-failure
-          path: |
-            artifacts/playwright/results.json
-          retention-days: 7
+      - name: Test private release journeys without publishing browser traces
+        run: |
+          set -euo pipefail
+          if ! npx playwright test tests/acceptance/office-idle.spec.ts tests/acceptance/profile-recovery-roundtrip.spec.ts --grep 'touch navigation reaches|public navigation preserves|Scholar recovery consumes|back office authenticates' --project=mobile --trace=off --reporter=list > "$RUNNER_TEMP/local-checks.log" 2>&1; then
+            grep -Eo '[0-9]+ (failed|passed)|[a-z-]+[.]spec[.]ts:[0-9]+:[0-9]+|^checked section [a-z]+$|TimeoutError|AssertionError' "$RUNNER_TEMP/local-checks.log" | tail -35
+            exit 1
+          fi
+          grep -E '^checked section [a-z]+$|^  4 passed ' "$RUNNER_TEMP/local-checks.log"
+          grep -Eq '^  4 passed ' "$RUNNER_TEMP/local-checks.log"
       - name: Stop isolated Supabase
         if: always()
-        run: npx supabase stop --no-backup || true
+        run: npx supabase stop --no-backup
