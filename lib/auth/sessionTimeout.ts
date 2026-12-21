@@ -27,3 +27,8 @@ export function getNextSessionCheckDelay(lastActivityAt: number, now: number): n
 
   return Math.max(0, deadline - now);
 }
+
+// Call only after a fresh sign-in, never on public navigation or session restore.
+export function startSignedInActivity(): void {
+  localStorage.setItem(SESSION_ACTIVITY_STORAGE_KEY, String(Date.now()));
+}

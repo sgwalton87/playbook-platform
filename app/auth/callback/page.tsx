@@ -1,5 +1,6 @@
 "use client";
 
+import { startSignedInActivity } from "@/lib/auth/sessionTimeout";
 import { isBackOfficeProfile } from "@/lib/auth/login";
 import { Suspense, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
@@ -28,6 +29,7 @@ function AuthCallbackContent() {
     exchangeStarted.current = true;
 
     async function finishAuth() {
+      let signedInUserId: string | undefined;
       const tokenHash = params.get("token_hash");
       const emailVerificationType = getEmailVerificationOtpType(params.get("type"));
 
@@ -37,7 +39,7 @@ function AuthCallbackContent() {
           return;
         }
 
-        const { error } = await supabase.auth.verifyOtp({
+        const { data: authResult, error } = await supabase.auth.verifyOtp({
           token_hash: tokenHash,
           type: emailVerificationType,
         });
@@ -47,16 +49,18 @@ function AuthCallbackContent() {
           window.location.replace("/check-email?status=invalid");
           return;
         }
+        signedInUserId = authResult.session?.user.id;
       } else {
         const code = params.get("code");
 
         if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          const { data: authResult, error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) {
             console.error("Auth callback exchange failed.");
             window.location.replace("/login?error=auth_callback");
             return;
           }
+          signedInUserId = authResult.session?.user.id;
         } else {
           // Supabase confirmation links may return a verified implicit-flow
           // session in the fragment. Our PKCE client deliberately disables
@@ -72,7 +76,7 @@ function AuthCallbackContent() {
               window.location.replace("/login?error=auth_callback");
               return;
             }
-            const { error: sessionError } = await supabase.auth.setSession({
+            const { data: authResult, error: sessionError } = await supabase.auth.setSession({
               access_token: accessToken,
               refresh_token: refreshToken,
             });
@@ -81,6 +85,7 @@ function AuthCallbackContent() {
               window.location.replace("/login?error=auth_callback");
               return;
             }
+            signedInUserId = authResult.session?.user.id;
           }
         }
       }
@@ -96,6 +101,8 @@ function AuthCallbackContent() {
         window.location.replace("/login?error=auth_callback");
         return;
       }
+
+      if (signedInUserId === data.user.id) startSignedInActivity();
 
       const { data: existing, error: profileReadError } = await supabase
         .from("profiles")

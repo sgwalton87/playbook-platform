@@ -6,7 +6,7 @@
 
 ## M01 timeout · December 20, 2026
 
-- [ ] Verify that private content disappears at expiry before sign-out finishes, including delayed timers and loss of connectivity. Check local fallback and sign-in after reconnect. Browser locking does not prove hosted session revocation. See [release process](RELEASE_PROCESS.md).
+- [ ] Verify that private content disappears at expiry before sign-out finishes, including delayed timers and loss of connectivity. Check local fallback and sign-in after reconnect. Reload an expired Back Office session and visit public pages before returning. Confirm that no private components mount until the idle check passes. Only a fresh password login or validated callback should restart an expired clock. Browser locking does not prove hosted session revocation. See [release process](RELEASE_PROCESS.md).
 
 ## M43 verification review · December 20, 2026
 

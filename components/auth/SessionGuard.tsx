@@ -11,20 +11,18 @@ import {
   SESSION_ACTIVITY_STORAGE_KEY,
 } from "@/lib/auth/sessionTimeout";
 
-import { isPublicRoute, isPortfolioLink } from "@/lib/app-shell";
+import { isPublicRoute } from "@/lib/app-shell";
 
 export default function SessionGuard({children}:{children:React.ReactNode}) {
   const pathname = usePathname();
   const isPublic = isPublicRoute(pathname) || pathname === "/check-email";
-  useEffect(() => {
-    if (isPublic && !isPortfolioLink(pathname)) localStorage.removeItem(SESSION_ACTIVITY_STORAGE_KEY);
-  }, [isPublic, pathname]);
   return isPublic ? <>{children}</> : <PrivateSession pathname={pathname}>{children}</PrivateSession>;
 }
 
 function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:string}) {
   const [showWarning, setShowWarning] = useState(false);
   const [identity, setIdentity] = useState<string | null | undefined>(undefined);
+  const [checkedPath, setCheckedPath] = useState<string | null>(null);
   const hasSession = identity === undefined ? null : identity !== null;
   const [lock, setLock] = useState<"pending" | "failed" | null>(null);
   const expiringRef = useRef(false);
@@ -37,6 +35,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     function verify(expected?: string) {
       const ticket = ++generation;
       verified = undefined;
+      setCheckedPath(null);
       setIdentity(undefined);
       // Run outside the auth callback lock. Never mount private content from a cached session alone.
       queueMicrotask(async () => {
@@ -61,6 +60,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       if (event === "SIGNED_OUT" || !session) {
         generation++;
         verified = undefined;
+        setCheckedPath(null);
         setIdentity(null);
       } else if (session.user.id !== verified || event === "USER_UPDATED") {
         verify(session.user.id);
@@ -122,6 +122,8 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
         return;
       }
 
+      // Identity alone cannot admit children that start reads on mount.
+      setCheckedPath(pathname);
       timer = setTimeout(scheduleCheck, getNextSessionCheckDelay(lastActivityAt, now));
     }
 
@@ -191,7 +193,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     </main>
   );
 
-  if (!identity) return <main role="status">Checking your session…</main>;
+  if (!identity || checkedPath !== pathname) return <main role="status">Checking your session…</main>;
 
   return (
     <Fragment key={identity}>
