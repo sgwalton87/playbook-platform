@@ -25,3 +25,18 @@ it("links to the run, handles clipboard denial and withdraws stale approval text
     else Reflect.deleteProperty(navigator,"clipboard");
   }
 });
+
+it("restores only fresh links and review actions after a failed or expired report",()=>{
+  const view=render(<MorningReview report={null} now={report.checkedAt} commit={null}/>);
+  expect(screen.getByText(/couldn’t return a complete report/)).toBeTruthy();
+  expect(screen.queryByText("Copy approval")).toBeNull();
+  const now=report.checkedAt+26*60000;
+  view.rerender(<MorningReview report={report} now={now} commit={null}/>);
+  expect(screen.queryByText("Inspect latest run")).toBeNull();
+  expect(screen.queryByText("Copy approval")).toBeNull();
+  const fresh={...report,checkedAt:now,activity:{...report.activity,latest:101}};
+  view.rerender(<MorningReview report={fresh} now={now} commit={null}/>);
+  expect(screen.getByText("Inspect latest run").getAttribute("href")).toBe(github+"/actions/runs/101");
+  expect(screen.getByText("Copy approval")).toBeTruthy();
+  expect(screen.queryByText(/Run counts unavailable/)).toBeNull();
+});

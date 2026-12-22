@@ -9,7 +9,7 @@ export default function StudioHeader({ status }: LegacyValue) {
         <p style={sub}>Build, demo, monitor, and evolve Playbook OS.</p>
       </div>
 
-      <div style={pill}>🟢 {status.build}</div>
+      <div style={pill}>Build status · {status.build}</div>
     </header>
   );
 }
@@ -18,7 +18,8 @@ const header: React.CSSProperties = {
   display: "flex",
   justifyContent: "space-between",
   alignItems: "flex-start",
-  gap: 20,
+  flexWrap: "wrap",
+  gap: 16,
   marginBottom: 22,
 };
 
@@ -44,8 +45,8 @@ const sub: React.CSSProperties = {
 };
 
 const pill: React.CSSProperties = {
-  background: "#DCFCE7",
-  color: "#166534",
+  background: "#E2E8F0",
+  color: "#334155",
   borderRadius: 999,
   padding: "10px 14px",
   fontWeight: 950,
