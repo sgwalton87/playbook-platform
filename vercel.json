@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/mobile-exports-dec21": false,
+      "fix/studio-status-dec21": false,
       "fix/login-cleanup-dec21": false,
       "fix/recovery-deadline-dec20": false,
       "fix/recovery-window-dec20": false,
