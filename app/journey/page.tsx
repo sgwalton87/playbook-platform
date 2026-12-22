@@ -1,5 +1,6 @@
 "use client";
 
+import PlanningPractice, { CareerPay } from "@/components/journey/PlanningPractice";
 import { snapshotCareerPlan, type CareerPlan } from "@/components/journey/careerPlan";
 import { useRef, useState } from "react";
 
@@ -93,12 +94,14 @@ function CareerComparison() {
                     onChange={(event) => setPaths(paths.map((row, r) => r !== index ? row : row.map((value, c) => c === field ? event.target.value : value)))} />
                 </label>
               ))}
+              <CareerPay career={path[0]} />
               <button type="button" aria-label={"Add option " + (index + 1) + " to my goals"} aria-describedby="goal-guidance"
                 style={{ ...careerButton, width: "100%", background: ready ? "#9a3412" : "#475569", color: "white" }}
                 disabled={!ready} onClick={() => choose(path)}>Add to my goals ↓</button>
             </fieldset>
           ))}
         </div>
+        <PlanningPractice />
         <p id="goal-guidance">{ready ? "Add either option to see it below. Edit a path and add it again to keep a new version." : "Enter a different name in each Career path field to enable both buttons. The other fields are optional."}</p>
         {duplicate && <p role="alert">Enter two different career paths.</p>}
         <div style={{ background: "#fff7ed", padding: 16, marginTop: 18, borderRadius: 16, overflowWrap: "anywhere" }}>
