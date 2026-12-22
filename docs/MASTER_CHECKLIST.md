@@ -1,5 +1,9 @@
 # Playbook OS Master Engineering Checklist
 
+## M43 mobile exports · December 21, 2026
+
+- [ ] Follow the [operator guide](BACK_OFFICE_EXPORTS.md) and [release checklist](RELEASE_PROCESS.md#back-office-export-checklist). Record iPhone CSV, PDF, print and access revocation results separately.
+
 ## M43 support access · December 20, 2026
 
 - [ ] Verify that a denied read, claim or creation clears the workspace and unsent drafts. Recheck through the server layout without replaying a command. Test connection loss separately to preserve the pending case ID. Background a report and verify no export returns until the operator is reauthorized. Check that resuming a case never submits it, and that an explicit retry uses its original ID. See [release process](RELEASE_PROCESS.md).
