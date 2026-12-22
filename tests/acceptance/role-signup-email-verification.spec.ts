@@ -163,6 +163,22 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
         await page.goto("/brand-partner-os/organization");
         await expect(page.getByTestId("brand-organization-profile")).toBeVisible();
         await expect(page.getByText("Private organization draft")).toBeVisible();
+        const originalViewport = page.viewportSize();
+        const profile = page.getByTestId("brand-organization-profile");
+        for (const width of [320, 390]) {
+          await page.setViewportSize({ width, height: 800 });
+          const fits = await profile.evaluate((root) => {
+            const form = root.querySelector("form");
+            const card = form?.closest("article")?.getBoundingClientRect();
+            if (!form || !card || root.scrollWidth > root.clientWidth + 1) return false;
+            return Array.from(form.querySelectorAll("input, textarea, button, fieldset")).every(control => {
+              const bounds = control.getBoundingClientRect();
+              return bounds.left >= card.left - 1 && bounds.right <= card.right + 1;
+            });
+          });
+          expect(fits, `Organization controls fit at ${width}px`).toBe(true);
+        }
+        if (originalViewport) await page.setViewportSize(originalViewport);
         const summary = page.getByLabel("Organization summary");
         await summary.fill("Verified disposable Brand Partner draft survives reload.");
         const logoBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==", "base64");

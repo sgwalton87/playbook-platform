@@ -2,7 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import BrandPartnerVerificationGate from "@/components/brand/BrandPartnerVerificationGate";
-import { PlaybookButton, PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
+import { PlaybookButton, PlaybookCard, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
+import { playbookTheme } from "@/lib/design-system/tokens";
 import { supabase } from "@/lib/supabaseClient";
 
 type Partner = {
@@ -181,7 +182,7 @@ function OrganizationWorkspace() {
 
   return (
     <PlaybookPage>
-      <div data-testid="brand-organization-profile" data-visual-canon="PGBP-ORG-001">
+      <div data-testid="brand-organization-profile" data-visual-canon="PGBP-ORG-001" style={{ overflowWrap: "anywhere" }}>
         <PlaybookHero eyebrow="Brand Partner Marketplace" title="Organization Profile" subtitle="Maintain the operational organization profile that Marketplace campaigns reference. Verification evidence stays preserved separately and cannot be rewritten here.">
           <div style={actions}><PlaybookButton href="/brand-partner-os">Brand Partner OS</PlaybookButton><PlaybookButton href="/brand-partner-os/campaigns" variant="secondary">Campaign Builder</PlaybookButton></div>
         </PlaybookHero>
@@ -199,7 +200,7 @@ function OrganizationWorkspace() {
 
         <section style={trustPanel}><PlaybookPill>Canonical ownership</PlaybookPill><h2 style={trustTitle}>Profile edits do not rewrite verification.</h2><p style={trustCopy}>Organization identity is materialized only after independent Brand Partner verification approves both campaign and compliance scope. This screen extends the operational organization record with marketplace-facing context.</p></section>
 
-        <PlaybookGrid min={340}>
+        <section style={profileGrid}>
           <PlaybookCard eyebrow="Verified identity" title={partner?.name || "Bulletproof Group LLC · unverified draft"}>
             <p style={copy}>Category: <strong>{partner?.category || "Not set"}</strong></p>
             <p style={copy}>Status: <strong>{partner?.active ? "Active" : "Inactive"}</strong></p>
@@ -215,10 +216,10 @@ function OrganizationWorkspace() {
                 <span style={muted}>Upload a JPG, PNG or WEBP image, maximum 3 MB. No logo URL required.</span>
                 {uploadingLogo && <span role="status">Uploading your logo…</span>}
               </label>
-              {logo && <div style={{ display: "flex", alignItems: "center", gap: 12 }}><img alt="Current organization logo" src={logo} style={{ height: 72, width: 72, objectFit: "contain", borderRadius: 12, background: "#FFF", border: "1px solid #CBD5E1" }} /><span style={muted}>Current uploaded logo</span></div>}
+              {logo && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}><img alt="Current organization logo" src={logo} style={{ height: 72, width: 72, objectFit: "contain", borderRadius: 12, background: "#FFF", border: "1px solid #CBD5E1" }} /><span style={muted}>Current uploaded logo</span></div>}
               <label style={field}>Location<input maxLength={240} value={location} onChange={(e) => setLocation(e.target.value)} style={input} placeholder="Oakland, CA or Remote" /></label>
-              <fieldset style={{ border: "1px solid #CBD5E1", borderRadius: 12, padding: 14, display: "grid", gap: 12 }}>
-                <legend style={{ fontWeight: 900 }}>Main point of contact</legend>
+              <fieldset style={{ ...fit, margin: 0, border: "1px solid #CBD5E1", borderRadius: 12, padding: 14, display: "grid", gap: 12 }}>
+                <legend style={{ maxWidth: "100%", fontWeight: 900 }}>Main point of contact</legend>
                 <label style={field}>Full name<input aria-label="Main contact full name" required maxLength={160} value={contactName} onChange={e => setContactName(e.target.value)} style={input} /></label>
                 <label style={field}>Email address<input aria-label="Main contact email" required type="email" maxLength={254} value={contactEmail} onChange={e => setContactEmail(e.target.value)} style={input} /></label>
                 <label style={field}>Telephone number<input aria-label="Main contact telephone" required type="tel" maxLength={40} value={contactPhone} onChange={e => setContactPhone(e.target.value)} style={input} /></label>
@@ -227,7 +228,7 @@ function OrganizationWorkspace() {
               <button type="submit" disabled={saving || uploadingLogo} style={primaryButton}>{saving ? "Saving…" : draftMode ? "Save Private Draft" : "Save Organization Profile"}</button>
             </form>
           </PlaybookCard>
-        </PlaybookGrid>
+        </section>
       </div>
     </PlaybookPage>
   );
@@ -242,8 +243,13 @@ const trustTitle: React.CSSProperties = { margin: "10px 0 8px", fontSize: "clamp
 const trustCopy: React.CSSProperties = { color: "#C9D8E8", lineHeight: 1.65 };
 const copy: React.CSSProperties = { color: "#475569", lineHeight: 1.65 };
 const muted: React.CSSProperties = { color: "#64748B", fontSize: 12, lineHeight: 1.5 };
-const form: React.CSSProperties = { display: "grid", gap: 12 };
-const field: React.CSSProperties = { display: "grid", gap: 6, color: "#334155", fontWeight: 850 };
-const input: React.CSSProperties = { minHeight: 44, border: "1px solid #CBD5E1", borderRadius: 10, padding: "0 12px", font: "inherit" };
+const profileGrid: React.CSSProperties = {
+  display: "grid", gap: 16, maxWidth: playbookTheme.layout.max, margin: "0 auto",
+  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
+};
+const fit: React.CSSProperties = { minWidth: 0, width: "100%", boxSizing: "border-box" };
+const form: React.CSSProperties = { ...fit, display: "grid", gap: 12 };
+const field: React.CSSProperties = { ...fit, display: "grid", gap: 6, color: "#334155", fontWeight: 850 };
+const input: React.CSSProperties = { ...fit, minHeight: 44, border: "1px solid #CBD5E1", borderRadius: 10, padding: "0 12px", font: "inherit" };
 const textarea: React.CSSProperties = { ...input, minHeight: 100, padding: 12, resize: "vertical" };
-const primaryButton: React.CSSProperties = { minHeight: 44, border: 0, borderRadius: 999, padding: "0 16px", background: "#F97316", color: "#FFF", fontWeight: 900, cursor: "pointer" };
+const primaryButton: React.CSSProperties = { ...fit, minHeight: 44, border: 0, borderRadius: 999, padding: "0 16px", background: "#F97316", color: "#FFF", fontWeight: 900, cursor: "pointer" };
