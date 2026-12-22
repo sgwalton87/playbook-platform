@@ -12,7 +12,7 @@ const envNames = ["PATH", "HOME", "CI", "RUNNER_TEMP", "TMPDIR", "PLAYWRIGHT_BRO
   "SUPABASE_TELEMETRY_DISABLED", "PBOS_ALLOW_SYNTHETIC_AUTH_WRITE", "PBOS_ACCEPTANCE_COMMIT",
   "PLAYWRIGHT_BASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "PBOS_QA_MAIL_URL"];
 const journeyStages = ["registration", "verification", "login", "onboarding", "activation", "dashboard",
-  "cross-role-denial", "profile-save", "logout", "return-login", "persistence", "career-export",
+  "cross-role-denial", "profile-save", "logout", "return-login", "persistence", "career-export", "scholarships",
   "record-setup", "record-draft", "record-save", "recovery-mail", "recovery-expiry", "recovery-update",
   "auth-privacy", "session-timeout"];
 const artifact = resolve("artifacts/trusted-local-scholar/evidence.json");

@@ -1,3 +1,4 @@
+import { assertScholarshipJourney } from "./helpers/assertScholarshipJourney";
 import { mockPasswordRange } from "./helpers/passwordRange";
 import { missionChecks } from "./helpers/missionReadback";
 import { assertCareerExport } from "./helpers/assertCareerExport";
@@ -225,6 +226,7 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
       onboarding_data: { first_name: "Returned" } });
   });
   await step("career-export", "The signed-in Scholar exported only the selected career goal and undid the choice.", () => assertCareerExport(page));
+  await step("scholarships", "Signed-in mobile and desktop catalog, date gating, search and workspace ID.", () => assertScholarshipJourney(page,userId));
   const checks=missionChecks(page,userId);
   const failures:string[]=[];
   for (const [key,detail,check] of [

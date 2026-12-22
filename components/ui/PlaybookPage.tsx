@@ -191,9 +191,11 @@ const secondaryButton: React.CSSProperties = {
 export function PlaybookGrid({
   children,
   min = 280,
+  fitContainer = false,
 }: {
   children: React.ReactNode;
   min?: number;
+  fitContainer?: boolean;
 }) {
   return (
     <section
@@ -201,7 +203,9 @@ export function PlaybookGrid({
         maxWidth: playbookTheme.layout.max,
         margin: "0 auto",
         display: "grid",
-        gridTemplateColumns: `repeat(auto-fit,minmax(${min}px,1fr))`,
+        gridTemplateColumns: fitContainer
+          ? `repeat(auto-fit,minmax(min(100%, ${min}px),1fr))`
+          : `repeat(auto-fit,minmax(${min}px,1fr))`,
         gap: 16,
       }}
     >
