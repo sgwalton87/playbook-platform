@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "designCanonId": "PGDS-001",
   "repository": "sgwalton87/playbook-platform",
-  "governedRevision": "a527fb3354d38dbbe08f9bbcd9f9488378bc812c",
+  "governedRevision": "d3dc4fb7390a5bf35882dd8cdf8dd92e2f70a964",
   "authoritySources": [
     "docs/design/PLAYBOOK_DESIGN_SYSTEM.md",
     "docs/UI_DESIGN_SYSTEM.md",
@@ -10,7 +10,7 @@
     "app/globals.css",
     "components/shell/UnifiedAppShell.tsx"
   ],
-  "routeCount": 146,
+  "routeCount": 147,
   "state": "TARGET_BOUND_IMPLEMENTATION_PENDING",
   "certificationBoundary": "No visual implementation or approval is inferred.",
   "patterns": {
@@ -20,11 +20,13 @@
     "/academic-readiness": "workspace",
     "/action-routing": "workspace",
     "/admin": "operations",
+    "/admin/email-directory": "operations",
     "/admin/events": "operations",
     "/admin/mission-atlas": "operations",
     "/admin/moderation": "operations",
     "/admin/morning-review": "operations",
     "/admin/opportunities": "operations",
+    "/admin/verification": "operations",
     "/admin/workshop-finance": "operations",
     "/admissions-os": "dashboard",
     "/albums": "search",
@@ -158,8 +160,7 @@
     "/tutorial": "workspace",
     "/u/[username]": "detail",
     "/university-os": "dashboard",
-    "/workflows": "workspace",
-    "/admin/verification": "operations"
+    "/workflows": "workspace"
   },
   "requiredStates": [
     "loading",
