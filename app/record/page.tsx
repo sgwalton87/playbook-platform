@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabaseClient";
 import SavedAchievements from "@/components/playbook-record/SavedAchievements";
 import RecordStart from "@/components/playbook-record/RecordStart";
 import styles from "@/components/playbook-record/RecordStart.module.css";
+import ResumeEvidence from "@/components/playbook-record/ResumeEvidence";
 import SummaryReview from "@/components/playbook-record/SummaryReview";
 import CreateAchievementForm from "@/components/playbook-record/CreateAchievementForm";
 
@@ -66,6 +67,10 @@ export default function RecordPage() {
     <main className={styles.page}>
       <div style={{maxWidth:760,margin:"0 auto"}}>
         <RecordStart key={"start-"+profileId} owner={profileId} />
+        <details style={{background:"white",padding:16,borderRadius:16,marginBottom:16}}>
+          <summary style={{cursor:"pointer",fontWeight:750}}>Create a résumé from my DSR</summary>
+          <ResumeEvidence key={"resume-"+profileId+"-"+saved} owner={profileId}/>
+        </details>
         <SummaryReview key={profileId} owner={profileId} />
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
