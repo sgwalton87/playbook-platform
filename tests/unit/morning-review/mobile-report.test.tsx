@@ -42,3 +42,26 @@ it("ships all three workshop PNG files with their declared dimensions", () => {
     expect(png.readUInt32BE(20)).toBe(Number(image.getAttribute("height")));
   }
 });
+
+it("offers a single retry and prepares only the replacement report", async () => {
+  const create = vi.fn(() => "blob:new");
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = create;
+    static revokeObjectURL = vi.fn();
+  });
+  const now = report.checkedAt + 26*60000;
+  const view = render(<MorningReview report={report} now={now} commit={null}/>);
+  const retry = screen.getByRole("button", {name:"Refresh and prepare PDF"});
+  expect(retry.closest("form")?.getAttribute("action")).toBe("/admin/morning-review#summary");
+  expect(retry.getAttribute("name")).toBe("prepare");
+  expect(retry.getAttribute("value")).toBe("pdf");
+  for (const old of [null, report]) {
+    view.rerender(<MorningReview preparePdf report={old} now={now} commit={null}/>);
+    expect(screen.getByText(/couldn’t get a current report/)).toBeTruthy();
+    expect(screen.queryByText("Open PDF")).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+  }
+  view.rerender(<MorningReview preparePdf report={{...report,checkedAt:now}} now={now} commit={null}/>);
+  expect(await screen.findByText("Open PDF")).toBeTruthy();
+  expect(create).toHaveBeenCalledTimes(1);
+});

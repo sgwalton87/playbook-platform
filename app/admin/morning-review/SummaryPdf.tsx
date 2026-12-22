@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Report } from "@/lib/morning-review/report";
 import { ReportFile } from "../ReportFile";
 
-export default function SummaryPdf({ report }: { report: Report }) {
+export default function SummaryPdf({ report, autoPrepare = false }: { report: Report; autoPrepare?: boolean }) {
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  async function prepare() {
+  const started = useRef(false);
+  const prepare = useCallback(async () => {
     setBusy(true);
     setFailed(false);
     try {
@@ -19,7 +20,13 @@ export default function SummaryPdf({ report }: { report: Report }) {
     } finally {
       setBusy(false);
     }
-  }
+  }, [report]);
+
+  useEffect(() => {
+    if (!autoPrepare || started.current) return;
+    started.current = true;
+    void prepare();
+  }, [autoPrepare, prepare]);
 
   if (file) return <ReportFile file={file} label="Download morning summary (PDF)" />;
   return <>
