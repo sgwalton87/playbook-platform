@@ -7,7 +7,7 @@ This document explains the Playbook OS platform architecture for engineers, revi
 Owned by Playbook OS Engineering. Security-sensitive architecture changes require review from the platform owner and must be recorded in [DECISIONS.md](./DECISIONS.md).
 
 ## Last Updated
-July 23, 2026
+December 22, 2026
 
 ## Related Documents
 - Constitution: [../CODEX.md](../CODEX.md)
@@ -334,3 +334,19 @@ The Beta 3.1 entry opens the historical checklist at /studio#beta-31. It carries
 Playbook OS Engineering routes [DSR requests](../supabase/migrations/20261222092500_dsr_review_intake.sql) to Back Office → Support. Only the active, onboarded learner can check or request their own case. The request includes a profile reference, no files or contact details. An open case is reused. Closing a support case never issues a seal. The email draft fallback requires the user to send it and does not confirm receipt.
 
 [Media kit repair](../supabase/migrations/20261222092000_media_kit_random_source.sql) qualifies the existing random generator in the installed pgcrypto schema while preserving the empty search path and packet allowlist. Rehearse both migrations with the [isolated database test](../tests/unit/application-workspace/dsr-review.test.mjs). Review before applying to shared infrastructure. Rolling back the UI leaves the additive intake and existing case history intact.
+
+## Digital Scholar Record™ verification and issuance
+
+Playbook OS Engineering owns the record workflow. See the [decision log](./DECISIONS.md) and [issuance migration](../supabase/migrations/20261222100000_dsr_issuance.sql).
+
+At /record a learner pairs one entry with an active, connected coach, educator or counselor. The approved institution, confirmed account email, role and name must match. This match has a one-year maximum lifetime. A community supervisor requires an independently vetted entry-specific private.dsr_authority assignment. Support intake cannot grant a seal. The learner explicitly consents to sharing the displayed entry before email. No private evidence attachments, reflections or other entries go in the invitation.
+
+POST /api/record/seal uses server authentication, a fixed HTTPS origin and a service-only exchange. The invitation fragment opens /record/verify. Only the assigned verified account can review and explicitly submit a typed signature within 48 hours. Reopening an invitation cannot record another decision. A correction requires another request. Editing an entry invalidates prior proof. Use revoked_at on the authority or individual registry row for withdrawals.
+
+The learner reviews the verified set and submits a native form for an inline PDF. The API rereads the set around rendering and checks the stored receipt before returning bytes. GET /api/record/seal?id=… checks live proofs and a detached Ed25519 signature. It returns no entry details. Select the PDF there to compare its bytes locally. A QR or watermark alone cannot authenticate a copy.
+
+### Release and rollback
+
+Keep DSR_ENABLED unset until independent review, disposable migration rehearsal and isolated mail testing. Vercel previews sharing production data reject the flow. The migration needs existing profiles, student_activities, achievements, playbook_records, support and school verification tables. Check trigger permissions and review private schema grants before rollout. Set server-only DSR_ORIGIN to the canonical HTTPS origin without a trailing slash, DSR_SIGNING_PRIVATE_KEY and DSR_SIGNING_PUBLIC_KEY to a matching PEM pair in managed secrets. Use the existing Supabase service credential and SMTP configuration. Never put keys in a client bundle or repository. Test with separate learner and supervisor sessions, scan a printed QR and verify original and changed copies before release. No production data backfill.
+
+Disable DSR_ENABLED and restore the previous app to stop issuance. Keep private decisions and receipts. Verification is also unavailable while disabled. Replacing the only trusted key invalidates older receipts, so plan key retention before rotation.

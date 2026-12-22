@@ -9,7 +9,7 @@ it("checks without submitting until confirmed",async()=>{
   render(<RecordStart owner="learner"/>);
   expect(screen.getByRole("heading").textContent).toContain("Digital Scholar Record");
   expect(screen.getByText("MY DSR")).toBeTruthy();
-  fireEvent.click(screen.getByText("Request a Playbook seal"));
+  fireEvent.click(screen.getByText("Get help with verification"));
   const send=await screen.findByText("Send review request");
   expect(rpc).toHaveBeenCalledWith("dsr_review",{expected_owner:"learner",submit_request:false});
   expect(rpc).toHaveBeenCalledTimes(1);
@@ -21,7 +21,7 @@ it("checks without submitting until confirmed",async()=>{
 it("offers an email draft without claiming submission if intake is missing",async()=>{
   rpc.mockResolvedValue({error:{code:"PGRST202"}});
   render(<RecordStart owner="secret-id"/>);
-  fireEvent.click(screen.getByText("Request a Playbook seal"));
+  fireEvent.click(screen.getByText("Get help with verification"));
   const link=await screen.findByText("Open email draft");
   expect(link.getAttribute("href")).toMatch(/^mailto:support@playbookseriesinc.org/);
   expect(link.getAttribute("href")).not.toContain("secret-id");
