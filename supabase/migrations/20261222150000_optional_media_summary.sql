@@ -31,6 +31,7 @@ begin
     from public.portfolio_shares
    where portfolio_shares.share_id = requested_share_id
      and portfolio_shares.status = 'active'
+     and not private.user_block_exists(auth.uid(), portfolio_shares.scholar_id)
      and (portfolio_shares.expires_at is null or portfolio_shares.expires_at > now())
      and portfolio_shares.target_use = 'nil';
 

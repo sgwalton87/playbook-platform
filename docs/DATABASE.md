@@ -13,6 +13,19 @@ Apply [the active profile check](../supabase/migrations/20261221013500_money_lab
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
 
+## Portfolio sharing and optional media · December 22, 2026
+
+Playbook OS Engineering maintains this check to keep account blocks in effect when the album table is optional.
+The [optional media migration](../supabase/migrations/20261222150000_optional_media_summary.sql) requires the existing
+[block helper](../supabase/migrations/202608180100_messaging_block_user_authority.sql). On a combined install,
+apply migrations in timestamp order so the earlier portfolio block migration runs first.
+The replacement resolver checks both directions of a block before reading a profile or counting media.
+Existing rules for anonymous links, expiry and withdrawal still apply.
+
+Run the [portfolio preflight](../supabase/tests/portfolio_share_authority_preflight.sql) on a disposable database.
+If validation fails, stop rollout. Keep the block check when reverting application code.
+For an already applied migration, use a separately reviewed forward migration and preserve the original history.
+
 ## Verification reviewer revocation · December 20, 2026
 
 Migration `20261220173500_active_verification_reviewer.sql` requires an active profile in addition to existing operator authority on every reviewer check. It preserves active legacy administrator designations and changes no profile rows or shared operator rules. The predicate remains private. Keep this restriction if the UI is rolled back. Confirm active access and denial after deactivation in disposable Database Certification before rollout.

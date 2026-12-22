@@ -86,6 +86,14 @@ begin
   end if;
 
   select pg_get_functiondef('private.resolve_portfolio_share(text)'::regprocedure) into body;
+  -- A later CREATE OR REPLACE must keep the block check inside the share lookup.
+  if to_regprocedure('private.user_block_exists(uuid,uuid)') is null
+     or position(
+       'and portfolio_shares.status = ''active'' and not private.user_block_exists(auth.uid(), portfolio_shares.scholar_id) and (portfolio_shares.expires_at'
+       in regexp_replace(body, '[[:space:]]+', ' ', 'g')
+     ) = 0 then
+    raise exception 'Check account blocks before loading any portfolio profile or media';
+  end if;
   if body !~ 'status = ''active''' or body !~ 'expires_at > now\(\)' or body !~ 'target_use = ''nil''' then
     raise exception 'portfolio share resolver must fail closed on status, expiry, and target use';
   end if;

@@ -44,7 +44,6 @@ jobs:
           set -euo pipefail
           mv supabase/migrations/20261221013500_money_lab_active_profile.sql "$RUNNER_TEMP/room-active.sql"
           mkdir "$RUNNER_TEMP/upgrade"
-          mv supabase/migrations/20261222110000_resume_learning_proof.sql "$RUNNER_TEMP/resume.sql"
           mv supabase/migrations/20261222031500_learning_credential_visibility.sql "$RUNNER_TEMP/credential.sql"
           mv supabase/migrations/20261222042500_learner_amount_privacy.sql "$RUNNER_TEMP/amount.sql"
           mv supabase/migrations/20261221034000_network_shared_contact_blocks.sql "$RUNNER_TEMP/shared-contact.sql"
@@ -78,6 +77,14 @@ jobs:
           mv supabase/migrations/20261218041306_record_publication_provenance.sql "$RUNNER_TEMP/upgrade/"
           mv supabase/migrations/20261218051822_network_action_choices.sql "$RUNNER_TEMP/upgrade/"
           mv supabase/migrations/20261218070000_compass_deferrals_and_support_dispatch.sql "$RUNNER_TEMP/upgrade/"
+          # These consumers depend on the legacy activity, block and credential upgrades.
+          mkdir "$RUNNER_TEMP/record-upgrade"
+          mv supabase/migrations/20261222092000_media_kit_random_source.sql "$RUNNER_TEMP/record-upgrade/"
+          mv supabase/migrations/20261222092500_dsr_review_intake.sql "$RUNNER_TEMP/record-upgrade/"
+          mv supabase/migrations/20261222100000_dsr_issuance.sql "$RUNNER_TEMP/record-upgrade/"
+          mv supabase/migrations/20261222110000_resume_learning_proof.sql "$RUNNER_TEMP/record-upgrade/"
+          mv supabase/migrations/20261222150000_optional_media_summary.sql "$RUNNER_TEMP/record-upgrade/"
+          mv supabase/migrations/20261222150100_activity_store_presence.sql "$RUNNER_TEMP/record-upgrade/"
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
@@ -144,7 +151,7 @@ jobs:
           set -euo pipefail
           test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
-            -v resume_file="$RUNNER_TEMP/resume.sql" -v credential_file="$RUNNER_TEMP/credential.sql" -v amount_file="$RUNNER_TEMP/amount.sql" <<'SQL'
+            -v credential_file="$RUNNER_TEMP/credential.sql" -v amount_file="$RUNNER_TEMP/amount.sql" <<'SQL'
           do $$
           begin
             if exists (select 1 from information_schema.columns
@@ -170,7 +177,6 @@ jobs:
           create temporary table prior_credentials on commit drop as
             select to_jsonb(c) as snapshot from public.learning_credentials c;
           \i :credential_file
-          \i :resume_file
           \i :amount_file
           do $$
           begin
@@ -183,6 +189,50 @@ jobs:
                   ('achievement_badges','Course badges require a visible credential'))) <> 2
               or to_regclass('private.learner_amount_consent') is null then
               raise exception 'Credential or consent upgrade incomplete';
+            end if;
+          end $$;
+          SQL
+      - name: Replay record and media migrations after legacy prerequisites
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          export LC_ALL=C
+          files=("$RUNNER_TEMP"/record-upgrade/*.sql)
+          test "${#files[@]}" -eq 6
+          expected=(
+            20261222092000_media_kit_random_source.sql
+            20261222092500_dsr_review_intake.sql
+            20261222100000_dsr_issuance.sql
+            20261222110000_resume_learning_proof.sql
+            20261222150000_optional_media_summary.sql
+            20261222150100_activity_store_presence.sql
+          )
+          args=()
+          for i in "${!expected[@]}"; do
+            file="${files[$i]}"
+            test "${file##*/}" = "${expected[$i]}"
+            args+=(-f "$file")
+          done
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 "${args[@]}"
+      - name: Confirm record dependencies on both installation paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if to_regclass('public.resume_learning_proof') is null
+               or public.record_activity_store_absent() is not false
+               or not exists (
+                 select 1 from pg_catalog.pg_trigger
+                  where tgrelid = 'public.student_activities'::regclass
+                    and tgname = 'dsr_activity_change' and tgenabled in ('O','A')
+                    and tgfoid = 'private.dsr_invalidate()'::regprocedure
+               ) then
+              raise exception 'Record upgrade missing credential projection or activity invalidation';
             end if;
           end $$;
           SQL
