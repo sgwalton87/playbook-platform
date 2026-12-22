@@ -48,6 +48,10 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
         return read(table,"id,activity_name,total_hours",key,id);
       }
       const {data,error}=result;
+      if (table === "student_activities" && !cursor && error?.code === "PGRST205") {
+        const absent = await supabase.rpc("record_activity_store_absent");
+        if (!absent.error && absent.data === true) return [];
+      }
       if(error || !data) throw new Error("Source unavailable");
       const batch:unknown[]=data;
       for(const row of batch) {

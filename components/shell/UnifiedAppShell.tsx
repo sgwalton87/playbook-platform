@@ -133,7 +133,7 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
         </div>
         <Link href={roleNav.home} className="playbook-topbar__mode">{roleNav.label}</Link>
       </header>
-      {canInviteSupport && <div style={{ padding: "12px 16px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: "#102540", color: "#FFFFFF" }}><span>Build your support network</span><Link href="/invitations" style={{ background: "#F97316", color: "white", borderRadius: 10, padding: "10px 14px", fontWeight: 800, textDecoration: "none" }}>Invite supporter</Link></div>}
+      {canInviteSupport && <div style={{ padding: "12px 16px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: "#102540", color: "#FFFFFF" }}><span>Build your support network</span><Link href="/invitations" style={{ background: "#F97316", color: "#0B1F36", borderRadius: 10, padding: "10px 14px", fontWeight: 800, textDecoration: "none" }}>Invite supporter</Link></div>}
       {showRoleJourney && journeyRole && <RoleJourneyDashboard role={journeyRole} />}
       {children}
       <nav className={`playbook-mobile-bottom-nav${roleNav.primaryItems ? ` ${styles.scholarPrimary}` : ""}`} aria-label="Primary mobile navigation">{mobileItems.map((item) => {

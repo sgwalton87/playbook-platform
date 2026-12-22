@@ -4,7 +4,7 @@ import {GET,POST} from "@/app/api/record/export/route";
 const current=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/supabase/server",()=>({requireUser:current}));
 const get=(suffix="")=>GET(new Request("https://example.org/api/record/export"+suffix));
-function setup(mode="normal"){
+function setup(mode="normal", rpc=vi.fn()){
   let checks=0,parents=0;
   const filters:string[]=[];
   const from=(table:string)=>{
@@ -23,6 +23,8 @@ function setup(mode="normal"){
           id:"c",credential_name:"Leadership",issued_at:"2026-10-01T10:30:00Z",course_slug:"team",
           verification:"current",issuer:mode==="untrusted"?"Unknown":"Playbook Learning",outcome:"completed",evidence:"private",
         }]});
+        if(table==="student_activities" && mode==="missing-store")
+          return resolve({error:{code:"PGRST205"}});
         const common={id:"x",notes:"private",evidence:"private",activity_name:"Music",total_hours:0};
         if(table==="learning_credentials" && mode==="same-title"){
           const cases=["leadership-one","leadership-two"].map((course_slug,i)=>({
@@ -48,7 +50,7 @@ function setup(mode="normal"){
       }};
     return q;
   };
-  current.mockResolvedValue({user:{id:"owner"},supabase:{from}});
+  current.mockResolvedValue({user:{id:"owner"},supabase:{from,rpc}});
   return filters;
 }
 it("downloads all pages with owner filters, zero hours and no raw private fields",async()=>{
@@ -149,4 +151,18 @@ it("limits résumé evidence to the current owner and allowlisted proof fields",
   expect((await resume("owner")).status).toBe(403);
   setup("untrusted");
   expect((await resume("owner")).status).toBe(503);
+});
+
+it.each([
+  {name:"confirmed absent",data:true,error:null,status:200},
+  {name:"present but unavailable",data:false,error:null,status:503},
+  {name:"unknown",data:null,error:null,status:503},
+  {name:"confirmation failed",data:true,error:{message:"unavailable"},status:503},
+])("checks optional activity storage when $name",async({data,error,status})=>{
+  const rpc=vi.fn().mockResolvedValue({data,error});
+  setup("missing-store",rpc);
+  const response=await get();
+  expect(rpc).toHaveBeenCalledWith("record_activity_store_absent");
+  expect(response.status).toBe(status);
+  if(status===200) expect((await response.json()).activities).toEqual([]);
 });
