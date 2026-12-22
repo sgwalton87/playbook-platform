@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import ResumeEvidence from "@/components/playbook-record/ResumeEvidence";
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
@@ -72,6 +73,7 @@ export default function RecordPage() {
           <p>Includes your saved summary, all active achievements, activity names and hours, A–G progress, credentials and badges. Excludes evidence files, private reflections and unsaved edits.</p>
           <RecordDownload owner={profileId} />
         </section>
+        <ResumeEvidence key={"resume-" + profileId + "-" + saved} owner={profileId} />
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
         <p><Link href="/record/issuer">Review my issuer assignments</Link></p>
