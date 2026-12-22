@@ -89,3 +89,20 @@ it("clears stale selections when a fresh owner check fails",async()=>{
   expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   expect(pdf).not.toHaveBeenCalled();
 });
+
+it("pauses preview if only the selected credential's source course changed",async()=>{
+  const snapshot=(courseSlug:string)=>Response.json({...data,credentials:[
+    {...data.credentials[0],courseSlug},
+    {...data.credentials[0],sourceId:"b",courseSlug:"second-course"},
+  ]});
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(snapshot("first-course"))
+    .mockResolvedValueOnce(snapshot("replacement-course")));
+  render(<ResumeEvidence owner="one"/>);
+  await load();
+  expect(screen.getByRole("checkbox",{name:/second-course/})).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox",{name:/first-course/}));
+  click("Recheck and preview PDF");
+  await screen.findByText(/Evidence changed/);
+  expect(screen.getByRole("checkbox",{name:/replacement-course/})).toBeTruthy();
+  expect(pdf).not.toHaveBeenCalled();
+});

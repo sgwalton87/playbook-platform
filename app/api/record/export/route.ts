@@ -1,6 +1,6 @@
 import {requireUser} from "@/lib/supabase/server";
 import {requireLearnerAuthority} from "@/lib/auth/learner-authority";
-import {sourceRecord} from "@/lib/scholar/source-record";
+import {ownerCredentials,sourceRecord} from "@/lib/scholar/source-record";
 
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
 const fail=(status:number)=>Response.json({error:"Unable to prepare your Record. Check your sign-in and retry."},{headers,status});
@@ -46,10 +46,10 @@ export async function GET(request:Request) {
       record ? read("achievements","id,title,category,description,created_at","record_id",record.id) : [],
       read("student_activities","id,activity_name,total_hours,volunteer_hours","student_id",owner),
       read("ag_progress","id,subject,years_completed,years_required","user_id",owner),
-      read("learning_credentials","id,credential_name,issued_at","user_id",owner),
+      read("learning_credentials","id,credential_name,issued_at,course_slug","user_id",owner),
       read("achievement_badges","id,badge_name","user_id",owner),
     ]);
-    const sources=sourceRecord({activities,agProgress,certificates,badges});
+    const sources=sourceRecord({activities,agProgress,badges});
     const current=await active();
     if(current.error || !current.data) return fail(503);
     if(!await allowed()) return fail(403);
@@ -60,7 +60,7 @@ export async function GET(request:Request) {
       achievements:achievements.map(row=>({sourceId:row.id,title:label(row.title),category:label(row.category),
         description:label(row.description),savedAt:label(row.created_at)})),
       activities:sources.activities,requirements:sources.requirements,
-      credentials:sources.credentials,badges:sources.badges,
+      credentials:ownerCredentials(certificates),badges:sources.badges,
     },{headers:{...headers,"Content-Disposition":'attachment; filename="playbook-record.json"'}});
   } catch {return fail(503);}
 }

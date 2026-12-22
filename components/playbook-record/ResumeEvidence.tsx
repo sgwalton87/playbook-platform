@@ -55,7 +55,7 @@ export default function ResumeEvidence({owner}: {owner:string}) {
       const unchanged = (key:string) => {
         const old = rows.find(row=>row.key===key);
         const latest = current.get(key);
-        return old && latest && old.title===latest.title && old.date===latest.date;
+        return old && latest && old.title===latest.title && old.date===latest.date && old.courseSlug===latest.courseSlug;
       };
       const changed = order.some(key=>!unchanged(key));
       setOrder(selected); setRows(fresh);
@@ -112,6 +112,7 @@ export default function ResumeEvidence({owner}: {owner:string}) {
         <input type="checkbox" checked={order.includes(row.key)}
           onChange={e=>choose(e.target.checked ? [...order,row.key] : order.filter(k=>k!==row.key))}/>
         {" "}{i+1}. {row.title} · {row.origin} {row.date}
+        {row.courseSlug && <small> · Course {row.courseSlug}</small>}
       </label>)}
       <p>Save only item IDs and order in this tab. Suggested wording clears on reload.</p>
       <button type="button" onClick={()=>save(false)}>Save selection</button>{" "}
