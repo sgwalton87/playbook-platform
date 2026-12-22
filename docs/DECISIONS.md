@@ -7,7 +7,7 @@ This document is the Architecture Decision Record index for important Playbook O
 Owned by Playbook OS Engineering. Product, Design, Data, Security, and Operations contribute decisions when their domains are affected.
 
 ## Last Updated
-July 23, 2026
+December 22, 2026
 
 ## Related Documents
 - Constitution: [../CODEX.md](../CODEX.md)
@@ -229,3 +229,7 @@ Design changes should happen through tokens and shared components where possible
 
 ### Status
 Accepted
+
+## December 22, 2026 — Proposed DSR issuance
+
+Playbook OS Engineering proposes separate entry attestation and record issuance. An emailed invitation cannot approve an entry. An authenticated supervisor explicitly signs a decision bound to one revision. A learner requests the final record and the server signs only current confirmations. The issuer signature lives in the private registry and covers the exact PDF bytes. It is not an embedded PDF certificate. No production activation pending platform owner review. See [architecture](./ARCHITECTURE.md#digital-scholar-record-verification-and-issuance).

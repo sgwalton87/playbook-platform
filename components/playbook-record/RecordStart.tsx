@@ -2,6 +2,7 @@
 
 import {useState} from "react";
 import {supabase} from "@/lib/supabaseClient";
+import SealPanel from "./SealPanel";
 import SaveMenu from "./SaveMenu";
 import styles from "./RecordStart.module.css";
 
@@ -33,13 +34,14 @@ export default function RecordStart({owner}:{owner:string}) {
     </div>
     <div className={styles.options}>
       <SaveMenu owner={owner}/>
+      <SealPanel key={owner} owner={owner}/>
       <details className={styles.review} onToggle={event=>{
         if(event.currentTarget.open && status==="idle") void review(false);
       }}>
-        <summary>Request a Playbook seal</summary>
+        <summary>Get help with verification</summary>
         <div>
           <p>Only entries confirmed by a supervisor can go on a sealed DSR. Playbook must review and sign the final record.</p>
-          <p>Official seals aren’t available yet. You can ask Playbook to review your next steps now.</p>
+          <p>Missing an entry or supervisor? Ask Playbook to check your assignment.</p>
           <div role="status">
             {status==="busy" && "Checking your request…"}
             {status==="pending" && "Review requested · "+reference+". Your record is still unofficial."}

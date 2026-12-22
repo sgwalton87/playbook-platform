@@ -1,0 +1,216 @@
+"use client";
+import { useState } from "react";
+import styles from "./RecordStart.module.css";
+import type { Entry } from "@/lib/playbook-record/supervisor-proof";
+type Item = {
+  entry: Entry;
+  id: string;
+  signer: string;
+  status: string;
+  digest?: string;
+};
+const labels: Record<string, string> = {
+  ready: "Needs verification",
+  verified: "✓ Verified",
+  pending: "Waiting for signature",
+  corrections: "Changes requested",
+  declined: "Declined",
+};
+export function EntryCard({ entry: e }: { entry: Entry }) {
+  return (
+    <div>
+      <strong>{e.title}</strong>
+      <p>
+        {[
+          e.organization,
+          e.dates,
+          e.hours === null ? "" : e.hours + " hours",
+          e.details,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </div>
+  );
+}
+export async function requestSeal(body: object) {
+  const response = await fetch("/api/record/seal", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok)
+    throw new Error(
+      response.status === 401
+        ? "Sign in with the invited account and reopen your email link."
+        : await response.text(),
+    );
+  return response.json();
+}
+export default function SealPanel({ owner }: { owner: string }) {
+  const [sources, setSources] = useState<
+    Pick<Entry, "title" | "organization" | "id" | "kind">[]
+  >([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function refresh(input?: object) {
+    setBusy(true);
+    setMessage("");
+    try {
+      if (input) await requestSeal({ owner, action: "invite", ...input });
+      const { items: next, unassigned } = await requestSeal({
+        owner,
+        action: "list",
+      });
+      setItems(next);
+      setSources(unassigned);
+      setMessage(
+        input && "action" in input
+          ? "Match found. Review your entry below before sending."
+          : input
+            ? "Request sent. Check back for their decision."
+            : next.length || unassigned.length
+              ? ""
+              : "Add an activity or accomplishment first.",
+      );
+    } catch (error) {
+      setSources([]);
+      setItems([]);
+      setMessage(
+        error instanceof Error && error.message.length < 160
+          ? error.message
+          : "Couldn’t load verification. Try again or use Get help.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const verified = items.filter((x) => x.status === "verified");
+  return (
+    <details
+      className={styles.review}
+      onToggle={(e) => {
+        if (e.currentTarget.open) void refresh();
+      }}
+    >
+      <summary>Request a Playbook seal</summary>
+      <div className={styles.seal}>
+        <p>
+          Ask your supervisor to sign each entry. Playbook checks the signatures
+          and seals only verified entries. You can send an unofficial copy
+          anytime.
+        </p>
+        <p role="status">{busy ? "Checking…" : message}</p>
+        {sources.length > 0 && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              const source = sources[Number(form.get("source"))];
+              void refresh({
+                action: "match",
+                kind: source.kind,
+                id: source.id,
+                signer: form.get("signer"),
+                organization: form.get("organization"),
+                email: form.get("email"),
+              });
+            }}
+          >
+            <strong>Find your supervisor</strong>
+            <p>
+              Choose a connected coach, educator or counselor at your school.
+              For a community supervisor, use Get help below.
+            </p>
+            <label>
+              Entry
+              <select name="source" required defaultValue="">
+                <option value="">Choose an entry</option>
+                {sources.map((s, i) => (
+                  <option key={s.kind + s.id} value={i}>
+                    {s.title} · {s.kind}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Supervisor name
+              <input required name="signer" />
+            </label>
+            <label>
+              Organization
+              <input required name="organization" />
+            </label>
+            <label>
+              School email
+              <input required type="email" name="email" />
+            </label>
+            <button disabled={busy}>Check supervisor</button>
+          </form>
+        )}
+        {items.map((item) => (
+          <section key={item.id}>
+            <b>{labels[item.status]}</b>
+            <EntryCard entry={item.entry} />
+            {["ready", "corrections"].includes(item.status) && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = new FormData(e.currentTarget);
+                  void refresh({
+                    id: item.id,
+                    entry: item.entry,
+                    signer: form.get("signer"),
+                    organization: form.get("organization"),
+                    email: String(form.get("email")).trim().toLowerCase(),
+                    consent: form.has("consent"),
+                  });
+                }}
+              >
+                <label>
+                  Supervisor name
+                  <input name="signer" required defaultValue={item.signer} />
+                </label>
+                <label>
+                  Organization
+                  <input
+                    name="organization"
+                    required
+                    defaultValue={item.entry.organization}
+                  />
+                </label>
+                <label>
+                  Supervisor email
+                  <input type="email" name="email" required />
+                </label>
+                <label>
+                  <input name="consent" type="checkbox" required /> Share my
+                  name and this entry with this supervisor for review.
+                </label>
+                <button disabled={busy}>Request signature</button>
+              </form>
+            )}
+          </section>
+        ))}
+        <button disabled={busy} type="button" onClick={() => void refresh()}>
+          Check signatures
+        </button>
+        {verified.length > 0 && (
+          <form method="post" action="/api/record/seal">
+            <input type="hidden" name="owner" value={owner} />
+            <input type="hidden" name="action" value="seal" />
+            {verified.map((x) => (
+              <input key={x.id} type="hidden" name="include" value={x.digest} />
+            ))}
+            <p>
+              Includes all {verified.length} verified entries. On iPhone, choose
+              Share → Save to Files or Mail in the PDF.
+            </p>
+            <button disabled={busy}>Seal and open my DSR</button>
+          </form>
+        )}
+      </div>
+    </details>
+  );
+}
