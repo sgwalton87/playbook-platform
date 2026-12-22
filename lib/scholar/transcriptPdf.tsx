@@ -1,3 +1,4 @@
+import { bodyFont, boldFont } from "./pdfFonts";
 import { Document, Page, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import type { ScholarRecord } from "./types";
 
@@ -5,10 +6,10 @@ type Credential = {credential_name:string|null; course_slug:string|null; issued_
 
 export function transcriptPdf(record: ScholarRecord, credentials: Credential[]) {
   const a = record.academics;
-  const heading = {color:"#09615b", fontSize:14, marginTop:14, marginBottom:5, fontFamily:"Helvetica-Bold"};
+  const heading = {color:"#09615b", fontSize:14, marginTop:14, marginBottom:5, fontFamily:boldFont};
   const show = (value: unknown) => value == null || value === "" ? "Not reported" : String(value);
   return renderToBuffer(<Document title="My Playbook transcript">
-    <Page size="LETTER" style={{padding:42, paddingBottom:62, fontSize:10, lineHeight:1.5, color:"#102840"}}>
+    <Page size="LETTER" style={{fontFamily:bodyFont, padding:42, paddingBottom:62, fontSize:10, lineHeight:1.5, color:"#102840"}}>
       <View style={{backgroundColor:"#102840", padding:16, color:"white"}}>
         <Text style={{color:"#ffbc79", letterSpacing:1.5}}>PLAYBOOK SERIES INC.    /    UNOFFICIAL</Text>
         <Text style={{fontSize:22, marginVertical:4}}>Academic transcript</Text>
@@ -21,7 +22,7 @@ export function transcriptPdf(record: ScholarRecord, credentials: Credential[]) 
       {a.intendedMajor && <Text>Intended major   {a.intendedMajor}</Text>}
       <Text style={heading}>A–G progress    /    {a.agSummary.subjectsMet} of 7 subjects met</Text>
       {a.agProgress.map(row => <View key={row.subject} style={{borderTop:"1 solid #dce5ed",paddingVertical:5}}>
-        <Text style={{fontFamily:"Helvetica-Bold"}} minPresenceAhead={15}>{row.subject}   {row.name}</Text>
+        <Text style={{fontFamily:boldFont}} minPresenceAhead={15}>{row.subject}   {row.name}</Text>
         <Text>{row.yearsCompleted === null ? "Not reported" : row.yearsCompleted+" of "+row.yearsRequired+" years completed"}   {row.met ? "Met" : row.inProgress ? "In progress" : ""}</Text>
         {row.coursesTaken.map((name,i) => <Text key={i}>{name}</Text>)}
         {row.currentCourse && <Text>{row.currentCourse} (in progress)</Text>}

@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { AG_SUBJECT_NAMES, AG_REQUIREMENTS } from "@/lib/agCourses";
 import { PlaybookCard, PlaybookHero, PlaybookMetric, PlaybookPage } from "@/components/ui/PlaybookPage";
 import styles from "./Transcript.module.css";
-import RecordDownload from "@/components/playbook-record/RecordDownload";
+import SaveMenu from "@/components/playbook-record/SaveMenu";
 import TranscriptUploadCard from "@/components/transcript/TranscriptUploadCard";
 import {
   buildScholarRecord,
@@ -104,21 +104,7 @@ export default function TranscriptPage() {
       <div className={styles.page} data-testid="transcript-journey" data-visual-canon="PGTR-001">
         <PlaybookHero eyebrow="My academic record" title="Transcript" subtitle={details.filter(Boolean).join(" · ")}>
           {!failed && !loading && owner && (
-            <details className={styles.actions}>
-              <summary>Save or print</summary>
-              <form action="/api/record/transcript" method="post">
-                <input type="hidden" name="owner" value={owner} />
-                <button name="mode" value="inline" type="submit">
-                  Open PDF to print or share
-                  <small>On iPhone, tap Share, then Save to Files or Print.</small>
-                </button>
-                <button name="mode" value="attachment" type="submit">
-                  Download PDF
-                  <small>Save an unofficial copy of your transcript.</small>
-                </button>
-              </form>
-              <RecordDownload owner={owner} learning/>
-            </details>
+            <SaveMenu owner={owner} learning />
           )}
         </PlaybookHero>
         <div className={styles.content}>

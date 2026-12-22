@@ -7,11 +7,29 @@ const fail=(status:number)=>Response.json({error:"Unable to prepare your Record.
 const label=(value:unknown)=>typeof value==="string" ? value : null;
 
 export async function GET(request:Request) {
+  return prepare(request);
+}
+
+export async function POST(request:Request) {
+  const form = await request.formData().catch(()=>null);
+  const mode = form?.get("mode");
+  const owner = form?.get("owner");
+  if (!form || typeof owner !== "string" || !owner || (mode !== "inline" && mode !== "attachment") ||
+      [...form.keys()].some(key=>key!=="mode" && key!=="owner")) return fail(400);
+  const result = await prepare(request,{mode,owner});
+  if (result.ok) return result;
+  return new Response(result.status === 409
+    ? "Go back, check your name and saved entries, then open the latest copy."
+    : "We couldn’t open your record. Go back, check your sign-in and try again.",
+    {status:result.status,headers});
+}
+
+async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:string}) {
   const {user,supabase}=await requireUser();
   if(!user) return fail(401);
   if(new URL(request.url).search) return fail(400);
   const owner=user.id;
-  const expectedOwner=request.headers.get("x-record-owner");
+  const expectedOwner=pdf?.owner ?? request.headers.get("x-record-owner");
   if(expectedOwner!==null && expectedOwner!==owner) return fail(403);
   const allowed=()=>requireLearnerAuthority(supabase,owner,{requireOnboarding:true}).catch(()=>null);
   if(!await allowed()) return fail(403);
@@ -55,12 +73,24 @@ export async function GET(request:Request) {
     if(!await allowed()) return fail(403);
     if(current.data.length!==first.data.length || current.data[0]?.id!==record?.id ||
       current.data[0]?.updated_at!==record?.updated_at) return fail(409);
-    return Response.json({
+    const copy = {
       version:1,exportedAt:new Date().toISOString(),summary:label(record?.summary),
       achievements:achievements.map(row=>({sourceId:row.id,title:label(row.title),category:label(row.category),
         description:label(row.description),savedAt:label(row.created_at)})),
       activities:sources.activities,requirements:sources.requirements,
       credentials:ownerCredentials(certificates),badges:sources.badges,
-    },{headers:{...headers,"Content-Disposition":'attachment; filename="playbook-record.json"'}});
+    };
+    if (pdf) {
+      const profile = await supabase.from("profiles").select("full_name,first_name,last_name").eq("id",owner).single();
+      if (profile.error || !profile.data) return fail(503);
+      const name = profile.data.full_name || [profile.data.first_name,profile.data.last_name].filter(Boolean).join(" ");
+      if (!name || ![copy.summary,...copy.achievements,...copy.activities,...copy.requirements,...copy.credentials,...copy.badges].some(Boolean)) return fail(409);
+      const {unofficialRecordPdf} = await import("@/lib/scholar/digitalRecordPdf");
+      const bytes = await unofficialRecordPdf(name,copy);
+      if (!await allowed()) return fail(403);
+      return new Response(new Uint8Array(bytes),{headers:{...headers,"Content-Type":"application/pdf",
+        "Content-Disposition":pdf.mode+'; filename="digital-scholar-record-unofficial.pdf"'}});
+    }
+    return Response.json(copy,{headers:{...headers,"Content-Disposition":'attachment; filename="playbook-record.json"'}});
   } catch {return fail(503);}
 }

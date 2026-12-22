@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import SavedAchievements from "@/components/playbook-record/SavedAchievements";
-import RecordDownload from "@/components/playbook-record/RecordDownload";
+import SaveMenu from "@/components/playbook-record/SaveMenu";
 import SummaryReview from "@/components/playbook-record/SummaryReview";
 import CreateAchievementForm from "@/components/playbook-record/CreateAchievementForm";
 
@@ -66,9 +66,10 @@ export default function RecordPage() {
       <div style={{maxWidth:760,margin:"0 auto"}}>
         <SummaryReview key={profileId} owner={profileId} />
         <section aria-labelledby="portable-title" style={{background:"white",padding:20,borderRadius:16,marginBlock:20}}>
-          <h2 id="portable-title">Take a copy of your Record</h2>
-          <p>Includes your saved summary, all active achievements, activity names and hours, A–G progress, credentials and badges. Excludes evidence files, private reflections and unsaved edits.</p>
-          <RecordDownload owner={profileId} />
+          <h2 id="portable-title">Digital Scholar Record™</h2>
+          <p>Share an unofficial copy right away. Review your saved summary, accomplishments, activity hours, A–G progress, credentials and badges before sending. Evidence files and private reflections stay out of the PDF.</p>
+          <SaveMenu owner={profileId} />
+          <p><strong>Official sealed records are not available yet.</strong> They require supervisor verification and final approval from Playbook.</p>
         </section>
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
