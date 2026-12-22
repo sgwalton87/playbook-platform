@@ -23,6 +23,7 @@ export default function SummaryPdf({ report }: { report: Report }) {
 
   if (file) return <ReportFile file={file} label="Download morning summary (PDF)" />;
   return <>
+    <p role="status">{busy ? "Creating your summary…" : "Prepare the PDF, then choose Open PDF or save a copy."}</p>
     <button type="button" disabled={busy} onClick={prepare}>
       {busy ? "Preparing PDF…" : "Prepare summary PDF"}
     </button>

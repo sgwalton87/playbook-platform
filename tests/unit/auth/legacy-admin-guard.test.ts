@@ -57,3 +57,12 @@ describe("controlled platform operator role convergence", () => {
     expect(await requirePlatformOperator()).toEqual({ authorized: false, authenticated: false });
   });
 });
+
+describe("morning review access", () => {
+  it.each(["founder","admin"])("requires an active %s profile", async role => {
+    mocks.profile = {role, is_active:false, is_admin:false};
+    expect((await requirePlatformOperator({requireActive:true})).authorized).toBe(false);
+    mocks.profile.is_active = true;
+    expect((await requirePlatformOperator({requireActive:true})).authorized).toBe(true);
+  });
+});

@@ -10,7 +10,8 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    const protectedPages = ["/reset-password", "/auth/callback", "/check-email", "/login", "/admin/:path*"];
+    const operatorPages = ["/admin/:path*", "/founder/:path*", "/studio/:path*"];
+    const protectedPages = ["/reset-password", "/auth/callback", "/check-email", "/login", ...operatorPages];
     const pageHeaders = protectedPages.map(source => ({
       source,
       headers: [
@@ -23,7 +24,7 @@ const nextConfig: NextConfig = {
     // Keep evidence previews usable. Frame restrictions apply to pages only.
     return [
       ...pageHeaders,
-      ...["/admin/:path*", "/api/admin/:path*"].map(source => ({
+      ...[...operatorPages, "/api/admin/:path*"].map(source => ({
         source,
         headers: [{ key: "Cache-Control", value: "private, no-store" }],
       })),

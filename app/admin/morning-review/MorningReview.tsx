@@ -64,6 +64,8 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
       <PlaybookLogo size={68} priority/>
       <small>Playbook Series Inc. &nbsp; / &nbsp; {date(now)}</small>
       <h1>Morning review</h1>
+      <a href="/founder" style={{color:"#ffc380"}}>Open Founder Command Center</a>
+      {" · "}
       <a href="/admin/mission-atlas" style={{color:"#ffc380"}}>Open mission atlas</a>
       <p>{report ? (stale ? "This snapshot has expired. Verify current checks on GitHub." :
         report.items.length ? "Review the latest Playbook changes, check the evidence and record your decision on GitHub." :
@@ -94,7 +96,10 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
       </ol></details>
       <button onClick={()=>window.location.reload()}>Refresh report</button>{" "}
       <button onClick={()=>window.print()}>Print full page</button>{" "}
-      {report && !stale && <div className={styles.exportControls}><SummaryPdf key={report.checkedAt} report={report}/></div>}
+      <div className={styles.exportControls}>
+        {report && !stale ? <SummaryPdf key={report.checkedAt} report={report}/> :
+          <p role="status">PDF unavailable. Refresh the report to get a current copy.</p>}
+      </div>
     </section>
     {report?.limited && <p>Showing five recent changes. <a href={github+"/pulls"}>See all pull requests</a></p>}
     <div className={styles.grid}>{report?.items.map(item=><ReviewCard key={item.sha+item.number} item={item} stale={stale}/>)}</div>

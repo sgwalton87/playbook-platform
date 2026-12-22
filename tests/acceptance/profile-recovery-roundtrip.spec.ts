@@ -621,6 +621,12 @@ test("back office authenticates an operator, resolves a case and denies revoked 
     }
     await page.goto("/admin?area=reports");
     await expect(page.getByText(/Download totals/)).toBeVisible();
+    // The same isolated operator must lose access on the next request, even with a valid session.
+    const founderPage = await page.context().newPage();
+    await founderPage.goto("/founder");
+    await expect(founderPage.getByTestId("founder-command-center")).toBeVisible();
+    const queue = () => page.request.get("/api/admin/verification");
+    expect((await queue()).status()).toBe(200);
     const revoke=await admin.from("profiles").update({is_active:false}).eq("id",id);
     if(revoke.error) throw revoke.error;
     await page.getByRole("button",{name:"Refresh"}).click();
@@ -628,6 +634,17 @@ test("back office authenticates an operator, resolves a case and denies revoked 
     await expect(page.getByText(/Download totals/)).toHaveCount(0);
     await expect(page.getByRole("article")).toHaveCount(0);
     await expect(page.getByText("Active accounts",{exact:true})).toHaveCount(0);
+    const denied = await queue();
+    expect(denied.status()).toBe(403);
+    expect(denied.headers()["cache-control"]).toContain("no-store");
+    expect(await denied.json()).not.toHaveProperty("requests");
+    for (const path of ["/founder", "/studio"]) {
+      await founderPage.goto(path);
+      await expect(founderPage).not.toHaveURL(url=>url.pathname===path);
+      await expect(founderPage.getByTestId("founder-command-center")).toHaveCount(0);
+      await expect(founderPage.getByRole("heading",{name:"Playbook Studio",exact:true})).toHaveCount(0);
+    }
+    await founderPage.close();
   }finally{
     const deleted=await admin.auth.admin.deleteUser(id);
     if(deleted.error) throw deleted.error;

@@ -33,3 +33,15 @@ it("renders a safe fallback for operators when the service fails",async()=>{
   state.read.mockRejectedValue(Error("offline"));
   expect((await MorningPage()).props.report).toBeNull();
 });
+
+it("reauthorizes after a failed read and only returns a fresh report to a current operator",async()=>{
+  state.access.mockResolvedValue(operator);
+  const fresh={items:[],checkedAt:Date.now(),activity:null,drafts:0,limited:false};
+  state.read.mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce(fresh);
+  expect((await MorningPage()).props.report).toBeNull();
+  expect((await MorningPage()).props.report).toEqual(fresh);
+  expect(state.access.mock.calls).toEqual(Array(4).fill([{requireActive:true}]));
+  state.access.mockResolvedValueOnce(denied);
+  await expect(MorningPage()).rejects.toThrow("denied");
+  expect(state.read).toHaveBeenCalledTimes(2);
+});
