@@ -11,3 +11,7 @@ The [isolated browser test](../../tests/acceptance/profile-recovery-roundtrip.sp
 On the approved preview, use an existing authorized account. Confirm the Founder Command Center, open Morning Review and compare the build reference with the preview commit. If the snapshot is missing or expired, check that approval and PDF controls are absent. Refresh the report and verify a new checked time and working report controls. Record only the build, time, role class and outcome. A fresh report alone does not establish recovery. Do not revoke a live operator to test this.
 
 The [server tests](../../tests/unit/morning-review/page.test.ts) simulate a failed upstream read. The [display tests](../../tests/unit/morning-review/snapshot.test.tsx) cover old and replacement reports. Keep these results separate from hosted observations. If a preview fails, stop using it and keep production unchanged. The prior preview omits the active-profile fix and must not be promoted as a fallback.
+
+## Mobile report check
+
+Morning Review links directly to Founder Command Center. With a fresh report, choose Prepare summary PDF, then Open PDF or save the file. Expiry removes the links. Check each of the three fictional workshop illustrations. The [mobile tests](../../tests/unit/morning-review/mobile-report.test.tsx) check the image files and link lifecycle. The file fixture does not validate iOS rendering.

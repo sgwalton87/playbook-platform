@@ -29,6 +29,8 @@ it("links to the run, handles clipboard denial and withdraws stale approval text
 it("restores only fresh links and review actions after a failed or expired report",()=>{
   const view=render(<MorningReview report={null} now={report.checkedAt} commit={null}/>);
   expect(screen.getByText(/couldn’t return a complete report/)).toBeTruthy();
+  expect(screen.getByText("Open Founder Command Center").getAttribute("href")).toBe("/founder");
+  expect(screen.getByText(/PDF unavailable/)).toBeTruthy();
   expect(screen.queryByText("Copy approval")).toBeNull();
   const now=report.checkedAt+26*60000;
   view.rerender(<MorningReview report={report} now={now} commit={null}/>);
@@ -39,6 +41,8 @@ it("restores only fresh links and review actions after a failed or expired repor
   expect(screen.getByText("Inspect latest run").getAttribute("href")).toBe(github+"/actions/runs/101");
   expect(screen.getByText("Copy approval")).toBeTruthy();
   expect(screen.queryByText(/Run counts unavailable/)).toBeNull();
+  expect(screen.queryByText(/PDF unavailable/)).toBeNull();
+  expect(screen.getByText("Prepare summary PDF")).toBeTruthy();
 });
 
 it("withdraws the PDF option when the snapshot expires", () => {
