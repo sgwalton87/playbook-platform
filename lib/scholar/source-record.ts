@@ -20,6 +20,16 @@ function project<T extends Record<string,string|number|null>>(rows:unknown,field
   });
 }
 
+const credentialFields = (row:Record<string,unknown>) => ({
+  name:text(row.certificate_name,row.credential_name,row.title,row.name),
+  issuedAt:text(row.issued_at),
+});
+
+// Keep the course reference on private downloads only. It is not proof of issuer identity.
+export function ownerCredentials(rows: Record<string,unknown>[]) {
+  return project(rows,row=>({...credentialFields(row),courseSlug:text(row.course_slug)}));
+}
+
 // Call only on owner-scoped input. Keep raw metadata, notes and contacts out of exports.
 export function sourceRecord(input:Partial<Record<keyof ScholarRecordInput,unknown>>) {
   const course = (row:Record<string,unknown>)=>({
@@ -42,7 +52,7 @@ export function sourceRecord(input:Partial<Record<keyof ScholarRecordInput,unkno
     requirements:project(input.agProgress ?? input.ag_progress,row=>({
       subject:text(row.subject),yearsCompleted:numeric(row.years_completed),yearsRequired:numeric(row.years_required),
     })),
-    credentials:project(input.certificates,row=>({name:text(row.certificate_name,row.credential_name,row.title,row.name),issuedAt:text(row.issued_at)})),
+    credentials:project(input.certificates,credentialFields),
     activities:project(input.activities,row=>({name:text(row.activity_name,row.title,row.name),hours:numeric(row.total_hours ?? row.hours ?? row.volunteer_hours)})),
     badges:project(input.badges,row=>({name:text(row.badge_name,row.name,row.title,object(row.badges).name)})),
     posts:project(input.posts,row=>({title:text(row.title,row.name)})),

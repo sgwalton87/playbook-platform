@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { AG_SUBJECT_NAMES, AG_REQUIREMENTS } from "@/lib/agCourses";
 import { PlaybookCard, PlaybookHero, PlaybookMetric, PlaybookPage } from "@/components/ui/PlaybookPage";
 import styles from "./Transcript.module.css";
+import RecordDownload from "@/components/playbook-record/RecordDownload";
 import TranscriptUploadCard from "@/components/transcript/TranscriptUploadCard";
 import {
   buildScholarRecord,
@@ -14,6 +15,7 @@ import {
 
 export default function TranscriptPage() {
   const router = useRouter();
+  const [owner,setOwner] = useState("");
   const [profile, setProfile] = useState<LegacyValue>(null);
   const [scholarRecord, setScholarRecord] = useState<ScholarRecord | null>(null);
   const [agProgress, setAgProgress] = useState<LegacyValue[]>([]);
@@ -47,6 +49,7 @@ export default function TranscriptPage() {
         issued_at: credential.issued_at,
         evidence: credential.evidence,
       }));
+      setOwner(u.user.id);
       setProfile(p);
       const record = buildScholarRecord({ profile: p, agProgress: ag || [], certificates: certs, activities: acts || [] });
       setScholarRecord(record);
@@ -102,7 +105,7 @@ export default function TranscriptPage() {
         <PlaybookHero eyebrow="My academic record" title="Transcript" subtitle={details.filter(Boolean).join(" · ")}>
           {!failed && !loading && <div className={styles.actions}>
             <button type="button" onClick={() => window.print()}>Print / Save PDF</button>
-            <a href="/api/record/learning" download>Download A–G progress, credentials and badges (JSON)</a>
+            {owner && <RecordDownload owner={owner} learning/>}
           </div>}
         </PlaybookHero>
         <div className={styles.content}>
