@@ -84,7 +84,7 @@ function OwnerSummary({ owner }: { owner: string }) {
 
   return (
     <section className={styles.panel} aria-labelledby="summary-title">
-      <h2 id="summary-title">My record summary</h2>
+      <h2 id="summary-title">My DSR summary</h2>
       <p role="status">{message || (record === undefined ? "Loading summary…" : "")}</p>
       {record === null && <p>Create your first achievement below, then reload your record.</p>}
       {record && <>
@@ -136,7 +136,7 @@ function OwnerSummary({ owner }: { owner: string }) {
       <a className={styles.manage} href="/badges" target="_blank" rel="noopener noreferrer">
         View badges (opens in a new tab)
       </a>
-      <a className={styles.manage} href="/recruiting/nil/media-kit">Manage shared links</a>
+
     </section>
   );
 }

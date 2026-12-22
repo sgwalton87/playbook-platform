@@ -67,6 +67,7 @@ export default function NILMediaKitPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [feedbackAt,setFeedbackAt] = useState("compose");
   const [message, setMessage] = useState("");
 
   async function loadWorkspace(userId: string) {
@@ -93,9 +94,10 @@ export default function NILMediaKitPage() {
         .eq("user_id", userId),
     ]);
 
-    const firstError = sharesResult.error || profileResult.error || athleteResult.error || mediaResult.error;
-    if (firstError) throw firstError;
-
+    if (sharesResult.error || !sharesResult.data) throw new Error("We couldn’t load your links. Reload before creating another one.");
+    if (profileResult.error || athleteResult.error || mediaResult.error) {
+      setError("Some profile details couldn’t load. Check your profile before sharing.");
+    }
     const profile = profileResult.data;
     const athlete = athleteResult.data;
     const socials = [profile?.nil_instagram || profile?.instagram, profile?.nil_tiktok || profile?.tiktok, profile?.nil_twitter || profile?.twitter].filter(Boolean);
@@ -142,40 +144,46 @@ export default function NILMediaKitPage() {
   }, [router]);
 
   async function createShare() {
-    if (!ownerId) return;
+    if (!ownerId || saving) return;
+    setFeedbackAt("compose");
+    setMessage("");
     if (!Object.values(packet).some(Boolean)) {
       setError("Choose at least one section to include.");
       return;
     }
-
     setSaving(true);
     setError("");
-    setMessage("");
-    const days = expiry === "never" ? null : Number(expiry);
-    const expiresAt = days === null ? null : new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-    const { data, error: createError } = await supabase.rpc("create_nil_media_kit_share", {
-      requested_packet: packet,
-      requested_expires_at: expiresAt,
-    });
-
-    if (createError) {
-      setError(createError.message);
-      setSaving(false);
-      return;
-    }
-
+    let created = false;
     try {
+      const session = await supabase.auth.getUser();
+      if (session.error || session.data.user?.id !== ownerId) {
+        setError("Your sign-in changed. Reload this page before sharing.");
+        return;
+      }
+      const expiresAt = expiry === "never" ? null : new Date(Date.now()+Number(expiry)*86400000).toISOString();
+      const {data,error:problem} = await supabase.rpc("create_nil_media_kit_share", {
+        requested_packet:packet, requested_expires_at:expiresAt,
+      });
+      if (problem) {
+        setError("code" in problem && problem.code==="42501" ? "Sign in and complete your learner profile before sharing." :
+          "We couldn’t create your link. Check your saved links below before trying again.");
+        return;
+      }
+      const id = Array.isArray(data) && data[0]?.share_id;
+      if (!id) throw new Error();
+      created = true;
       await loadWorkspace(ownerId);
-      const row = Array.isArray(data) ? data[0] as { share_id?: string } | undefined : undefined;
-      setMessage(row?.share_id ? "NIL media kit share created. Copy the private-by-link URL from the active shares below." : "NIL media kit share created.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Share created, but the workspace could not refresh.");
+      setMessage("Your link is ready. Preview it below, then choose Copy link.");
+    } catch {
+      setError(created ? "Link created. Reload to see it before creating another." :
+        "We couldn’t confirm whether your link was created. Reload and check your links first.");
     } finally {
       setSaving(false);
     }
   }
 
   async function revokeShare(shareId: string) {
+    setFeedbackAt("links");
     setSaving(true);
     setError("");
     setMessage("");
@@ -197,6 +205,9 @@ export default function NILMediaKitPage() {
   }
 
   async function copyShare(shareId: string) {
+    setFeedbackAt("links");
+    setError("");
+    setMessage("");
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/portfolio/${shareId}`);
       setMessage("Share URL copied.");
@@ -207,6 +218,7 @@ export default function NILMediaKitPage() {
 
   if (loading) return <PlaybookPage><div style={loadingState}>Connecting your NIL media-kit workspace…</div></PlaybookPage>;
 
+  const feedback = error ? <div role="alert" style={errorState}>{error}</div> : message ? <div role="status" style={successState}>{message}</div> : null;
   const activeShares = shares.filter((share) => share.viewable);
 
   return (
@@ -215,7 +227,7 @@ export default function NILMediaKitPage() {
         <PlaybookHero
           eyebrow="NIL Media Kit"
           title="Share your story without sharing your whole record."
-          subtitle="Compose a partner-facing view from the profile, athlete, social, and media facts you already own in Playbook. Your media kit is a live projection: the share stores your section choices, not copied source data."
+          subtitle="Choose what to show a brand partner, set an expiration date and create a link."
         >
           <div style={heroActions}>
             <PlaybookButton href="/recruiting/nil/preparation">NIL Preparation</PlaybookButton>
@@ -223,9 +235,6 @@ export default function NILMediaKitPage() {
             <PlaybookButton href="/profile" variant="secondary">Edit Source Profile</PlaybookButton>
           </div>
         </PlaybookHero>
-
-        {error ? <div role="alert" style={errorState}>{error}</div> : null}
-        {message ? <div role="status" style={successState}>{message}</div> : null}
 
         <PlaybookMetrics>
           <PlaybookMetric label="Active shares" value={String(activeShares.length)} />
@@ -236,15 +245,15 @@ export default function NILMediaKitPage() {
 
         <section style={trustPanel}>
           <PlaybookPill>Private by default · explicit publication</PlaybookPill>
-          <h2 style={trustTitle}>A share URL is a projection, not Scholar Record access.</h2>
-          <p style={trustCopy}>Only the sections you turn on below can resolve through the opaque URL. NIL deals, compensation, contracts, disclosures, tax details, eligibility evidence, private reflections, contact email, household data, and support relationships are never part of this resolver.</p>
+          <h2 style={trustTitle}>Anyone with your link can open it.</h2>
+          <p style={trustCopy}>Your name and selected sections are visible. Your DSR, private files and payment details stay private. You can turn off the link at any time.</p>
         </section>
 
         <div style={workspaceGrid}>
           <section style={panel} aria-labelledby="compose-heading">
             <PlaybookPill>Compose</PlaybookPill>
             <h2 id="compose-heading" style={sectionTitle}>Choose what the partner can see</h2>
-            <p style={muted}>The source data stays in its canonical Playbook owner. Change your profile or athlete record later and an active share reflects the current selected fields.</p>
+            <p style={muted}>Updates to the selected sections will appear automatically.</p>
 
             <div style={sourceCard}>
               <strong>{source?.displayName || "Scholar"}</strong>
@@ -256,7 +265,7 @@ export default function NILMediaKitPage() {
               {sections.map(([key, label, copy]) => (
                 <label key={key} style={sectionToggle}>
                   <input type="checkbox" checked={Boolean(packet[key])} onChange={(event) => setPacket((current) => ({ ...current, [key]: event.target.checked }))} />
-                  <span><strong>{label}</strong><small>{copy}</small></span>
+                  <span style={{display:"grid",gap:4}}><strong>{label}</strong><small>{copy}</small></span>
                 </label>
               ))}
             </div>
@@ -270,14 +279,15 @@ export default function NILMediaKitPage() {
               </select>
             </label>
 
-            <button type="button" disabled={saving} onClick={() => void createShare()} style={primaryButton}>{saving ? "Creating governed share…" : "Create NIL media kit share"}</button>
+            <button type="button" disabled={saving} onClick={() => void createShare()} style={primaryButton}>{saving ? "Creating link…" : "Create media kit link"}</button>
+            {feedbackAt==="compose" && feedback}
           </section>
 
           <section style={panel} aria-labelledby="shares-heading">
-            <PlaybookPill>Lifecycle</PlaybookPill>
-            <h2 id="shares-heading" style={sectionTitle}>Your NIL media-kit shares</h2>
+            {feedbackAt==="links" && feedback}
+            <h2 id="shares-heading" style={sectionTitle}>Your media kit links</h2>
             {shares.length === 0 ? (
-              <div style={emptyState}><strong>No media-kit shares yet.</strong><p style={muted}>Nothing is publicly resolvable until you explicitly create a share.</p></div>
+              <div style={emptyState}><strong>No media-kit shares yet.</strong><p style={muted}>Create a link above to preview or send your kit.</p></div>
             ) : (
               <div style={shareList}>{shares.map((share) => (
                 <article key={share.share_id} style={shareCard}>
@@ -285,9 +295,9 @@ export default function NILMediaKitPage() {
                   <p style={shareId}>…{share.share_id.slice(-12)}</p>
                   <p style={muted}>{share.expires_at ? `Expires ${formatDate(share.expires_at)}` : "No scheduled expiry"}</p>
                   <div style={shareActions}>
-                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy URL</button> : null}
+                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy link</button> : null}
                     {share.viewable ? <a href={`/portfolio/${share.share_id}`} target="_blank" rel="noreferrer" style={secondaryLink}>Preview</a> : null}
-                    {share.viewable ? <button type="button" disabled={saving} onClick={() => void revokeShare(share.share_id)} style={dangerButton}>Revoke</button> : null}
+                    {share.viewable ? <button type="button" disabled={saving} onClick={() => void revokeShare(share.share_id)} style={dangerButton}>Turn off link</button> : null}
                   </div>
                 </article>
               ))}</div>

@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { AG_SUBJECT_NAMES, AG_REQUIREMENTS } from "@/lib/agCourses";
 import { PlaybookCard, PlaybookHero, PlaybookMetric, PlaybookPage } from "@/components/ui/PlaybookPage";
 import styles from "./Transcript.module.css";
-import RecordDownload from "@/components/playbook-record/RecordDownload";
+import SaveMenu from "@/components/playbook-record/SaveMenu";
 import TranscriptUploadCard from "@/components/transcript/TranscriptUploadCard";
 import {
   buildScholarRecord,
@@ -103,10 +103,12 @@ export default function TranscriptPage() {
     <PlaybookPage>
       <div className={styles.page} data-testid="transcript-journey" data-visual-canon="PGTR-001">
         <PlaybookHero eyebrow="My academic record" title="Transcript" subtitle={details.filter(Boolean).join(" · ")}>
-          {!failed && !loading && <div className={styles.actions}>
-            <button type="button" onClick={() => window.print()}>Print / Save PDF</button>
-            {owner && <RecordDownload owner={owner} learning/>}
-          </div>}
+          {!failed && !loading && owner && (
+            <>
+              <SaveMenu owner={owner} learning />
+              <a style={{display:"inline-block",color:"white",paddingBlock:12,textDecoration:"underline"}} href="/record">Go to my Digital Scholar Record™ (DSR)</a>
+            </>
+          )}
         </PlaybookHero>
         <div className={styles.content}>
           <div className={styles.upload}>

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import SavedAchievements from "@/components/playbook-record/SavedAchievements";
-import RecordDownload from "@/components/playbook-record/RecordDownload";
+import RecordStart from "@/components/playbook-record/RecordStart";
+import styles from "@/components/playbook-record/RecordStart.module.css";
 import SummaryReview from "@/components/playbook-record/SummaryReview";
 import CreateAchievementForm from "@/components/playbook-record/CreateAchievementForm";
 
@@ -62,14 +63,10 @@ export default function RecordPage() {
   }
 
   return (
-    <main style={{minHeight:"100vh",background:"#F8F7F4",padding:"36px",fontFamily:"system-ui, sans-serif"}}>
+    <main className={styles.page}>
       <div style={{maxWidth:760,margin:"0 auto"}}>
+        <RecordStart key={"start-"+profileId} owner={profileId} />
         <SummaryReview key={profileId} owner={profileId} />
-        <section aria-labelledby="portable-title" style={{background:"white",padding:20,borderRadius:16,marginBlock:20}}>
-          <h2 id="portable-title">Take a copy of your Record</h2>
-          <p>Includes your saved summary, all active achievements, activity names and hours, A–G progress, credentials and badges. Excludes evidence files, private reflections and unsaved edits.</p>
-          <RecordDownload owner={profileId} />
-        </section>
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
         <p><Link href="/record/issuer">Review my issuer assignments</Link></p>

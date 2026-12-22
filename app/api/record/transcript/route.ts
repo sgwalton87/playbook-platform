@@ -1,0 +1,40 @@
+import { requireUser } from "@/lib/supabase/server";
+import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { buildScholarRecord } from "@/lib/scholar/record";
+import { transcriptPdf } from "@/lib/scholar/transcriptPdf";
+
+const headers = {"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
+function fail(status:number) {
+  return new Response(status === 503
+    ? "We couldn’t prepare your transcript. Go back and try again."
+    : "Go back and sign in with your learner account, then reopen your transcript.",
+    {status,headers});
+}
+
+export async function POST(request:Request) {
+  const {user,supabase} = await requireUser();
+  if (!user) return fail(401);
+  const form = await request.formData().catch(() => null);
+  if (!form || form.get("owner") !== user.id) return fail(403);
+  const mode = form.get("mode");
+  if (mode !== "inline" && mode !== "attachment") return fail(400);
+  const authorized = () => requireLearnerAuthority(supabase,user.id,{requireOnboarding:true}).catch(() => null);
+  if (!await authorized()) return fail(403);
+  try {
+    const [profile, progress, credentials, activities] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id",user.id).single(),
+      supabase.from("ag_progress").select("*").eq("user_id",user.id).order("updated_at",{ascending:false}),
+      supabase.from("learning_credentials").select("credential_name,course_slug,issued_at").eq("user_id",user.id),
+      supabase.from("student_activities").select("*").eq("student_id",user.id),
+    ]);
+    if (profile.error || !profile.data || progress.error || !progress.data ||
+        credentials.error || !credentials.data || activities.error || !activities.data) return fail(503);
+    const record = buildScholarRecord({profile:profile.data, agProgress:progress.data, activities:activities.data});
+    const bytes = await transcriptPdf(record, credentials.data);
+    if (!await authorized()) return fail(403);
+    return new Response(new Uint8Array(bytes),{headers:{
+      ...headers,"Content-Type":"application/pdf",
+      "Content-Disposition":mode+'; filename="playbook-transcript.pdf"',
+    }});
+  } catch { return fail(503); }
+}
