@@ -47,7 +47,7 @@ function ReviewCard({item,stale}:{item:Review;stale:boolean}) {
   </article>;
 }
 
-export default function MorningReview({report,now,commit}:{report:Report|null;now:number;commit:string|null}) {
+export default function MorningReview({report,now,commit,preparePdf=false}:{preparePdf?:boolean;report:Report|null;now:number;commit:string|null}) {
   const [expiredAt,setExpiredAt]=useState<number|null>(null);
   const checkedAt=report?.checkedAt ?? null;
   const remaining=report ? report.checkedAt + 25*60*1000 - now : 0;
@@ -67,7 +67,7 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
       <a href="/founder" style={{color:"#ffc380"}}>Open Founder Command Center</a>
       {" · "}
       <a href="/admin/mission-atlas" style={{color:"#ffc380"}}>Open mission atlas</a>
-      <p>{report ? (stale ? "This snapshot has expired. Verify current checks on GitHub." :
+      <p>{report ? (stale ? "This report is over 25 minutes old. Refresh it before reviewing changes or opening a PDF." :
         report.items.length ? "Review the latest Playbook changes, check the evidence and record your decision on GitHub." :
         "No non-draft changes in the Playbook review queue.") :
         "GitHub couldn’t return a complete report. Open the review queue to check outstanding work."}</p>
@@ -96,9 +96,14 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
       </ol></details>
       <button onClick={()=>window.location.reload()}>Refresh report</button>{" "}
       <button onClick={()=>window.print()}>Print full page</button>{" "}
-      <div className={styles.exportControls}>
-        {report && !stale ? <SummaryPdf key={report.checkedAt} report={report}/> :
-          <p role="status">PDF unavailable. Refresh the report to get a current copy.</p>}
+      <div id="summary" className={styles.exportControls}>
+        {report && !stale ? <SummaryPdf autoPrepare={preparePdf} key={report.checkedAt} report={report}/> :
+          <>
+            <p role="status">{preparePdf ? "PDF unavailable. We couldn’t get a current report. Please try again." : "PDF unavailable until the report is up to date."}</p>
+            <form action="/admin/morning-review#summary" method="get">
+              <button type="submit" name="prepare" value="pdf">Refresh and prepare PDF</button>
+            </form>
+          </>}
       </div>
     </section>
     {report?.limited && <p>Showing five recent changes. <a href={github+"/pulls"}>See all pull requests</a></p>}

@@ -45,3 +45,20 @@ it("reauthorizes after a failed read and only returns a fresh report to a curren
   await expect(MorningPage()).rejects.toThrow("denied");
   expect(state.read).toHaveBeenCalledTimes(2);
 });
+
+it("checks operator access before and after a PDF retry", async () => {
+  const request = {searchParams: Promise.resolve({prepare:"pdf"})};
+  state.access.mockResolvedValueOnce(denied);
+  await expect(MorningPage(request)).rejects.toThrow("denied");
+  expect(state.read).not.toHaveBeenCalled();
+  state.access.mockResolvedValueOnce(operator).mockResolvedValueOnce(denied);
+  state.read.mockResolvedValueOnce({items:[]});
+  await expect(MorningPage(request)).rejects.toThrow("denied");
+  state.access.mockResolvedValue(operator);
+  state.read.mockRejectedValueOnce(Error("offline"));
+  expect((await MorningPage(request)).props.report).toBeNull();
+  const report = {checkedAt: Date.now(), items: [], limited:false, drafts:0, activity:null};
+  state.read.mockResolvedValueOnce(report);
+  expect((await MorningPage(request)).props).toMatchObject({preparePdf:true, report});
+  expect(state.access.mock.calls).toEqual(Array(7).fill([{requireActive:true}]));
+});
