@@ -4,6 +4,18 @@ Font.register({family:"ResumeUnicode",src:"/fonts/unifont.ttf"});
 const regular=["Helvetica","ResumeUnicode"];
 const bold=["Helvetica-Bold","ResumeUnicode"];
 export type Section={title:string;lines:string[];newPage?:boolean};
+type Fields=Record<string,string|number|null>;
+export function scholarSections(record:{summary?:string|null;achievements?:Fields[];activities?:Fields[];requirements?:Fields[];credentials?:Fields[];badges?:Fields[]}):Section[]{
+  const join=(...parts:unknown[])=>parts.filter(v=>v!==null&&v!==undefined&&v!=="").join("   /   ");
+  return [
+    {title:"My story",lines:record.summary?[record.summary]:[]},
+    {title:"Achievements",lines:(record.achievements??[]).map(a=>join(a.title,a.category,a.savedAt?.toString().slice(0,10),a.description))},
+    {title:"Activities",lines:(record.activities??[]).map(a=>join(a.name,a.hours==null?null:a.hours+" hours"))},
+    {title:"A-G progress",lines:(record.requirements??[]).map(a=>join(a.subject,(a.yearsCompleted??"—")+" of "+(a.yearsRequired??"—")+" years"))},
+    {title:"Credentials",lines:(record.credentials??[]).map(a=>join(a.name,a.issuedAt?.toString().slice(0,10),a.courseSlug))},
+    {title:"Badges",lines:(record.badges??[]).map(a=>String(a.name??"Untitled badge"))}
+  ].filter(s=>s.lines.length);
+}
 export async function makePdf(title:string,sections:Section[],note="Student copy   /   Review before sharing   /   Unofficial"){
   const navy="#102a45",teal="#086454";
   return pdf(<Document title={title} author="Playbook Series Inc.">

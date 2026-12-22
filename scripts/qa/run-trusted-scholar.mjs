@@ -15,6 +15,23 @@ const journeyStages = ["registration", "verification", "login", "onboarding", "a
   "cross-role-denial", "profile-save", "logout", "return-login", "persistence", "career-export", "scholarships",
   "record-setup", "record-draft", "record-save", "recovery-mail", "recovery-expiry", "recovery-other-browser", "recovery-update",
   "auth-privacy", "session-timeout"];
+// Keep diagnostic text, unknown fields and stale runs out of the uploaded artifact.
+export function scholarReceipt(result, commit, attempt) {
+  const bound = /^[a-f0-9]{40}$/.test(commit) && typeof attempt === "string" && attempt.length > 0 &&
+    result?.commit === commit && result.attempt === attempt;
+  const source = bound && result.steps && typeof result.steps === "object" && !Array.isArray(result.steps)
+    ? result.steps : {};
+  let complete = Object.keys(source).length === journeyStages.length;
+  const steps = Object.fromEntries(journeyStages.map(name => {
+    const observed = Object.hasOwn(source, name) ? source[name]?.status : undefined;
+    const status = ["PASS", "FAIL", "BLOCKED"].includes(observed) ? observed : "NOT TESTED";
+    // This runner never passes activation authority into the browser process.
+    if (status !== (name === "activation" ? "BLOCKED" : "PASS")) complete = false;
+    return [name, { status }];
+  }));
+  return { steps, complete };
+}
+
 const artifact = resolve("artifacts/trusted-local-scholar/evidence.json");
 
 export function assertTrustedRunner(environment) {
@@ -164,18 +181,20 @@ async function main() {
         report.setup[stage] = "PASS";
         stage = "browser";
         const journey = join(project, "journey.json");
+        const attempt = randomUUID();
+        let complete = false;
         try {
           await command(process.execPath, ["node_modules/@playwright/test/cli.js", "test",
             "tests/acceptance/trusted-local-scholar.spec.ts", "--project=chromium", "--reporter=line", "--trace=off"],
-          { env: { ...env, PBOS_QA_JOURNEY_FILE: journey } });
-          report.setup[stage] = "PASS";
+          { env: { ...env, PBOS_QA_JOURNEY_FILE: journey, PBOS_QA_ATTEMPT: attempt } });
         } finally {
-          const result = await readFile(journey, "utf8").then(JSON.parse).catch(() => ({}));
-          for (const step of journeyStages) {
-            const entry = result[step];
-            if (entry && ["PASS", "FAIL", "BLOCKED", "NOT TESTED"].includes(entry.status)) report.steps[step] = entry;
-          }
+          const result = await readFile(journey, "utf8").then(JSON.parse).catch(() => null);
+          const receipt = scholarReceipt(result, report.commit, attempt);
+          report.steps = receipt.steps;
+          complete = receipt.complete;
         }
+        if (!complete) throw new Error("Incomplete or unbound Scholar browser evidence");
+        report.setup[stage] = "PASS";
       },
       stop: async () => {
         if (app?.pid && app.exitCode === null && app.signalCode === null) {

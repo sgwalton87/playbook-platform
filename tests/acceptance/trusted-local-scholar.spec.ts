@@ -53,12 +53,14 @@ async function captureConfirmation(email: string, db: URL, app: URL, kind: "sign
 test("registered Scholar verifies locally and returns to the persisted Scholar profile", async ({ page, context, browser }) => {
   test.setTimeout(420_000);
   const evidenceFile = required("PBOS_QA_JOURNEY_FILE");
+  const commit = required("PBOS_ACCEPTANCE_COMMIT");
+  const attempt = required("PBOS_QA_ATTEMPT");
   const app = new URL(required("PLAYWRIGHT_BASE_URL"));
   const db = new URL(required("NEXT_PUBLIC_SUPABASE_URL"));
   const evidence: Record<string, { status: "PASS" | "FAIL" | "BLOCKED"; detail: string }> = {};
   const record = async (step: string, status: "PASS" | "FAIL" | "BLOCKED", detail: string) => {
     evidence[step] = { status, detail };
-    await writeFile(evidenceFile, JSON.stringify(evidence));
+    await writeFile(evidenceFile, JSON.stringify({ commit, attempt, steps: evidence }));
   };
   const step = async (name: string, detail: string, work: () => Promise<void>) => {
     try {

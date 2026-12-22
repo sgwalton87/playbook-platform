@@ -22,7 +22,14 @@ function JsonDownload({ items }: { items: SavedAchievement[] }) {
 
 import SectionPdf from "./SectionPdf";
 function Download({items}:{items:SavedAchievement[]}) {
-  return <><JsonDownload items={items}/><SectionPdf items={items} label={`Download ${items.length} ${items.length===1?"achievement":"achievements"}`}/></>;
+  const [showData,setShowData] = useState(false);
+  return <>
+    <SectionPdf items={items} label={`Download ${items.length} ${items.length===1?"achievement":"achievements"}`}/>
+    <details onToggle={event => setShowData(event.currentTarget.open)}>
+      <summary>More export options</summary>
+      {showData && <JsonDownload items={items}/>}
+    </details>
+  </>;
 }
 
 export default function SavedAchievements({ owner }: { owner: string }) {

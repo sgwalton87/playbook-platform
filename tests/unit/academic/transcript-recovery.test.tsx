@@ -16,19 +16,16 @@ vi.mock("@/lib/supabaseClient",()=>({supabase:{
 }}));
 vi.mock("@/components/transcript/TranscriptUploadCard",()=>({default:({onParsed}:{onParsed:()=>void})=>
   <button onClick={onParsed}>Upload fixture</button>}));
-vi.mock("@/components/playbook-record/SectionPdf", () => ({
-  default: ({label, transcript}: {label: string; transcript?: {title: string; lines: string[]}[]}) => (
-    <aside aria-label={label}>
-      {transcript?.find(section => section.title === "Activities")?.lines.map(line => <p key={line}>{line}</p>)}
-    </aside>
-  ),
+vi.mock("@react-pdf/renderer", () => ({
+  Document:"article", Page:"section", View:"div", Text:({children}:React.PropsWithChildren) => <p>{children}</p>, Font:{register:vi.fn()},
+  renderToBuffer:(doc:React.ReactElement) => doc,
 }));
 afterEach(()=>{state.fail="";state.activities=[];cleanup()});
 it.each(["profiles","ag_progress","learning_credentials","student_activities"])("never prints a partial record when %s fails",async table=>{
   state.fail=table;
   render(<TranscriptPage/>);
   expect((await screen.findByRole("alert")).textContent).not.toContain("private failure");
-  expect(screen.queryByText(/Preview transcript/)).toBeNull();
+  expect(screen.queryByText("Save or print")).toBeNull();
   expect(screen.queryByText("A–G requirements")).toBeNull();
   state.fail="";
   fireEvent.click(screen.getByText("Retry loading transcript"));
@@ -59,7 +56,14 @@ it("keeps missing activity hours separate from a reported zero in the table and 
     expect(hoursCell?.textContent).toBe(hours);
   }
 
-  const preview = within(screen.getByRole("complementary", {name: "Preview transcript"}));
+  fireEvent.click(screen.getByText("Save or print"));
+  const form = screen.getByRole("button", {name:/Open PDF to print or share/}).closest("form");
+  expect(form?.getAttribute("action")).toBe("/api/record/transcript");
+  expect(form?.getAttribute("method")).toBe("post");
+  const { transcriptPdf } = await import("@/lib/scholar/transcriptPdf");
+  const { buildScholarRecord } = await import("@/lib/scholar");
+  const document = await transcriptPdf(buildScholarRecord({activities:state.activities}), []);
+  const preview = within(render(document as unknown as React.ReactElement).container);
   expect(preview.getByText(/Hours pending.*Hours not reported/)).toBeTruthy();
   expect(preview.getByText(/Reported zero.*0 hours/)).toBeTruthy();
   expect(preview.getByText(/Legacy activity.*12\.5 hours/)).toBeTruthy();

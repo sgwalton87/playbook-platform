@@ -40,6 +40,10 @@ it("withholds incomplete downloads, retries and clears the link when no items ma
   expect(screen.queryByRole("button",{name:/Preview 7/})).toBeNull();expect(revoke).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Clear search"));
   expect(await screen.findByRole("button",{name:/Preview 7/})).toBeTruthy();
+  fireEvent.click(screen.getByText("More export options"));
+  expect((await screen.findByRole("link",{name:/JSON/})).getAttribute("download")).toBe("playbook-achievements.json");
+  fireEvent.change(screen.getByRole("searchbox"),{target:{value:"no matches"}});
+  expect(revoke).toHaveBeenCalledWith("blob:example");
 });
 
 vi.mock("@/lib/playbook-record/print",()=>({

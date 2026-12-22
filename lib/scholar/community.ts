@@ -1,3 +1,10 @@
+import { academicNumber } from "./academic-values";
+
+// Totals can use zero for aggregation. Transcripts must preserve missing values.
+export function reportedActivityHours({raw}: CommunityExperience): number | null {
+  return academicNumber(raw.total_hours ?? raw.hours ?? raw.volunteer_hours);
+}
+
 export type CommunityExperienceKind =
   | "activity"
   | "club"

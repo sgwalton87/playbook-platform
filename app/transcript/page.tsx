@@ -9,6 +9,7 @@ import SaveMenu from "@/components/playbook-record/SaveMenu";
 import TranscriptUploadCard from "@/components/transcript/TranscriptUploadCard";
 import {
   buildScholarRecord,
+  reportedActivityHours,
   type CommunityExperience,
   type ScholarRecord,
 } from "@/lib/scholar";
@@ -165,7 +166,7 @@ export default function TranscriptPage() {
             <div className={styles.scroll} role="region" aria-label="Activities" tabIndex={0}>
               <table><thead><tr><th>Activity</th><th>Type</th><th>Organization</th><th>Hours</th></tr></thead>
                 <tbody>{activities.map((a: CommunityExperience) => <tr key={a.id}><th scope="row">{a.name}</th>
-                  <td data-label="Type">{a.type}</td><td data-label="Organization">{a.organization || "—"}</td><td data-label="Hours">{a.hours ?? "—"}</td></tr>)}</tbody>
+                  <td data-label="Type">{a.type}</td><td data-label="Organization">{a.organization || "—"}</td><td data-label="Hours">{reportedActivityHours(a) ?? "—"}</td></tr>)}</tbody>
               </table>
             </div>
           </PlaybookCard>}
