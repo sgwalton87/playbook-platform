@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "qa/legacy-credential-dec21": false,
+      "feat/private-scholar-dec21": false,
       "feat/scholar-evidence-dec21": false,
       "feat/m15-private-values-dec21": false,
       "fix/record-withdrawal-dec21": false,

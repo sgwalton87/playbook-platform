@@ -306,6 +306,12 @@ jobs:
       - name: Verify learner amount consent and withdrawal in disposable PostgreSQL
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/learner_amount_privacy.sql
+      - name: Verify private letters and scholarship tracking in disposable PostgreSQL
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/private_scholar_lifecycle.sql
       - name: Certify withdrawn credentials and unchanged rewards
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/learning_credential_visibility.sql

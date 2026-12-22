@@ -480,3 +480,13 @@ The authenticated `public.set_mentor_directory_fit(goals text[], modalities text
 
 ### Operator views and cases · Dec 20, 2026
 Playbook Engineering owns office_v1. The public invoker delegates to a private function with an empty search path and an active operator check on every call. It returns paginated allowlisted fields, counts or case command results. Private office_cases and office_history use RLS and revoke direct client access. Each create, claim or owner resolution adds an event atomically. Creation requires a UUID requestId. The unique (created_by, create_request_id) constraint allows one case per operator request. Retrying the same topic and trimmed subject returns the original success without another event. A different payload with that key fails. The form keeps the key in memory until confirmation, a change to the submitted details or navigation away. After reloading, check the queue before resubmitting. Claim and resolution retain their state and owner checks. No changes to profile grants. Never put personal information in case notes. Indexes support chronological review. Apply after schema compatibility and isolated testing, before the UI rollout. To roll back, revert UI and revoke execute while preserving case history. See [architecture](ARCHITECTURE.md).
+
+### Private recommendation and scholarship rehearsal · Dec 21, 2026
+
+Playbook Engineering owns migrations 20261222060000 and 20261222060100. All four private tables use RLS with no client policies. Direct access and execution are revoked from PUBLIC, anon, authenticated and service_role. Only the rollback-only disposable suite grants temporary execution. No API or provider is enabled.
+
+* private.letter_invites binds two profiles and an expiring invitation to an existing active mentor relationship ID. The optional credential foreign key clears on deletion. The writer reads current evidence only after acceptance. The Scholar controls reference selection and cannot read the letter.
+* private.letter_submissions uses the invitation foreign key as its primary key for one sealed submission. The cited ID supports a fresh validity check. private.letter_audit stores actions with an invitation and timestamp index. Withdrawal closes access while retaining the sealed row and audit for privileged review. No purge interval is authorized.
+* private.scholarship_tracking uses profile and marketplace listing foreign keys as a composite primary key. The first safety flag timestamp survives retries. Outcomes are self-reported and private.
+
+Keep execution revoked on rollback. Preserve history and reconcile retention and existing portal design before enabling access. See [test scope](ENGINEERING/PRIVATE_SCHOLAR_LIFECYCLE.md).
