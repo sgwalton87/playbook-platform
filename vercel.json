@@ -28,7 +28,8 @@
       "fix/reviewer-refresh-dec20": false,
       "fix/recovery-cleanup-dec20": false,
       "fix/office-denial-dec20": false,
-      "main": false
+      "main": false,
+      "qa/m16-two-sessions-385b1650": false
     }
   }
 }
