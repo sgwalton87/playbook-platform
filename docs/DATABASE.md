@@ -490,3 +490,12 @@ Playbook Engineering owns migrations 20261222060000 and 20261222060100. All four
 * private.scholarship_tracking uses profile and marketplace listing foreign keys as a composite primary key. The first safety flag timestamp survives retries. Outcomes are self-reported and private.
 
 Keep execution revoked on rollback. Preserve history and reconcile retention and existing portal design before enabling access. See [test scope](ENGINEERING/PRIVATE_SCHOLAR_LIFECYCLE.md).
+
+### Private plan revisions and credential excerpts · December 21, 2026
+
+Playbook Engineering owns migration 20261222070000. Keep both functions disabled for runtime roles until privacy and release review. Both private tables use RLS with no client policies. Direct grants and function EXECUTE are revoked from PUBLIC, anon, authenticated and service_role. Only the disposable test grants temporary access and rolls it back.
+
+* private.goal_revisions has a profile foreign key and a composite owner and revision primary key. Restores reference that same owner's history and create a new revision. private.goal_history serializes explicit saves by actor and rejects stale revisions. Its read projection omits the owner ID.
+* private.resume_copies uses a UUID primary key, profile foreign key and an owner and expiry index. The credential ID array preserves selection order. private.resume_copy checks ownership and current standing at creation and again before returning the frozen sections. An expired or withdrawn ID cannot retrieve content. Requesting erasure withdraws access and records the first request time. This never certifies deletion or recalls prior exports.
+
+The Journey comparison still clears on reload until account integration. No new download URL or runtime grant. Preserve records and keep access disabled for rollback. See [scope and release limits](ENGINEERING/SCHOLAR_PLANNING.md).
