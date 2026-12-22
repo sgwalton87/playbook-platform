@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 
 type Evidence = {items:{title:string;issuedAt:string}[];more:boolean};
-export default function CurrentEvidence({owner,achievement,title}:{owner:string;achievement:string;title:string}) {
+type Props = {owner:string;achievement:string;title:string};
+
+export default function CurrentEvidence(props: Props) {
+  // Key the result lifecycle to the record being read, not its display title.
+  return <EvidenceCheck key={JSON.stringify([props.owner, props.achievement])} {...props} />;
+}
+
+function EvidenceCheck({owner,achievement,title}: Props) {
   const [result,setResult]=useState<Evidence|"loading"|"error">();
   const pending=useRef<AbortController|null>(null);
   useEffect(()=>{

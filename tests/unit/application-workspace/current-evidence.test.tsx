@@ -20,6 +20,24 @@ it("drops the last decision on retry and hides stale results on failure",async()
   expect(read.mock.calls[2][1].cache).toBe("no-store");
 });
 
+it("discards a displayed result when selecting another achievement with the same title",async()=>{
+  const read=vi.fn()
+    .mockResolvedValueOnce(Response.json({items:[{title:"School service award",issuedAt:"2026-01-01"}]}))
+    .mockResolvedValueOnce(Response.json({items:[{title:"Neighborhood service award",issuedAt:"2026-02-01"}]}));
+  vi.stubGlobal("fetch",read);
+  const {rerender}=render(<CurrentEvidence owner="owner" achievement="school" title="Service"/>);
+  fireEvent.click(screen.getByRole("button",{name:"Check evidence for Service"}));
+  await screen.findByText(/School service award/);
+  rerender(<CurrentEvidence owner="owner" achievement="neighborhood" title="Service"/>);
+  expect(screen.queryByText(/School service award/)).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Check evidence for Service"}));
+  expect(await screen.findByText(/Neighborhood service award/)).toBeTruthy();
+  expect(read.mock.calls.map(([url]) => url)).toEqual([
+    "/api/record/evidence?achievement=school",
+    "/api/record/evidence?achievement=neighborhood",
+  ]);
+});
+
 it("checks identity on every request and strips private issuer fields",async()=>{
   const id=crypto.randomUUID();
   const get=(owner:string)=>GET(new Request("https://example.org/api/record/evidence?achievement="+id,
