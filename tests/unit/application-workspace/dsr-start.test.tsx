@@ -5,7 +5,7 @@ const rpc=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/supabaseClient",()=>({supabase:{rpc}}));
 afterEach(()=>{cleanup();rpc.mockReset();});
 it("checks without submitting until confirmed",async()=>{
-  rpc.mockResolvedValueOnce({data:{state:null}}).mockResolvedValueOnce({data:{reference:"1234abcd",state:"Open"}});
+  rpc.mockResolvedValueOnce({data:{state:null,reference:null}}).mockResolvedValueOnce({data:{reference:"1234abcd",state:"Open"}});
   render(<RecordStart owner="learner"/>);
   expect(screen.getByRole("heading").textContent).toContain("Digital Scholar Record");
   expect(screen.getByText("MY DSR")).toBeTruthy();

@@ -16,10 +16,11 @@ export default function RecordStart({owner}:{owner:string}) {
     if (status==="busy") return;
     setStatus("busy");
     try {
-      const {data,error}=await supabase.rpc("dsr_review",{expected_owner:owner,submit_request:submit});
-      if(error || !data) throw new Error();
+      const {data:result,error}=await supabase.rpc("dsr_review",{expected_owner:owner,submit_request:submit});
+      const data:unknown=result;
+      if(error || !data || typeof data!=="object" || !("state" in data) || !("reference" in data)) throw new Error();
       if (!submit && data.state===null) { setStatus("ready"); return; }
-      if (!["Open","In progress","Resolved"].includes(data.state) || !/^[0-9a-f]{8}$/.test(data.reference)) throw new Error();
+      if (typeof data.state!=="string" || typeof data.reference!=="string" || !["Open","In progress","Resolved"].includes(data.state) || !/^[0-9a-f]{8}$/.test(data.reference)) throw new Error();
       setReference(data.reference);
       setStatus(data.state==="Resolved"?"closed":"pending");
     } catch { setStatus("unavailable"); }

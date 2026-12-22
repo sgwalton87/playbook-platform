@@ -165,7 +165,7 @@ export default function NILMediaKitPage() {
         requested_packet:packet, requested_expires_at:expiresAt,
       });
       if (problem) {
-        setError(problem.code==="42501" ? "Sign in and complete your learner profile before sharing." :
+        setError("code" in problem && problem.code==="42501" ? "Sign in and complete your learner profile before sharing." :
           "We couldn’t create your link. Check your saved links below before trying again.");
         return;
       }
