@@ -29,4 +29,20 @@ export async function assertCareerExport(page: Page) {
   await menu.getByRole("button", { name: "Undo choice" }).click();
   await expect(menu.getByText("Current choice: Stylist", { exact: true })).toBeVisible();
   await expect(menu.getByLabel("Current goal text")).toHaveCount(0);
+  await menu.getByLabel("Career path 1", {exact:true}).fill("Custom studio apprenticeship");
+  for (const evidence of ["Portfolio review", "Mentor interview"]) {
+    await menu.getByLabel("Evidence to gather 1", {exact:true}).fill(evidence);
+    await menu.getByLabel("First step 1", {exact:true}).fill("Prepare for " + evidence);
+    await menu.getByLabel("Add option 1 to my goals").click();
+    await expect(menu.locator("[data-career-evidence]")).toContainText("No verified skill claimed");
+  }
+  for (const [action,expected,excluded] of [["Undo","Portfolio review","Mentor interview"],["Redo","Mentor interview","Portfolio review"]]){
+    await menu.getByRole("button",{name:action+" choice"}).click();
+    await menu.getByRole("button",{name:"Preview goal (PDF)"}).click();
+    await expect(dialog).toContainText(action==="Undo"?"Plan version 3":"Plan version 4");
+    await expect(dialog).toContainText("Prepare for "+expected);
+    await expect(dialog).not.toContainText(excluded);
+    await expect(dialog).toContainText("No verified skill claimed");
+    await dialog.getByText("Close",{exact:true}).click();
+  }
 }
