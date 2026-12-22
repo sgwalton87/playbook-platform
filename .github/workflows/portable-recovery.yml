@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 22
     env:
+      NEXT_PUBLIC_HCAPTCHA_SITE_KEY: '10000000-ffff-ffff-ffff-000000000001'
       NEXT_TELEMETRY_DISABLED: '1'
       SUPABASE_TELEMETRY_DISABLED: '1'
     steps:
@@ -41,6 +42,13 @@ jobs:
           node_modules/.bin/next dev --webpack --hostname 127.0.0.1 > /tmp/m16-next.log 2>&1 &
           for i in {1..60}; do if curl -s -o /dev/null http://127.0.0.1:3000/api/record/export; then break; fi; sleep 1; done
           M16_ADMIN="$SERVICE_ROLE_KEY" node scripts/portable-recovery.mjs || { grep -E 'Error:|GET /api/record|POST /api/record' /tmp/m16-next.log | tail -12; exit 1; }
+      - name: Test isolated storage disposition and incomplete receipts
+        if: success() || failure()
+        run: |
+          source /tmp/m16.env
+          test "$API_URL" = http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" M16_ADMIN="$SERVICE_ROLE_KEY" node scripts/isolated-disposition.mjs
+          node_modules/.bin/vitest run scripts/audits/erasure-reconciliation.test.mjs
       - name: Desktop and phone idle-session lock
         if: success() || failure()
         run: |
@@ -54,7 +62,7 @@ jobs:
           echo "::add-mask::$PBOS_ACCEPTANCE_PASSWORD"
           node_modules/.bin/playwright install chromium
           curl -s -o /dev/null "$PLAYWRIGHT_BASE_URL/login"
-          node_modules/.bin/playwright test tests/acceptance/pbos-session-timeout.spec.ts --project=chromium --trace off --reporter=line
+          node_modules/.bin/playwright test tests/acceptance/pbos-session-timeout.spec.ts tests/acceptance/private-portability.spec.ts --project=chromium --trace off --reporter=line
       - name: Self-hosted Auth provider and rollback
         if: success() || failure()
         run: |

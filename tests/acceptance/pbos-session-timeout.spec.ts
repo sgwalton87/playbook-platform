@@ -1,3 +1,4 @@
+import {solveLocalCaptcha} from "./helpers/solveLocalCaptcha";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import AxeBuilder from "@axe-core/playwright";
 import { createClient } from "@supabase/supabase-js";
@@ -16,8 +17,10 @@ async function login(page: Page, email: string, password: string): Promise<void>
   await page.goto("/login");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
+  await solveLocalCaptcha(page);
   await page.getByRole("button", { name: "Log In", exact: true }).click();
-  await page.waitForURL(/\/dashboard/);
+  await page.waitForURL(/\/dashboard/,{timeout:30000});
+  await page.waitForFunction(()=>!!localStorage.getItem('playbook:last-session-activity'));
 }
 
 async function advanceToWarning(page: Page): Promise<void> {
