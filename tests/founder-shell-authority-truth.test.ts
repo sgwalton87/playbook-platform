@@ -14,15 +14,15 @@ describe("Founder and shell authority audit", () => {
   });
 
   it("server-gates Founder and the entire Studio route tree", () => {
-    expect(read("app/founder/layout.tsx")).toContain("requirePlatformOperator()");
-    expect(read("app/studio/layout.tsx")).toContain("requirePlatformOperator()");
+    expect(read("app/founder/layout.tsx")).toContain("requirePlatformOperator({ requireActive: true })");
+    expect(read("app/studio/layout.tsx")).toContain("requirePlatformOperator({ requireActive: true })");
   });
 
   it("does not let the URL impersonate another role navigation", () => {
     const shell = read("components/shell/UnifiedAppShell.tsx");
     expect(shell).not.toContain("ROUTE_ROLE_PREVIEWS");
     expect(shell).not.toContain("previewRole");
-    expect(shell).toContain("getRoleNavigation(profile?.profile_mode, profile?.role, profile?.is_admin === true");
+    expect(shell).toContain("getRoleNavigation(profile?.profile_mode, profile?.is_active === true ? profile.role : undefined, profile?.is_admin === true");
     expect(shell).toContain("avatar_url,role,profile_mode,is_admin,is_active");
     expect(shell).toContain("isPlatformOperatorRole(profile?.role)");
   });
@@ -34,6 +34,7 @@ describe("Founder and shell authority audit", () => {
     expect(founder).not.toContain('value="Active"');
     expect(studio).not.toContain('build: "Green"');
     expect(studio).not.toContain('sentinel: "Healthy"');
+    expect(read("components/studio/StudioHeader.tsx")).not.toContain("🟢");
     expect(studio).toContain('build: "Not connected"');
   });
 });

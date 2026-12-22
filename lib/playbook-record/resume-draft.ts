@@ -3,9 +3,10 @@ export type Entry = {
   key: string;
   title: string;
   date: string;
+  courseSlug?: string;
   origin: "Saved achievement" | "Playbook Learning";
 };
-type Source = {sourceId?: unknown; title?: unknown; name?: unknown; issuedAt?: unknown; savedAt?: unknown};
+type Source = {courseSlug?: unknown; sourceId?: unknown; title?: unknown; name?: unknown; issuedAt?: unknown; savedAt?: unknown};
 type Snapshot = {version?: unknown; achievements?: Source[]; credentials?: Source[]};
 
 export function evidenceRows(data: Snapshot): Entry[] {
@@ -26,6 +27,7 @@ export function evidenceRows(data: Snapshot): Entry[] {
       if (seen.has(key)) throw new Error("Ambiguous Record source");
       seen.add(key);
       rows.push({key, title:title.replace(/\s+/g," ").trim(), date,
+        courseSlug:course && typeof row.courseSlug==="string" ? row.courseSlug.trim() || undefined : undefined,
         origin:course ? "Playbook Learning" : "Saved achievement"});
     }
   }

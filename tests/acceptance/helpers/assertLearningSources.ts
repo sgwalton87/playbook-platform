@@ -68,7 +68,7 @@ export async function assertLearningSources(page: Page, admin: SupabaseClient, r
       return;
     }
     expect(data.requirements).toContainEqual({sourceId:own.ag_progress, subject:slug, yearsCompleted:0, yearsRequired:2});
-    expect(data.credentials).toContainEqual({sourceId:own.learning_credentials, name:"Practice certificate", issuedAt:expect.any(String)});
+    expect(data.credentials).toContainEqual({sourceId:own.learning_credentials, courseSlug:slug, name:"Practice certificate", issuedAt:expect.any(String)});
     expect(data.badges).toContainEqual({sourceId:own.achievement_badges, name:"Practice badge"});
   }
 

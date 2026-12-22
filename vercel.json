@@ -21,6 +21,7 @@
       "agent/pbos-queue-*": false,
       "fix/room-active-dec20": false,
       "fix/back-office-login-dec20": false,
+      "fix/operator-recovery-dec21": false,
       "feat/office-dec20": false,
       "dot/scholarship-deadline-readiness-20261218": false,
       "main": false,

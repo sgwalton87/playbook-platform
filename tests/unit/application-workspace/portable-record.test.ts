@@ -19,6 +19,13 @@ function setup(mode="normal"){
           [] : [{id:"parent",summary:"Saved",updated_at:"t1"}]});
         if(mode==="missing" && table==="achievement_badges")return resolve({error:true});
         const common={id:"x",notes:"private",evidence:"private",activity_name:"Music",total_hours:0};
+        if(table==="learning_credentials" && mode==="same-title"){
+          const cases=["leadership-one","leadership-two"].map((course_slug,i)=>({
+            id:String(i),credential_name:"Leadership",issued_at:"2026-08-01",course_slug,
+            evidence:"private",issuer:"unverified",user_id:"owner",
+          }));
+          return resolve({data:cases.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>fields.includes(key))))});
+        }
         if(table==="student_activities" && mode==="legacy-hours"){
           const rows=[
             {id:"a",activity_name:"Legacy service",total_hours:null,volunteer_hours:4.5},
@@ -77,4 +84,13 @@ it("never exports a newly signed-in account into the previous account view",asyn
   expect(result.status).toBe(403);
   expect(filters).toHaveLength(0);
   expect(result.headers.has("content-disposition")).toBe(false);
+});
+
+it("distinguishes same-day credentials without disclosing raw evidence or inventing an issuer",async()=>{
+  const filters=setup("same-title");
+  const data=await (await get()).json();
+  expect(filters).toContain("learning_credentials.user_id=owner");
+  expect(data.credentials).toEqual(["leadership-one","leadership-two"].map((courseSlug,i)=>({
+    sourceId:String(i),name:"Leadership",issuedAt:"2026-08-01",courseSlug,
+  })));
 });

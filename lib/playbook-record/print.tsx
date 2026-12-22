@@ -9,7 +9,7 @@ export function scholarSections(record:{summary?:string|null;achievements?:Field
     {title:"Achievements",lines:(record.achievements??[]).map(a=>join(a.title,a.category,a.savedAt?.toString().slice(0,10),a.description))},
     {title:"Activities",lines:(record.activities??[]).map(a=>join(a.name,a.hours==null?null:a.hours+" hours"))},
     {title:"A-G progress",lines:(record.requirements??[]).map(a=>join(a.subject,(a.yearsCompleted??"—")+" of "+(a.yearsRequired??"—")+" years"))},
-    {title:"Credentials",lines:(record.credentials??[]).map(a=>join(a.name,a.issuedAt?.toString().slice(0,10)))},
+    {title:"Credentials",lines:(record.credentials??[]).map(a=>join(a.name,a.issuedAt?.toString().slice(0,10),a.courseSlug))},
     {title:"Badges",lines:(record.badges??[]).map(a=>String(a.name??"Untitled badge"))}
   ].filter(s=>s.lines.length);
 }

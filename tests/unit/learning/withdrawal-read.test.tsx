@@ -48,7 +48,7 @@ it("keeps an aspiration separate from owner evidence and drops withdrawn proof o
   }];
   mock.rows.achievement_badges = [{ id: "badge", badge_name: "Graduate" }];
   const active = await read();
-  expect(active.credentials).toEqual([{ sourceId: "cert", name: "Budget basics", issuedAt: "2026-12-21" }]);
+  expect(active.credentials).toEqual([{ sourceId: "cert", courseSlug: "budget", name: "Budget basics", issuedAt: "2026-12-21" }]);
   expect(active.badges).toEqual([{ sourceId: "badge", name: "Graduate" }]);
   const view = render(<Certificates />);
   expect(await screen.findByText("Verified completion")).toBeTruthy();
