@@ -3,10 +3,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import MorningReview from "@/app/admin/morning-review/MorningReview";
 import { github, type Report } from "@/lib/morning-review/report";
 
-const report:Report={checkedAt:Date.now(),limited:false,drafts:2,
+const report={checkedAt:Date.now(),limited:false,drafts:2,
   activity:{scheduled:4,manual:1,other:0,running:0,failed:1,latest:100},
   items:[{number:99,title:"Sample",topic:"currency-and-rewards",sha:"a".repeat(40),
-    status:"Ready for review",checks:[{name:"validate",state:"passed"}],request:null}]};
+    status:"Ready for review",checks:[{name:"validate",state:"passed"}],request:null}]} satisfies Report;
 afterEach(cleanup);
 it("links to the run, handles clipboard denial and withdraws stale approval text",async()=>{
   const original=Object.getOwnPropertyDescriptor(navigator,"clipboard");
@@ -34,7 +34,7 @@ it("restores only fresh links and review actions after a failed or expired repor
   view.rerender(<MorningReview report={report} now={now} commit={null}/>);
   expect(screen.queryByText("Inspect latest run")).toBeNull();
   expect(screen.queryByText("Copy approval")).toBeNull();
-  const fresh={...report,checkedAt:now,activity:{...report.activity,latest:101}};
+  const fresh:Report={...report,checkedAt:now,activity:{...report.activity,latest:101}};
   view.rerender(<MorningReview report={fresh} now={now} commit={null}/>);
   expect(screen.getByText("Inspect latest run").getAttribute("href")).toBe(github+"/actions/runs/101");
   expect(screen.getByText("Copy approval")).toBeTruthy();
