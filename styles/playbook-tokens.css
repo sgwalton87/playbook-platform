@@ -219,8 +219,19 @@
 @media (max-width: 900px) {
   .playbook-app-shell { display: block !important; padding-bottom: calc(var(--pb-mobile-nav-height) + env(safe-area-inset-bottom)); }
   .playbook-sidebar, .playbook-topbar { display: none; }
+  .playbook-mobile-header .playbook-signout {
+    width: auto;
+    margin: 0 0 0 auto;
+    flex: none;
+  }
+  .playbook-mobile-header .playbook-brand {
+    flex: 1 0 136px;
+    overflow-wrap: anywhere;
+  }
   .playbook-mobile-header {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     position: sticky;
     top: 0;
     z-index: 25;
