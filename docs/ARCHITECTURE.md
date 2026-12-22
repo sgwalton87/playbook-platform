@@ -247,6 +247,10 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
+### Transcript PDF · December 22, 2026
+
+Playbook OS Engineering maintains [the transcript download](../app/api/record/transcript/route.ts). The Save or print menu submits a native POST with a matching owner and an inline or attachment mode. The server uses the authenticated learner's ID for all reads and checks onboarding and role before reading and again before responding. It streams no raw evidence to the browser. PDF and text responses are private and uncached. Invalid mode returns 400, missing session 401, mismatched owner or role 403 and failed reads or rendering 503. [Route tests](../tests/unit/application-workspace/transcript-pdf.test.ts) exercise the renderer with isolated data.
+
 ### Verification response privacy · December 20, 2026
 
 Playbook OS Engineering maintains [the verification API](../app/api/admin/verification/route.ts) for the authenticated reviewer queue and decisions. GET and PATCH use the caller’s session and existing review functions. The route sets private, no-store and nosniff on JSON results, including denials. It returns controlled messages for database errors and rejects malformed JSON before calling the review function. Brand Partner decisions still require the dedicated communication workflow. [Response tests](../tests/unit/verification-review/response-privacy.test.ts) cover both methods with isolated session and database substitutes.

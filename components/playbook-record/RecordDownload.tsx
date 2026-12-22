@@ -89,7 +89,7 @@ function OwnerDownload({owner,learning}: Options) {
   return <>
     <button type="button" disabled={busy} onClick={download}
       style={{background:"var(--pb-navy)",color:"white",fontWeight:750,padding:"13px 18px",borderRadius:10}}>
-      {busy ? "Preparing…" : learning ? "Download A–G progress, credentials and badges (JSON)" : "Download my Record (JSON)"}
+      {busy ? "Preparing…" : learning ? <>Export data for another app (JSON)<small>A–G progress, credentials and badges.</small></> : "Download my Record (JSON)"}
     </button>
     <p role="status">{status}</p>
     {url && <a href={url} download={filename}>Save prepared file again</a>}

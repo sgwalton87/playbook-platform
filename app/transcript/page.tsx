@@ -103,10 +103,23 @@ export default function TranscriptPage() {
     <PlaybookPage>
       <div className={styles.page} data-testid="transcript-journey" data-visual-canon="PGTR-001">
         <PlaybookHero eyebrow="My academic record" title="Transcript" subtitle={details.filter(Boolean).join(" · ")}>
-          {!failed && !loading && <div className={styles.actions}>
-            <button type="button" onClick={() => window.print()}>Print / Save PDF</button>
-            {owner && <RecordDownload owner={owner} learning/>}
-          </div>}
+          {!failed && !loading && owner && (
+            <details className={styles.actions}>
+              <summary>Save or print</summary>
+              <form action="/api/record/transcript" method="post">
+                <input type="hidden" name="owner" value={owner} />
+                <button name="mode" value="inline" type="submit">
+                  Open PDF to print or share
+                  <small>On iPhone, tap Share, then Save to Files or Print.</small>
+                </button>
+                <button name="mode" value="attachment" type="submit">
+                  Download PDF
+                  <small>Save an unofficial copy of your transcript.</small>
+                </button>
+              </form>
+              <RecordDownload owner={owner} learning/>
+            </details>
+          )}
         </PlaybookHero>
         <div className={styles.content}>
           <div className={styles.upload}>
