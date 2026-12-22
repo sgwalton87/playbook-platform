@@ -19,8 +19,8 @@ export default function ResumeEvidence({owner}: {owner:string}) {
     function clear() {
       pending.current?.abort();
       close.current?.(); close.current = null;
-      setRows([]); setOrder([]); setAccepted([]); setCandidate("");
-       setBusy(false); setStatus("Reload your evidence to continue.");
+      setRows([]); setOrder([]); setAccepted([]); setCandidate(""); setBusy(false);
+      setStatus("Reload your evidence to continue.");
     }
     window.addEventListener("pagehide",clear);
     document.addEventListener("visibilitychange",clear);
@@ -38,6 +38,7 @@ export default function ResumeEvidence({owner}: {owner:string}) {
     const request = new AbortController();
     pending.current = request;
     setBusy(true); setCandidate(""); setStatus("Checking your Record…");
+    let shouldRender = false;
     try {
       const response = await fetch("/api/record/export",{
         headers:{"x-record-owner":owner,"x-record-purpose":"resume"},cache:"no-store",signal:request.signal,
@@ -63,24 +64,29 @@ export default function ResumeEvidence({owner}: {owner:string}) {
 
       setStatus(changed ? "Evidence changed. Review your updated draft before previewing." :
         fresh.length ? "Current Record loaded. Only selected items appear in your draft." : "No current items to include.");
-      if (preview && !changed && selected.length) {
-        const { makePdf } = await import("@/lib/playbook-record/print");
-        if (request.signal.aborted) return;
-        const title = "Résumé";
-        const sections = [{title:"My draft",lines:draft.split("\n")}];
-        const note = "Personal draft   /   Review before sharing";
-        const blob = await makePdf(title,sections,note);
-        if (!request.signal.aborted)
-          close.current = previewFile(blob,"playbook-resume.pdf",{title,sections,note},()=>!request.signal.aborted);
-      }
+      shouldRender = preview && !changed && selected.length>0;
     } catch {
       if (!request.signal.aborted) {
         setOrder([]); setRows([]); setAccepted([]);
         setStatus("Unable to confirm your Record. Reload before previewing.");
       }
     } finally {
-      if (!request.signal.aborted) setBusy(false);
+      if (!shouldRender && !request.signal.aborted) setBusy(false);
     }
+    if (!shouldRender || request.signal.aborted) return;
+    const title = "Résumé";
+    const sections = [{title:"My draft",lines:draft.split("\n")}];
+    const note = "Personal draft   /   Review before sharing";
+    await import("@/lib/playbook-record/print").then(async ({makePdf})=>{
+      if (request.signal.aborted) return;
+      const blob = await makePdf(title,sections,note);
+      if (!request.signal.aborted)
+        close.current = previewFile(blob,"playbook-resume.pdf",{title,sections,note},()=>!request.signal.aborted);
+    }).catch(()=>{
+      if (!request.signal.aborted) setStatus("Your selection is still here. We couldn’t prepare the PDF. Try previewing again.");
+    }).finally(()=>{
+      if (!request.signal.aborted) setBusy(false);
+    });
   }
   function choose(next:string[]) {
     setCandidate(""); setOrder(next);

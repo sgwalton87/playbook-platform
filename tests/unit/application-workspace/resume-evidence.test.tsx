@@ -120,3 +120,16 @@ it("drops unverifiable completions and preserves the issuer and distinct source 
   await screen.findByText(/Evidence changed/);
   expect(pdf).not.toHaveBeenCalled();
 });
+
+it("keeps the selected evidence and accepted wording after a PDF rendering error",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json(data)));
+  pdf.mockRejectedValueOnce(new Error("PDF unavailable"));
+  render(<ResumeEvidence owner="one"/>);
+  fireEvent.click((await load())[2]);
+  click("Suggest wording");click("Use wording");
+  click("Recheck and preview PDF");
+  await screen.findByText(/Your selection is still here/);
+  expect(screen.getByText(/I completed/).textContent).toContain("Budgeting");
+  click("Recheck and preview PDF");
+  await waitFor(()=>expect(pdf).toHaveBeenCalledTimes(2));
+});
