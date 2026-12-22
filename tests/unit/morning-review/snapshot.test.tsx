@@ -25,3 +25,10 @@ it("links to the run, handles clipboard denial and withdraws stale approval text
     else Reflect.deleteProperty(navigator,"clipboard");
   }
 });
+
+it("withdraws the PDF option when the snapshot expires", () => {
+  const view = render(<MorningReview report={report} now={report.checkedAt} commit={null}/>);
+  expect(screen.getByText("Prepare summary PDF")).toBeTruthy();
+  view.rerender(<MorningReview report={report} now={report.checkedAt+25*60000} commit={null}/>);
+  expect(screen.queryByText("Prepare summary PDF")).toBeNull();
+});

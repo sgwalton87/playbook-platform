@@ -7,7 +7,7 @@ This document defines the release lifecycle for Playbook OS from development thr
 Owned by Playbook OS Engineering. Product owns launch scope and release notes; Engineering owns technical readiness, deployment, and rollback execution.
 
 ## Last Updated
-July 23, 2026
+December 21, 2026
 
 ## Related Documents
 - Constitution: [../CODEX.md](../CODEX.md)
@@ -37,6 +37,16 @@ Use the smallest reliable test set for the change plus release gates for product
 | Domain logic | Lint, build, targeted unit tests, representative workflow tests |
 | API | Lint, build, request validation checks, permission checks, error checks |
 | Database | Migration review, RLS review, affected route/API checks |
+
+### Back Office export checklist
+
+Follow the [operator guide](BACK_OFFICE_EXPORTS.md) on the exact protected candidate. Preview shares production data. Use the participating support operator and record only sanitized evidence.
+
+- [ ] On an iPhone, check the in-app browser and Safari. Cancel sharing first, then use **Share or save to Files** where offered. Reopen each saved file in Files and compare its contents. Record the browser, device, commit, time and result for each format.
+- [ ] Compare CSV totals and role rows with the displayed page. Check the copy fallback, quoting and exclusion of names, contact details and private references.
+- [ ] Check that **Prepare summary PDF** exports the current queue summary. Check **Print full page** separately. Expired or missing snapshots must offer no summary download.
+- [ ] In an isolated fixture, revoke operator access during a report refresh. Verify that rows, CSV text and share controls disappear, the old file URL is revoked and a late response cannot restore it. Background and resume the page. A denied read must keep exports hidden. Recheck the Morning Review route under denied access.
+- [ ] Record hosted revocation separately with authorized participants. Do not change a live administrator to simulate denial. Track untested cases as pending. If export scope or access fails, hold promotion and retain the prior compatible deployment.
 
 ## Build
 Run `npm run build` before merging production-impacting changes. Build failures must be fixed before release unless caused by a documented environment limitation outside the repository.

@@ -1,10 +1,17 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import Office from "@/app/admin/Office";
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabaseClient", () => ({ supabase: { rpc } }));
-afterEach(() => { cleanup(); rpc.mockReset(); });
+const revoke = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = () => "blob:summary";
+    static revokeObjectURL = revoke;
+  });
+});
+afterEach(() => { cleanup(); rpc.mockReset(); revoke.mockClear(); vi.unstubAllGlobals(); });
 
 const snapshot = {
   data: {
@@ -19,6 +26,7 @@ function expectRecordsHidden() {
   expect(screen.queryByText("36")).toBeNull();
   expect(screen.queryByText("Claim case")).toBeNull();
   expect(document.querySelector("a[download]")).toBeNull();
+  expect(screen.queryByLabelText("Report CSV")).toBeNull();
 }
 
 for (const area of ["reports", "people", "support"]) {
@@ -35,11 +43,13 @@ for (const area of ["reports", "people", "support"]) {
 
       render(<Office area={area} finance={false} />);
       expect(await screen.findByText("Example row")).toBeTruthy();
+      if (area === "reports") await screen.findByText(/Download totals/);
       expect(Boolean(document.querySelector("a[download]"))).toBe(area === "reports");
       expect(Boolean(screen.queryByText("Claim case"))).toBe(area === "support");
 
       const refresh = screen.getByRole("button", { name: "Refresh" });
       fireEvent.click(refresh);
+      if (area === "reports") expect(revoke).toHaveBeenCalledWith("blob:summary");
       expectRecordsHidden();
       fireEvent.click(refresh);
       expect(await screen.findByRole("alert")).toBeTruthy();
@@ -84,6 +94,7 @@ it("keeps the revocation notice and removes the report download on permission de
   });
   render(<Office area="reports" finance={false} />);
   await screen.findByText("Example row");
+  await screen.findByText(/Download totals/);
   expect(document.querySelector("a[download]")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   expect((await screen.findByRole("alert")).textContent).toContain("Records unavailable");
@@ -164,4 +175,16 @@ it("pauses support on pagehide and never replays a case on history restore", asy
   expect(commands).toHaveLength(2);
   expect(commands[1][1].command.requestId).toBe(commands[0][1].command.requestId);
   expect(screen.queryByDisplayValue("Private request")).toBeNull();
+});
+
+it("offers a native file share, retains CSV on cancellation and never reports a successful save", async () => {
+  const share = vi.fn().mockRejectedValue(new DOMException("Canceled", "AbortError"));
+  vi.stubGlobal("navigator", { canShare: () => true, share });
+  rpc.mockResolvedValueOnce(snapshot);
+  render(<Office area="reports" finance={false} />);
+  fireEvent.click(await screen.findByText("Share or save to Files"));
+  expect(await screen.findByText("Sharing canceled.")).toBeTruthy();
+  expect(share.mock.calls[0][0].files[0].name).toBe("playbook-summary.csv");
+  expect((screen.getByLabelText("Report CSV") as HTMLTextAreaElement).value).not.toContain("example1");
+  expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("blob:summary");
 });

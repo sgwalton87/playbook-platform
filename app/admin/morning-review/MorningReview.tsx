@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import SummaryPdf from "./SummaryPdf";
 import Image from "next/image";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import { approvalText, github, reviewer, type Report, type Review } from "@/lib/morning-review/report";
@@ -92,7 +93,8 @@ export default function MorningReview({report,now,commit}:{report:Report|null;no
         <li>In <strong>Review changes</strong>, choose <strong>Approve</strong> only after verification. Choose <strong>Request changes</strong> if a correction is needed.</li>
       </ol></details>
       <button onClick={()=>window.location.reload()}>Refresh report</button>{" "}
-      <button onClick={()=>window.print()}>Print or save PDF</button>
+      <button onClick={()=>window.print()}>Print full page</button>{" "}
+      {report && !stale && <div className={styles.exportControls}><SummaryPdf key={report.checkedAt} report={report}/></div>}
     </section>
     {report?.limited && <p>Showing five recent changes. <a href={github+"/pulls"}>See all pull requests</a></p>}
     <div className={styles.grid}>{report?.items.map(item=><ReviewCard key={item.sha+item.number} item={item} stale={stale}/>)}</div>
