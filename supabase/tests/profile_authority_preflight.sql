@@ -216,4 +216,12 @@ from target \gset
 DO $$ BEGIN RAISE EXCEPTION 'Certification assertion failed; see diagnostic above.'; END $$;
  \endif
 
+\if :{?HOST}
+select :'HOST' = '127.0.0.1' as local_profile_fixture \gset
+\if :local_profile_fixture
+set local test.local_profile_preflight = 'yes';
+\ir returning_profile_confirmation.sql
+\endif
+\endif
+
 rollback;

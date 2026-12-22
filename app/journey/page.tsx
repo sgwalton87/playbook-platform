@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import PlanningPractice, { CareerPay } from "@/components/journey/PlanningPractice";
+import { snapshotCareerPlan, type CareerPlan } from "@/components/journey/careerPlan";
+import { useRef, useState } from "react";
 
+import SectionPdf from "@/components/playbook-record/SectionPdf";
 import FirstJourney from "@/components/journey/FirstJourney";
 
 export default function JourneyPage() {
@@ -18,16 +21,18 @@ const careerFields = ["Career path", "Why it interests me", "Evidence to gather"
 
 function CareerComparison() {
   const [paths, setPaths] = useState(() => [["", "", "", ""], ["", "", "", ""]]);
-  const [history, setHistory] = useState<string[][]>([]);
+  const [history, setHistory] = useState<CareerPlan[]>([]);
+  const nextRevision = useRef(1);
   const [cursor, setCursor] = useState(-1);
-  const current = history[cursor];
+  const plan = history[cursor];
+  const current = plan && [plan.path, plan.motivation, plan.evidence, plan.firstStep];
   const embedded = typeof window !== "undefined" && window.self !== window.top;
   const [showExport, setShowExport] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
-  const evidencePlan = current && (current[2].trim().length > 0)
+  const evidencePlan = plan?.evidence
     ? "Evidence gathering is planned."
     : "The student needs to add an evidence gathering step.";
-  const goalNotice = "Career aspiration · No verified skill claimed. " + evidencePlan;
+  const goalNotice = `Plan version ${plan?.revision} · Career aspiration · No verified skill claimed. ${evidencePlan}`;
   const goalText = current ? "Career exploration draft\n" + goalNotice + "\n\n" + current
     .map((value, i) => value && careerFields[i] + "\n" + value).filter(Boolean).join("\n\n") : "";
   const names = paths.map((path) => path[0].trim().toLowerCase());
@@ -47,22 +52,9 @@ function CareerComparison() {
 
   function choose(path: string[]) {
     if (!ready) return;
-    const next = [path.map((value) => value.trim())];
+    const next = snapshotCareerPlan(path, nextRevision.current++);
     setHistory(history.slice(0, cursor + 1).concat(next));
     displayGoal(cursor + 1);
-  }
-
-  function downloadGoal() {
-    setShowExport(true);
-    const blob = new Blob([goalText], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "career-goal.txt";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   async function copyGoal() {
@@ -102,12 +94,14 @@ function CareerComparison() {
                     onChange={(event) => setPaths(paths.map((row, r) => r !== index ? row : row.map((value, c) => c === field ? event.target.value : value)))} />
                 </label>
               ))}
+              <CareerPay career={path[0]} />
               <button type="button" aria-label={"Add option " + (index + 1) + " to my goals"} aria-describedby="goal-guidance"
                 style={{ ...careerButton, width: "100%", background: ready ? "#9a3412" : "#475569", color: "white" }}
                 disabled={!ready} onClick={() => choose(path)}>Add to my goals ↓</button>
             </fieldset>
           ))}
         </div>
+        <PlanningPractice />
         <p id="goal-guidance">{ready ? "Add either option to see it below. Edit a path and add it again to keep a new version." : "Enter a different name in each Career path field to enable both buttons. The other fields are optional."}</p>
         {duplicate && <p role="alert">Enter two different career paths.</p>}
         <div style={{ background: "#fff7ed", padding: 16, marginTop: 18, borderRadius: 16, overflowWrap: "anywhere" }}>
@@ -115,8 +109,8 @@ function CareerComparison() {
           {history.length > 0 && (
             <ol aria-label="Goal history" style={{ paddingLeft: 24 }}>
               {history.map((entry, i) => (
-                <li key={i} aria-current={i === cursor ? "true" : undefined}>
-                  {entry[0]}{i === cursor ? " (current)" : i > cursor ? " (undone)" : ""}
+                <li key={entry.revision} aria-current={i === cursor ? "true" : undefined}>
+                  Version {entry.revision} · {entry.path}{i === cursor ? " (current)" : i > cursor ? " (undone)" : ""}
                 </li>
               ))}
             </ol>
@@ -127,16 +121,12 @@ function CareerComparison() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <button type="button" style={careerButton} disabled={cursor < 0} onClick={() => displayGoal(cursor - 1)}>Undo choice</button>
             <button type="button" style={careerButton} disabled={cursor + 1 >= history.length} onClick={() => displayGoal(cursor + 1)}>Redo choice</button>
-            {current && !embedded && (
-              <button type="button" onClick={downloadGoal} style={{ ...careerButton, background: "#071a35", color: "#fff" }}>
-                Download goal (.txt)
-              </button>
-            )}
+            {current && <SectionPdf label="Preview goal" draftTitle="My career goal" summary={goalText}/>}
             {current && !embedded && <button type="button" style={careerButton} aria-expanded={showExport}
               onClick={() => setShowExport(!showExport)}>{showExport ? "Hide goal text" : "Show text to copy"}</button>}
           </div>
           {current && embedded && (
-            <p>This embedded preview can block downloads. Copy your goal here. For a .txt file, open the preview in your browser before entering your goals.</p>
+            <p>This embedded preview can block downloads. Copy your goal here. To save a PDF, open the page in your browser.</p>
           )}
           {current && (showExport || embedded) && (
             <div style={{ marginTop: 14 }}>

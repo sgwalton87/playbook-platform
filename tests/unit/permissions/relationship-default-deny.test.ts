@@ -9,6 +9,7 @@ describe("relationship default-deny policy", () => {
     "district_admin",
     "college_recruiter",
     "college_admissions",
+    "brand_partner",
     "community_partner",
     "university_partner",
     "employer_partner",

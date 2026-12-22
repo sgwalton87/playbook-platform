@@ -1,0 +1,27 @@
+# M09 · Erasure and retention decision v1 · 19 December 2026
+
+Release candidate for Privacy and independent review. No change to the published notice or production data. Adopt verified, purpose-limited erasure with immediate withdrawal of approved sharing and a separate, minimal compliance record. Never use an account cascade as the implementation. Apply the shortest applicable legal, contractual or operational limit. Resolve competing duties with Privacy before executing the disputed portion.
+
+## Intake and deadlines
+
+Use the [published contact](../../app/privacy-policy/page.tsx), connect@playbookseriesinc.org. Route to a restricted case handler. Keep names, addresses, evidence, export contents, links and tokens out of engineering records. Give a private reference and explain scope, verification, correction, escalation and deadlines without confirming an account to a stranger.
+
+Acknowledge within two business days. Track from receipt, including time spent verifying. Target a substantive response and live-system completion within 30 calendar days. Escalate on day 21 or immediately for any shorter deadline, blocked action or potential harm. Do not silently extend. Provide a timely partial response, exceptions, appeal route and next review date. Require a documented lawful basis and timely notice for any extension.
+
+Use the existing secure identity flow. Verify current authority, the exact subject ID, purpose and scope. Verify guardian, agent or school authority separately, including who controls school records. A linked role or known mailbox alone is insufficient. Minimize verification material and discard transient copies after verification. Never ask for passwords or recovery links. Do not condition erasure on downloading an export.
+
+## Disposition by purpose
+
+- **Auth and sharing.** Upon verified authorization revoke affected shares, public projections, sessions and pending deliveries immediately. Confirm denial from a fresh client and existing credentials. Stop scheduled imports that would recreate data. Remove identity bindings last, after scoped cleanup and dependency checks.
+- **Private content.** Purge eligible drafts, Record data, uploads, thumbnails, application copies, survey responses, derived profiles, indexes and caches when their specific purpose ends or a valid request requires it. Target completion within 30 days of the trigger, sooner when required. Review ongoing need at each purpose change and at least quarterly. A hidden or archived item remains in scope.
+- **Shared and independent records.** Separate each participant's fields and controller. Remove subject-only material and links. Protect third-party content. Route school, issuer, financial and dispute records to their accountable controller. Restrict only the minimum necessary fields under a documented duty, named owner, start, basis, finite review date and release condition. Recheck within 30 days and on release. Resume disposition immediately when grounds end. No blanket exception for ledger rows, verification files, hashes, minors or audit history.
+- **Processors and backups.** Send scoped instructions to applicable recipients through authorized channels, track acknowledgments and verify removal. Isolate backup copies from ordinary use. Record the actual expiry per store, block reintroduction before restoring access and rerun denial checks. Escalate unknown expiry or unverified propagation. Do not certify full purge while copies remain.
+- **Request record.** Store only case ID, dates, request type, channel, decision, response, reason for exceptions and proof references. No payloads or direct identifiers. For covered California requests retain this restricted log for 24 months from response, then dispose absent another documented duty. Otherwise dispose after closure and applicable appeal period unless a shorter limit applies. No marketing, eligibility or model use.
+
+## Release and closure
+
+Inventory all stores by immutable subject and occurrence IDs. Assess cascades, locks and other people's access first. Require Privacy approval of jurisdiction, deadlines and exceptions plus separate operator review of the exact manifest. Prove retry safety, revocation, removal, unaffected controls, processor propagation and restoration suppression on disposable data. Use an authorized purge path only. The [database handbook](../DATABASE.md) describes protected verification objects and append-only decisions. Until reviewed purge paths exist, restrict and escalate these categories. Never disable their triggers. A Record download covers selected fields only. Deliver broader access requests through a verified private channel after third-party review.
+
+Use the [offline evidence check](../../scripts/audits/erasure-reconciliation.mjs) for a single approved manifest. It checks reconciliation only. Verify receipt authenticity independently. Document open exclusions and next actions privately. Only the accountable reviewer may certify closure.
+
+These service targets are proposed operational limits. Counsel or Privacy must determine applicability and approve publication. Review [California §§ 7021, 7022 and 7101](https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf) and the [FTC children's privacy rule, § 312.10](https://www.ftc.gov/system/files/ftc_gov/pdf/coppa_sbp_1.16_0.pdf) including purpose-specific retention and secure disposal before launch.

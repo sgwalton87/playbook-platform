@@ -1,3 +1,4 @@
+import { mockPasswordRange } from "./helpers/passwordRange";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { readFile } from "node:fs/promises";
@@ -396,13 +397,15 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
       expect(await stored()).toBe(text);
       await page.reload();
       await expect(draft).toHaveValue(text);
+      page.getByRole("button", {name:"Preview saved summary (PDF)"}).click();
       const [download] = await Promise.all([
-        page.waitForEvent("download"), page.getByRole("link", {name:"Export saved summary (JSON)"}).click(),
+        page.waitForEvent("download"), page.locator("dialog a[download]").click(),
       ]);
-      const {readFile} = await import("node:fs/promises");
-      expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual({
-        version:1, summary:text, updatedAt:expect.any(String),
-      });
+      await page.locator("dialog").getByText("Close",{exact:true}).click();
+      const {execFileSync}=await import("node:child_process");
+      const extract=(path:string)=>execFileSync("pdftotext",[path,"-"],{encoding:"utf8"}).replace(/\s+/g," ");
+      expect(download.suggestedFilename()).toBe("playbook-summary.pdf");
+      expect(extract(await download.path())).toContain(text);
       await click("Remove summary");
       await confirm("Confirm removal");
       expect(await stored()).toBeNull();
@@ -442,15 +445,16 @@ test.describe("Scholar Record summary on disposable local Supabase", () => {
           await expect(panel.getByText("102 of 102 match")).toBeVisible();
           await panel.getByRole("searchbox").fill("project");
           await expect(panel.getByText("101 of 102 match")).toBeVisible();
+          panel.getByRole("button",{name:/Preview 101 achievements/}).click();
           const [file] = await Promise.all([
-            page.waitForEvent("download"), panel.getByRole("link",{name:/Download 101 achievements/}).click(),
+            page.waitForEvent("download"), page.locator("dialog a[download]").click(),
           ]);
-          const contents = await readFile(await file.path(),"utf8");
-          const result = JSON.parse(contents) as {version:number;achievements:{title:string}[]};
-          expect(result.version).toBe(1);
-          expect(result.achievements).toHaveLength(101);
-          expect(new Set(result.achievements.map(item=>item.title))).toEqual(
-            new Set(Array.from({length:101},(_,i)=>"Project "+i)));
+          await page.locator("dialog").getByText("Close",{exact:true}).click();
+          expect(file.suggestedFilename()).toBe("playbook-achievements.pdf");
+          const contents=extract(await file.path());
+          const titles=contents.match(/Project \d+/g)??[];
+          expect(titles).toHaveLength(101);
+          expect(new Set(titles)).toEqual(new Set(Array.from({length:101},(_,i)=>"Project "+i)));
           expect(contents).not.toMatch(/metadata|private|profile_id|record_id|playbook_records|ai_context/);
         } finally {
           const cleanup = await admin.auth.admin.deleteUser(unrelated);
@@ -483,6 +487,7 @@ test("Scholar recovery consumes the link once and signs out before return login"
     const password = randomBytes(24).toString("base64url") + "Aa1!";
     await page.setViewportSize({width:390,height:844});
     await page.goto(path);
+    await mockPasswordRange(page);
     await page.getByLabel("New password",{exact:true}).fill(password);
     await page.getByLabel("Confirm new password",{exact:true}).fill(password);
     await page.getByRole("button",{name:"Update password"}).click();

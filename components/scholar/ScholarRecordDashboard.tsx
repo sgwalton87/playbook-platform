@@ -85,8 +85,8 @@ export default function ScholarRecordDashboard({ record }: Props) {
           <Row label="GPA" value={academics.gpa || academics.weightedGpa || academics.unweightedGpa} />
           <Row label="Dream School" value={academics.dreamSchool} />
           <Row label="Intended Major" value={academics.intendedMajor} />
-          <Row label="SAT" value={academics.sat} />
-          <Row label="ACT" value={academics.act} />
+          <Row label="SAT" value={typeof academics.sat === "object" ? academics.sat?.total : academics.sat} />
+          <Row label="ACT" value={typeof academics.act === "object" ? academics.act?.composite : academics.act} />
         </SectionCard>
 
         <SectionCard title="Career">

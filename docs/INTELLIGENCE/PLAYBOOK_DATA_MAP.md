@@ -882,3 +882,7 @@ These are application fields, not additional persisted truth. Their source is th
 **Repository discovery coverage: 100% of Git-tracked paths inventoried; 100% (18/18) of committed migrations parsed; 100% of committed table declarations/columns listed; 0 SQL views found. Data-definition certification coverage is 84.3%.** The 84.3% score is `(4 × 100 + 2 × 92 + 2 × 78 + 75 + 28) / 10`, weighting tracked-file inventory, committed DDL columns, intelligence requirement evidence, direct data-call inventory, workflow/surface inventory, and missing external DDL respectively. It is a transparent documentation metric, not production data quality.
 
 The uncovered 15.7% is concentrated in externally existing tables and deployed policies not represented by committed migrations, JSONB inner schemas, and runtime-only verification that requires a configured Supabase project/test identities. No field is called absent merely because that external evidence is unavailable.
+
+## Learner network guidance · December 14, 2026
+
+The Support Network team owns the [network summary](../../app/api/support-network/summary/route.ts). The network and scholar dashboards use version 1 counts for the current onboarded learner. Requests select active, unended connections, the subset with support task permission and pending invitations. The old response requested unavailable message and task columns. Clients must use the count fields instead of row arrays. Refresh and focus clear local decisions. Accepting guidance sends no message, grants no permissions and creates no task.

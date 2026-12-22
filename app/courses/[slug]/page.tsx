@@ -66,7 +66,15 @@ export default function CoursePage(){
       }
       return next;
     });
-    setMessage(result.credential?"Course complete. Credential issued.":"Course progress is current.");
+    if (!result.credential) {
+      setMessage("Course progress is current.");
+    } else if (items.length === 0) {
+      setMessage("You earned this credential. No required lessons are listed.");
+    } else if (items.some(item => !item.progress)) {
+      setMessage("You earned this credential. The current course has unfinished lessons.");
+    } else {
+      setMessage("Course complete. Credential issued.");
+    }
   }
 
   async function load(){
@@ -164,6 +172,7 @@ export default function CoursePage(){
 
     <div role="status" aria-live="polite" style={status}>{message}</div>
     {error&&<div role="alert" style={alert}>{error}</div>}
+    {course.slug==="college-application-playbook" && process.env.NEXT_PUBLIC_MONEY_LAB_ENABLED==="enabled" && <Link href="/money-lab" prefetch={false} target="_blank" rel="noopener">Open Money Lab workshop (new tab)</Link>}
     <CourseExample key={course.slug} slug={course.slug} />
 
     {credential&&<PlaybookCard eyebrow="Credential issued" title={credential.credential_name}>

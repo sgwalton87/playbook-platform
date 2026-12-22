@@ -33,10 +33,10 @@ export function buildSupportInvitationEmail(input: {
   const role = nameOf(input.relationship);
   const code = input.inviteCode || "";
   const subject = `Your Playbook invitation from ${input.scholarName} · ${role}`;
-  const text = `You're on the team!\\n\\nHi ${input.inviteeName},\\n\\n${input.scholarName} invited you to join their Playbook Support Network as ${role}.\\n\\nReview and accept: ${input.url}\\n${code ? `Invitation code: ${code}\\nEnter it at https://app.playbookseriesinc.org/invitations/received\\n` : ""}\\nSign in with the exact invited email. Your account type must match the proposed relationship; some relationships require additional verification.\\n\\nPlaybook Support`;
+  const text = `You’re invited to the Playbook Support Network.\n\nHi ${input.inviteeName},\n\n${input.scholarName} invited you to join their Playbook Support Network as ${role}.\n\nReview the relationship and decide whether to accept. Keep your invitation link and code private.\n ${input.url}\n${code ? `Invitation code: ${code}\nEnter it at https://app.playbookseriesinc.org/invitations/received\n` : ""}\nSign in with the exact invited email. Your account type must match the proposed relationship. Some relationships require additional verification.\n\nPlaybook Support`;
   const body = `<p style="font-size:19px;line-height:1.5">Hey ${safe(input.inviteeName)},</p>
    <p style="font-size:16px;line-height:1.7"><strong>${safe(input.scholarName)}</strong> wants you on their team as <strong>${safe(role)}</strong>.</p>
-   <p style="font-size:16px;line-height:1.7">Your next play: sign in with the exact invited email, review the proposed relationship, and accept the invitation. Your Scholar's record remains theirs.</p>
+   <p style="font-size:16px;line-height:1.7">Sign in with the invited email address. Check the role and decide whether to accept. Some relationships require additional verification. Please keep this invitation private.</p>
    ${code ? `<div style="padding:18px;background:#fff6ed;border:1px solid #f9c89a;border-radius:12px;margin-top:20px"><p style="font-size:12px;letter-spacing:2px;font-weight:800;margin:0 0 8px">YOUR PRIVATE INVITE CODE</p><strong style="font-family:monospace;font-size:25px;letter-spacing:2px">${safe(code)}</strong><p style="font-size:13px;margin-bottom:0">You can enter this code in Playbook's invitation inbox if the button doesn't work.</p></div>` : ""}`;
   return { subject, text, html: frame("A new connection", "You're invited to the team.", body, "Review my invitation", input.url) };
 }
@@ -46,10 +46,10 @@ export function buildScholarInvitationReceipt(input: {
 }) {
  const role=nameOf(input.relationship);
  const subject=`Playbook confirmation · Invitation created for ${input.inviteeName}`;
- const text=`Hi ${input.scholarName},\\n\\nYour ${role} invitation for ${input.inviteeName} (${input.inviteeEmail}) was created.\\nCode: ${input.inviteCode}\\nPrivate invitation: ${input.url}\\n\\nThe connection stays pending until acceptance and required verification. An invitation email may still fail delivery.\\n\\nPlaybook Support`;
+ const text=`Hi ${input.scholarName},\n\nYour ${role} invitation for ${input.inviteeName} (${input.inviteeEmail}) was created.\nCode: ${input.inviteCode}\nPrivate invitation: ${input.url}\n\nThe connection stays pending until acceptance and required verification. Check the address and track the invitation in Playbook. Delivery is not guaranteed.\n\nPlaybook Support`;
  const body=`<p style="font-size:19px">Great move, ${safe(input.scholarName)}.</p>
  <p>You created a <strong>${safe(role)}</strong> invitation for <strong>${safe(input.inviteeName)}</strong> (<span style="word-break:break-all">${safe(input.inviteeEmail)}</span>).</p>
  <p>Invite code: <strong style="font-family:monospace;letter-spacing:2px">${safe(input.inviteCode)}</strong></p>
- <p style="color:#475569">Status: <strong>Pending acceptance.</strong> No supporter can access your record or message you until your relationship is governed and active.</p>`;
+ <p style="color:#475569">Status: <strong>Pending acceptance.</strong> Check the address above. Your invitation stays pending until the person accepts and any required checks are complete.</p>`;
  return {subject,text,html:frame("Scholar invitation receipt","Your support team is growing.",body,"Manage invitations", "https://app.playbookseriesinc.org/invitations")};
 }

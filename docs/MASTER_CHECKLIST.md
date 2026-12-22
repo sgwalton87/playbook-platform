@@ -26,6 +26,10 @@
 
 - [ ] Verify signed-out and authorized Back Office responses after deployment. Check private cache behavior, framing and referrer controls on pages and confirm protected evidence still opens for authorized reviewers. The [route tests](../tests/unit/office/route-headers.test.ts) cover configuration only. See [release process](RELEASE_PROCESS.md).
 
+## Workshop permissions · December 20, 2026
+
+- [ ] Before enablement verify active users, deactivation during an existing room, and room continuity after the [database upgrade](DATABASE.md). Keep the workshop and finance disabled pending separate approval.
+
 ## Current verified snapshot — October 20, 2026 (America/Los_Angeles)
 
 PRs 255 and 256 are merged; the last reconciled deployed baseline is `9ce0a93a314ab30687f72fd3f83d3b96305fd2fa`. Its tree matches accepted PR 256 review `d53ac2ba3327c4da3d75d6f40c57ea83d943c5fe`. CI 39547592471 passed security, lint, source controls, 852 tests / 233 suites and build. Strict Database Certification 39547592466 passed all 48 gates with a forced SQL-error canary and no ignored-quit warnings. Public QA 39547592580 passed. Earlier broad database green conclusions remain invalidated.
@@ -35,6 +39,10 @@ Hosted migrations `20261021045516`, `20261021045527`, `20261021045532` were appl
 Vercel `dpl_HQx7qwbRpQpYpcxXLPCuFhb2fgn4` is READY at exact `9ce0a93`. Stable production revision endpoint and home return 200; browser and HTML show the canonical 15 role pathways. Trusted QA 39547967465 reached this exact production revision then failed Scholar onboarding on missing PBOS_API_URL; Athlete/Family skipped. Production PBOS configuration remains blocked. All 23 constitutional snapshot hashes are unchanged. Playbook remains not launch-certified.
 
 The sections below retain historical evidence. This snapshot and machine-readable evidence layers supersede earlier current-state and certification claims.
+
+## Group inbox · December 20, 2026
+
+- [ ] On the reviewed deployment, verify that group messages and consent choices wait for the database change stream and socket in either order. Interrupt the stream. Confirm that content disappears, late responses cannot restore it and reconnect requires both acknowledgements. Direct conversations remain independent. See [release process](RELEASE_PROCESS.md).
 
 ## Authority
 
@@ -259,3 +267,5 @@ During a refresh, hide the queue and disable interaction. Preserve unsaved Brand
 ## M01 callback privacy · December 20, 2026
 
 - [ ] Before approval check an email and a provider callback while the exchange is pending. Query and fragment must disappear before Auth is called. Reject conflicting or failed handoffs and stop if the verified account differs from the exchange. Confirm a legitimate continuation still uses the stored profile and does not renew inactivity. Browser cleanup cannot redact the initial HTTP request. Inspect only sanitized hosted evidence. See [release process](RELEASE_PROCESS.md).
+
+- [ ] Dec 20 · M27 shared contacts. Review the four-direction Network count and suggestion preflight, verify prerequisite migrations and approve separately before rollout. See [Database handbook](DATABASE.md).

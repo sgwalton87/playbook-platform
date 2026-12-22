@@ -127,7 +127,7 @@ begin
   insert into public.groups(id,name,creator_id,is_private)
   values(gid,'Block User Certification Group',a,true);
   insert into public.group_members(group_id,profile_id,role) values
-    (gid,a,'owner'),(gid,b,'member');
+    (gid,a,'owner'),(gid,b,'member'),(gid,c,'member');
   insert into block_user_ids(user_a,user_b,user_c,group_id) values(a,b,c,gid);
 end $$;
 
@@ -152,6 +152,11 @@ begin
   perform public.finalize_governed_message_delivery(mid,'[{"source":"block-user-preflight"}]'::jsonb);
 
   select public.ensure_group_conversation(ids.group_id) into gcid;
+  insert into public.pbos_messages(
+    conversation_id,scholar_id,sender_id,body,idempotency_key,delivery_state,moderation_state,provenance
+  ) values(
+    gcid,null,ids.user_a,'Group history before a block','block-user-group-history','PENDING','VISIBLE','[]'::jsonb
+  );
   update block_user_ids
      set network_conversation=cid,history_message=mid,group_conversation=gcid;
 end $$;
@@ -322,6 +327,82 @@ begin
   ) returning id into mid;
   perform public.finalize_governed_message_delivery(mid,'[{"source":"block-user-group-preflight"}]'::jsonb);
   update block_user_ids set group_message=mid;
+end $$;
+reset role;
+
+-- Group members keep sending. The active block restricts only the pair's reads.
+set local role authenticated;
+do $$
+declare
+  ids block_user_ids%rowtype;
+begin
+  select * into ids from block_user_ids;
+  perform set_config('request.jwt.claim.sub',ids.user_b::text,true);
+  perform public.ensure_group_conversation(ids.group_id);
+  insert into public.pbos_messages(
+    conversation_id,scholar_id,sender_id,body,idempotency_key,delivery_state,moderation_state,provenance
+  ) values(
+    ids.group_conversation,null,ids.user_b,'Group reply from B','block-user-group-peer','PENDING','VISIBLE','[]'::jsonb
+  );
+end $$;
+reset role;
+
+insert into public.pbos_message_attachments(
+  conversation_id,message_id,uploader_id,storage_path,original_name,mime_type,byte_size
+)
+select ids.group_conversation,ids.group_message,ids.user_a,
+       ids.group_conversation::text||'/'||ids.user_a::text||'/group.txt',
+       'group.txt','text/plain',7
+from block_user_ids ids;
+
+insert into storage.objects(bucket_id,name)
+select 'pbos-message-attachments',a.storage_path
+from public.pbos_message_attachments a
+join block_user_ids ids on ids.group_message=a.message_id;
+
+set local role authenticated;
+do $$
+declare
+  ids block_user_ids%rowtype;
+  denied boolean:=false;
+  attachment_path text;
+begin
+  select * into ids from block_user_ids;
+  attachment_path := ids.group_conversation::text||'/'||ids.user_a::text||'/group.txt';
+  perform set_config('request.jwt.claim.sub',ids.user_c::text,true);
+  -- C was unblocked above and explicitly reopens before acting as the control reader.
+  perform public.reopen_group_message_history(ids.group_conversation);
+  perform public.mark_governed_conversation_read(ids.group_conversation);
+  perform set_config('request.jwt.claim.sub',ids.user_b::text,true);
+  perform public.mark_governed_conversation_read(ids.group_conversation);
+  if exists(select 1 from public.pbos_messages where conversation_id=ids.group_conversation and sender_id=ids.user_a)
+     or exists(select 1 from public.get_governed_message_read_receipts(ids.group_conversation) where message_id=ids.group_message)
+     or exists(select 1 from public.pbos_message_attachments where message_id=ids.group_message)
+     or exists(select 1 from storage.objects where bucket_id='pbos-message-attachments' and name=attachment_path)
+  then raise exception 'Blocked group reader can see the peer message or attachment'; end if;
+
+  begin
+    perform public.report_governed_message(ids.group_message,ids.group_conversation);
+  exception when no_data_found then denied:=true;
+  end;
+  if not denied then raise exception 'Reporting returned a hidden group message'; end if;
+
+  perform set_config('request.jwt.claim.sub',ids.user_a::text,true);
+  if exists(select 1 from public.pbos_messages where conversation_id=ids.group_conversation and sender_id=ids.user_b)
+     or not exists(select 1 from public.pbos_messages where id=ids.group_message)
+     or not exists(
+       select 1 from public.get_governed_message_read_receipts(ids.group_conversation)
+       where message_id=ids.group_message and read_count=1
+     )
+  then raise exception 'Group visibility is not bilateral or sender access was lost'; end if;
+
+  perform set_config('request.jwt.claim.sub',ids.user_c::text,true);
+  if (select count(*) from public.pbos_messages where conversation_id=ids.group_conversation)<>3
+     or not exists(select 1 from public.pbos_message_attachments where message_id=ids.group_message)
+     or not exists(select 1 from storage.objects where bucket_id='pbos-message-attachments' and name=attachment_path)
+  then raise exception 'Unrelated group member lost authorized content'; end if;
+
+  perform public.report_governed_message(ids.group_message,ids.group_conversation);
 end $$;
 reset role;
 

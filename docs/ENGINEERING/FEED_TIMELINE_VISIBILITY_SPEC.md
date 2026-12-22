@@ -19,6 +19,8 @@ Define the canonical Phase 6 Timeline Visibility behavior for public and owner-p
 
 ## Composer behavior
 
+Each new Feed draft starts at Only me, including after publication. Choose Public explicitly to publish to the public Feed or attach public media.
+
 The authenticated composer shall offer:
 
 - `Public` — visible in authenticated and public Feed experiences.
@@ -46,6 +48,8 @@ Owner-private stories shall display an `Only me` indicator in authenticated Feed
 Public stories preserve existing presentation.
 
 ## Security
+
+Non-public Feed reads require a current authenticated session for the same account. Password recovery can invalidate an older session before its access token expires. The database checks that session on private reads and still applies the existing audience and role policies. Public reads continue to use the existing public policies.
 
 - Anonymous users may read only public posts.
 - Authenticated owners may read their own public/private posts.

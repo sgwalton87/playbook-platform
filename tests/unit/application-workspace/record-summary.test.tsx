@@ -47,8 +47,9 @@ it("exports only saved text, dismisses drafts and retries a confirmed edit with 
   const click = (text:string) => fireEvent.click(screen.getByText(text));
   fireEvent.change(input,{target:{value:"After"}});
   click("Review change");
-  const href = screen.getByRole("link",{name:/Export/}).getAttribute("href")!;
-  expect(JSON.parse(decodeURIComponent(href.split(",")[1]))).toEqual({version:1, summary:"Before", updatedAt:saved.revision});
+  fireEvent.click(screen.getByRole("button",{name:/Preview saved summary/}));
+  const printer=await import("@/lib/playbook-record/print");
+  await waitFor(()=>expect(printer.scholarSections).toHaveBeenCalledWith(expect.objectContaining({summary:"Before"})));
   click("Dismiss change");
   expect(screen.getByDisplayValue("Before")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Draft a correction"),{target:{value:"After"}});
@@ -79,3 +80,8 @@ it("projects different allowlists without nested private fields", () => {
   expect(resume.sections.evidence).toEqual(["Prize"]);
   expect(JSON.stringify(resume)).not.toContain("hidden");
 });
+
+vi.mock("@/lib/playbook-record/print",()=>({
+  makePdf:vi.fn(async()=>new Blob(["sample"],{type:"application/pdf"})),
+  scholarSections:vi.fn(()=>[])
+}));

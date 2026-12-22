@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/PlaybookPage";
 import { supabase } from "@/lib/supabaseClient";
 
-type ShareStatus = "draft" | "active" | "expired" | "revoked";
+type ShareStatus = "draft" | "active" | "expired" | "revoked" | "revoking" | "unconfirmed";
 
 type ShareRow = {
   share_id: string;
@@ -107,7 +107,12 @@ export default function NILMediaKitPage() {
       return { ...share, expiredByTime, viewable: share.status === "active" && !expiredByTime };
     });
 
-    setShares(classifiedShares);
+    // A delayed list response cannot reopen a link the owner already revoked.
+    setShares(current => {
+      const revoked = new Set(current.filter(row => row.status === "revoked").map(row => row.share_id));
+      return classifiedShares.map(row => revoked.has(row.share_id)
+        ? { ...row, status: "revoked" as const, viewable: false } : row);
+    });
     setSource({
       displayName: profile?.full_name?.trim() || profile?.username?.trim() || "Scholar",
       bio: Boolean(profile?.bio?.trim()),
@@ -184,21 +189,29 @@ export default function NILMediaKitPage() {
 
   async function revokeShare(shareId: string) {
     setFeedbackAt("links");
+    function mark(status: "revoking" | "unconfirmed" | "revoked") {
+      setShares(current => current.map(share =>
+        share.share_id === shareId ? { ...share, status, viewable: false } : share
+      ));
+    }
     setSaving(true);
     setError("");
     setMessage("");
-    const { data, error: revokeError } = await supabase.rpc("revoke_portfolio_share", { requested_share_id: shareId });
-    const revoked = data as unknown as boolean;
-    if (revokeError || !revoked) {
-      setError(revokeError?.message || "This share could not be revoked.");
-      setSaving(false);
-      return;
-    }
+    mark("revoking");
     try {
-      await loadWorkspace(ownerId);
-      setMessage("Share revoked. Its public URL no longer resolves.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Share revoked, but the workspace could not refresh.");
+      const result = await supabase.rpc("revoke_portfolio_share", { requested_share_id: shareId });
+      const confirmed: unknown = result.data;
+      if (result.error || confirmed !== true) throw new Error("Unconfirmed revocation");
+      mark("revoked");
+      try {
+        await loadWorkspace(ownerId);
+        setMessage("Share revoked. The link no longer opens your media kit.");
+      } catch {
+        setError("Share revoked. Reload to refresh your other links.");
+      }
+    } catch {
+      mark("unconfirmed");
+      setError("We couldn’t confirm revocation. This link may still work. Reload to check its status and try again if it’s active.");
     } finally {
       setSaving(false);
     }
@@ -219,6 +232,7 @@ export default function NILMediaKitPage() {
   if (loading) return <PlaybookPage><div style={loadingState}>Connecting your NIL media-kit workspace…</div></PlaybookPage>;
 
   const feedback = error ? <div role="alert" style={errorState}>{error}</div> : message ? <div role="status" style={successState}>{message}</div> : null;
+  const uncertain = shares.some(share => share.status === "unconfirmed" || share.status === "revoking");
   const activeShares = shares.filter((share) => share.viewable);
 
   return (
@@ -237,7 +251,7 @@ export default function NILMediaKitPage() {
         </PlaybookHero>
 
         <PlaybookMetrics>
-          <PlaybookMetric label="Active shares" value={String(activeShares.length)} />
+          <PlaybookMetric label="Active shares" value={uncertain ? "—" : String(activeShares.length)} />
           <PlaybookMetric label="Social profiles" value={String(source?.socialProfiles || 0)} />
           <PlaybookMetric label="Brand interests" value={String(source?.brandInterests || 0)} />
           <PlaybookMetric label="Highlight film" value={source?.highlightFilm ? "Connected" : "Not connected"} />
@@ -279,7 +293,8 @@ export default function NILMediaKitPage() {
               </select>
             </label>
 
-            <button type="button" disabled={saving} onClick={() => void createShare()} style={primaryButton}>{saving ? "Creating link…" : "Create media kit link"}</button>
+            <p id="link-audience" style={muted}>Anyone with this link can open it without signing in. Blocking an account leaves the link active. Choose Revoke to stop access through that link.</p>
+            <button type="button" aria-describedby="link-audience" disabled={saving} onClick={() => void createShare()} style={primaryButton}>{saving ? "Creating link…" : "Create NIL media kit share"}</button>
             {feedbackAt==="compose" && feedback}
           </section>
 
@@ -295,9 +310,9 @@ export default function NILMediaKitPage() {
                   <p style={shareId}>…{share.share_id.slice(-12)}</p>
                   <p style={muted}>{share.expires_at ? `Expires ${formatDate(share.expires_at)}` : "No scheduled expiry"}</p>
                   <div style={shareActions}>
-                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy link</button> : null}
+                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy URL</button> : null}
                     {share.viewable ? <a href={`/portfolio/${share.share_id}`} target="_blank" rel="noreferrer" style={secondaryLink}>Preview</a> : null}
-                    {share.viewable ? <button type="button" disabled={saving} onClick={() => void revokeShare(share.share_id)} style={dangerButton}>Turn off link</button> : null}
+                    {share.viewable ? <button type="button" disabled={saving} onClick={() => void revokeShare(share.share_id)} style={dangerButton}>Revoke</button> : null}
                   </div>
                 </article>
               ))}</div>

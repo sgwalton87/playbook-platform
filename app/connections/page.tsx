@@ -22,6 +22,15 @@ export default function ConnectionsPage() {
   const [people, setPeople] = useState<Person[]>([]);
   const [tab, setTab] = useState<Tab>("suggested");
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [categoryVersion, setCategoryVersion] = useState(0);
+  const [categoryResult, setCategoryResult] = useState<{
+    owner: string;
+    people: Person[];
+    labels: Map<string, string[]>;
+    failed: boolean;
+  } | null>(null);
+  const [networkOwner, setNetworkOwner] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("Loading your governed network…");
@@ -112,6 +121,61 @@ export default function ConnectionsPage() {
     return () => window.clearTimeout(id);
   }, [loadNetwork, search, tab]);
 
+  useEffect(() => {
+    let lastOwner: string | null = null;
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const owner = session?.user.id ?? null;
+      if (lastOwner !== owner) {
+        setCategory("");
+        setCategoryResult(null);
+      }
+      lastOwner = owner;
+      setNetworkOwner(owner);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "connected" || !networkOwner) return;
+    const controller = new AbortController();
+    const owner = networkOwner;
+    const connectionIds = people.flatMap(person =>
+      person.ownerId === owner && person.connectionId ? [person.connectionId] : []);
+
+    async function loadCategories() {
+      const labels = new Map<string, string[]>();
+      for (const batch of chunks(connectionIds, 12)) {
+        if (controller.signal.aborted) return;
+        const results = await Promise.all(batch.map(async id => ({
+          id,
+          result: await supabase.rpc("get_connection_categories", { connection_id: id }),
+        })));
+        for (const { id, result } of results) {
+          if (result.error) {
+            if ("code" in result.error && result.error.code === "42501") continue;
+            throw result.error;
+          }
+          const response: unknown = result.data;
+          const values = response && typeof response === "object" && "labels" in response ? response.labels : null;
+          if (!Array.isArray(values) || !values.every(value => typeof value === "string")) {
+            throw new Error("Invalid private category response");
+          }
+          labels.set(id, values);
+        }
+      }
+      if (!controller.signal.aborted) {
+        setCategoryResult({ owner, people, labels, failed: false });
+      }
+    }
+
+    void loadCategories().catch(() => {
+      if (!controller.signal.aborted) {
+        setCategoryResult({ owner, people, labels: new Map(), failed: true });
+      }
+    });
+    return () => controller.abort();
+  }, [tab, networkOwner, people, categoryVersion]);
+
   async function mutate(action: "connect" | "cancel" | "accept" | "decline" | "disconnect", person: Person) {
     setBusy(person.id); setError("");
     try {
@@ -144,12 +208,24 @@ export default function ConnectionsPage() {
   const connected = people.filter((person) => person.connected);
   const incoming = people.filter((person) => person.incoming);
   const source = tab === "suggested" ? suggested : tab === "discover" ? discovered : tab === "connected" ? connected : incoming;
+  // Keep confirmed labels while the same owner's category edits are reloaded.
+  // Identity changes and connection reloads still discard the old snapshot.
+  const currentCategories = categoryResult?.people === people &&
+    categoryResult.owner === networkOwner ? categoryResult : null;
+  const options = new Map<string, string>();
+  for (const labels of currentCategories?.labels.values() ?? []) {
+    for (const label of labels) options.set(label.toLowerCase(), label);
+  }
   const visible = useMemo(() => {
     if (tab === "discover") return source;
+    const candidates = tab === "connected" && category
+      ? source.filter(person => person.connectionId && currentCategories?.labels.get(person.connectionId)
+          ?.some(label => label.toLowerCase() === category))
+      : source;
     const query = search.trim().toLowerCase();
-    if (!query) return source;
-    return source.filter((person) => [person.name, person.username, person.role, person.school, person.sport].some((value) => String(value || "").toLowerCase().includes(query)));
-  }, [search, source, tab]);
+    if (!query) return candidates;
+    return candidates.filter((person) => [person.name, person.username, person.role, person.school, person.sport].some((value) => String(value || "").toLowerCase().includes(query)));
+  }, [search, source, tab, category, currentCategories]);
 
   return <PlaybookPage>
     <PlaybookHero eyebrow="Playbook Network" title="Build the people around your next move" subtitle="Discover public Playbook members, see explainable connection suggestions, manage requests, and keep relationship identity separate from private Scholar data." />
@@ -157,9 +233,22 @@ export default function ConnectionsPage() {
     <div role="status" aria-live="polite" style={status}>{loading ? "Loading…" : message}</div>
     {error && <div role="alert" style={alert}>{error} <button onClick={() => void loadNetwork(tab === "discover" ? search : "")}>Retry</button></div>}
     <section style={toolbar} aria-label="Network controls"><div style={tabs}>{(["suggested", "discover", "connected", "requests"] as Tab[]).map((value) => <button key={value} type="button" onClick={() => setTab(value)} aria-pressed={tab === value} style={tab === value ? activeTab : tabButton}>{value === "suggested" ? "Suggested" : value === "discover" ? "Discover" : value === "connected" ? "Connected" : "Requests"}</button>)}</div><input aria-label="Search network" placeholder="Search name, role, school, or sport" value={search} onChange={(event) => setSearch(event.target.value)} style={searchInput} /></section>
+    {tab === "connected" && <section style={toolbar} aria-label="Private category filters">
+      <label>
+        Private category
+        <select value={category} onChange={event => setCategory(event.target.value)} style={searchInput}>
+          <option value="">All categories</option>
+          {category && !options.has(category) && <option value={category}>{category}</option>}
+          {[...options.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([key, label]) =>
+            <option key={key} value={key}>{label}</option>
+          )}
+        </select>
+      </label>
+      {currentCategories?.failed && <p role="alert">Private categories could not load. <button type="button" onClick={() => setCategoryVersion(value => value + 1)}>Retry categories</button></p>}
+    </section>}
     {!loading && visible.length === 0 ? <PlaybookCard eyebrow="Network" title={tab === "suggested" ? "No suggestions yet" : "Nothing in this view yet"}><p style={copy}>{tab === "suggested" ? "Suggestions appear only when you share at least one connection with a public, consented member who is not already connected to you and has no pending request with you. Use Discover to find other Playbook members." : "Public discovery respects profile visibility and active publication consent. Existing and pending connection partners remain resolvable through a separate relationship-aware identity boundary."}</p></PlaybookCard> : <PlaybookGrid min={280}>{visible.map((person) => <PlaybookCard key={person.id} eyebrow={roleLabel(person.role)} title={person.name}><div style={identityRow}><ProfileAvatar src={person.avatar_url} name={person.name} size={54} /><div><p style={copy}>{person.school || "Playbook Network"}{person.sport ? ` · ${person.sport}` : ""}</p>{person.username && (person.publicProfileLinkable ? <Link href={`/u/${person.username}`} style={profileLink}>@{person.username}</Link> : <span style={privateIdentity}>@{person.username} · Private profile</span>)}<p style={mutualCopy}>{person.mutualCount === 1 ? "1 mutual connection" : `${person.mutualCount} mutual connections`}</p></div></div><div style={actions}>{person.suggestedRank !== null && !person.connected && !person.incoming && !person.requested && <PlaybookPill>Suggested because of mutual connections</PlaybookPill>}{person.connected ? <><PlaybookPill>Connected</PlaybookPill><Link href={`/messages?peer=${encodeURIComponent(person.id)}`} style={messageLink}>Message</Link><button disabled={busy === person.id} onClick={() => void mutate("disconnect", person)} style={secondaryButton}>Disconnect</button></> : person.incoming ? <><button disabled={busy === person.id} onClick={() => void mutate("accept", person)} style={primaryButton}>Accept</button><button disabled={busy === person.id} onClick={() => void mutate("decline", person)} style={secondaryButton}>Decline</button></> : person.requested ? <><PlaybookPill>Requested</PlaybookPill><button disabled={busy === person.id} onClick={() => void mutate("cancel", person)} style={secondaryButton}>Cancel request</button></> : <button disabled={busy === person.id} onClick={() => void mutate("connect", person)} style={primaryButton}>Connect</button>}</div>
       {tab === "connected" && person.connectionId && (
-        <CategoryEditor key={person.connectionId} connectionId={person.connectionId} ownerId={person.ownerId} name={person.name} />
+        <CategoryEditor key={person.connectionId} connectionId={person.connectionId} ownerId={person.ownerId} name={person.name} onSave={() => setCategoryVersion(value => value + 1)} />
       )}
     </PlaybookCard>)}</PlaybookGrid>}
   </PlaybookPage>;

@@ -6,12 +6,16 @@ const migration = readFileSync("supabase/migrations/202608170088_feed_image_post
 const spec = readFileSync("docs/ENGINEERING/FEED_IMAGE_POSTS_SPEC.md", "utf8");
 
 describe("Feed Image Posts authority", () => {
-  it("keeps the Feed composer on the shared photos service with image-only browser guidance", () => {
-    expect(feedPage).toContain('supabase.storage.from("photos").upload');
+  it("keeps story uploads owner-scoped and image-only browser guidance intact", () => {
+    const upload = readFileSync("lib/supabase/story-upload.ts", "utf8");
+    expect(upload).toContain('owner + "/feed/" + id');
+    expect(upload).toContain('supabase.storage.from(bucket).upload');
+    expect(upload).toContain('upsert: false');
+    expect(upload).not.toContain("getPublicUrl");
+    expect(feedPage).toContain('uploadStoryMedia(userId, id, pendingFile, "image")');
+    expect(upload).toContain('"story-images"');
     expect(feedPage).toContain('accept="image/png,image/jpeg,image/webp"');
-    expect(feedPage).toContain('const path = `${userId}/${folder}/');
-    expect(feedPage).toContain('folder: "feed" | "gallery"');
-    expect(feedPage).toContain('if (upload.error) throw new Error(upload.error.message)');
+    expect(upload).toContain('if (upload.error) throw new Error(upload.error.message)');
   });
 
   it("makes Storage, not browser hints, the authoritative MIME and size boundary", () => {

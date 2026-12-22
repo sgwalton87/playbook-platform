@@ -1,3 +1,6 @@
+import { mockPasswordRange } from "./helpers/passwordRange";
+import { assertRecordPermissions } from "./helpers/assertRecordPermissions";
+import { assertCareerExport } from "./helpers/assertCareerExport";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -5,6 +8,7 @@ import { expect, test } from "@playwright/test";
 import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
 import { USER_PATHWAYS } from "@/lib/auth/userPathways";
 import { getOnboardingSteps } from "@/lib/onboarding/engine";
+import { assertLearningSources } from "./helpers/assertLearningSources";
 import { assertProfileWidgets } from "./helpers/assertProfileWidgets";
 import { fillOnboardingField } from "./helpers/fillOnboardingFields";
 import type { OnboardingData } from "@/lib/onboarding/types";
@@ -45,6 +49,7 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
       await page.getByRole("button").filter({ has: page.locator("strong").getByText(pathway.label, { exact: true }) }).click();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), { message: "Signup must fit the viewport" }).toBe(true);
       await page.getByLabel("Email", { exact: true }).fill(email);
+      await mockPasswordRange(page);
       await page.getByLabel("Password", { exact: true }).fill(password);
       await solveLocalCaptcha(page);
       const signupResponse = page.waitForResponse(response =>
@@ -132,10 +137,20 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
         }
       }
       await page.getByRole("checkbox", { name: /I have read and agree/i }).check();
-      const completionResponse = page.waitForResponse(response =>
-        new URL(response.url()).pathname.startsWith("/api/pbos/onboarding/") && response.request().method() === "POST");
-      await page.getByRole("button", { name: "Finish + Create Profile", exact: true }).click();
-      const completion = await completionResponse;
+      const finish = page.getByRole("button", { name: "Finish + Create Profile", exact: true });
+      await expect(finish).toBeEnabled();
+      const endpoint = new URL("/api/pbos/onboarding/" + encodeURIComponent(role), appUrl).href;
+      // The client persists the draft and role record before issuing the POST.
+      // Bound that phase separately and keep the response tied to this exact request.
+      const [submission] = await Promise.all([
+        page.waitForRequest(request => request.url() === endpoint && request.method() === "POST"),
+        finish.click(),
+      ]);
+      const completion = await test.step("Receive onboarding response", async () => {
+        const response = await submission.response();
+        if (!response) throw new Error("Onboarding POST failed before receiving a response");
+        return response;
+      }, { timeout: 15_000 });
       expect(completion.status()).toBe(202);
       const outcome = await completion.json() as { activationState: string };
       expect(outcome.activationState).not.toBe("active");
@@ -276,6 +291,7 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
       await expect(page).toHaveURL(destination);
       await page.goto("/profile");
       await expect(firstName).toHaveValue("Returned");
+      await test.step("Compare learning sources, saves and downloads", () => assertLearningSources(page, admin, role, userId));
       if (fullFields) {
         const returned = await admin.from("profiles").select("onboarding_data").eq("id", userId).single();
         expect(returned.error).toBeNull();
@@ -284,6 +300,8 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
         await assertProfileWidgets(page, role, { ...expectedAnswers, first_name: "Returned" });
         console.log(`[full-field-confirmation] Verified ${role}: ${Object.keys(expectedAnswers).length} configured fields survived profile edit and return login`);
       }
+      if (role === "scholar") await test.step("Verify Career Paths download after return login", () => assertCareerExport(page));
+      await test.step("Compare Record routes to row security", () => assertRecordPermissions(page, admin, role, userId));
       console.log(`[role-confirmation] Verified ${role}`);
     }
   } finally {

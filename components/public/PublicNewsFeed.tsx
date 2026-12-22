@@ -1,4 +1,5 @@
 "use client";
+import { useFeedBoundary } from "@/lib/feed/useFeedBoundary";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -87,6 +88,13 @@ async function hydratePublicRows(rows: RawPublicPost[]) {
 }
 
 export default function PublicNewsFeed() {
+  const [viewer, setViewer] = useState(0);
+  const reset = useCallback(() => setViewer(value => value + 1), []);
+  return <Timeline key={viewer} resetViewer={reset} />;
+}
+
+function Timeline({resetViewer}: {resetViewer: () => void}) {
+  const generation = useRef(0);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [posts, setPosts] = useState<PublicPost[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -94,9 +102,12 @@ export default function PublicNewsFeed() {
   const [hasMore, setHasMore] = useState(true);
 
   const loadFirstPage = useCallback(async () => {
+    const ticket = ++generation.current;
     try {
       const rows = await fetchPublicPage(null);
-      setPosts(await hydratePublicRows(rows));
+      const current = await hydratePublicRows(rows);
+      if (ticket !== generation.current || document.hidden) return;
+      setPosts(current);
       setHasMore(rows.length === FEED_PAGE_SIZE);
       setState("ready");
     } catch {
@@ -109,14 +120,28 @@ export default function PublicNewsFeed() {
     return () => window.clearTimeout(id);
   }, [loadFirstPage]);
 
+  const clearRows = useCallback(() => {
+    generation.current++;
+    setPosts([]);
+    setLoadingMore(false);
+    setHasMore(false);
+    setState("loading");
+  }, []);
+  const reload = useCallback(() => {
+    void loadFirstPage();
+  }, [loadFirstPage]);
+  useFeedBoundary(clearRows, reload, resetViewer);
+
   const loadMore = useCallback(async () => {
     if (!hasMore || loadingMore || posts.length === 0) return;
+    const ticket = generation.current;
     setLoadingMore(true);
     try {
       const cursor = cursorFromLast(posts);
       if (!cursor) return;
       const rows = await fetchPublicPage(cursor);
       const hydrated = await hydratePublicRows(rows);
+      if (ticket !== generation.current || document.hidden) return;
       setPosts((current) => appendUniqueFeedRows(current, hydrated));
       setHasMore(rows.length === FEED_PAGE_SIZE);
     } catch {

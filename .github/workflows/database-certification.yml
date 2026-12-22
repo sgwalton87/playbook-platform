@@ -10,6 +10,11 @@ on:
       - "tests/unit/onboarding/profile-authority-hardening.test.ts"
       - "tests/unit/public-profile/**"
   workflow_dispatch:
+    inputs:
+      legacy_activities:
+        description: Rehearse the December 20 legacy activity schema on disposable localhost
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +38,45 @@ jobs:
         with:
           version: latest
           github-token: ${{ github.token }}
+      - name: Stage the legacy upgrade and subsequent patches outside the initial database
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
+        run: |
+          set -euo pipefail
+          mv supabase/migrations/20261221013500_money_lab_active_profile.sql "$RUNNER_TEMP/room-active.sql"
+          mkdir "$RUNNER_TEMP/upgrade"
+          mv supabase/migrations/20261222031500_learning_credential_visibility.sql "$RUNNER_TEMP/credential.sql"
+          mv supabase/migrations/20261222042500_learner_amount_privacy.sql "$RUNNER_TEMP/amount.sql"
+          mv supabase/migrations/20261221034000_network_shared_contact_blocks.sql "$RUNNER_TEMP/shared-contact.sql"
+          mv supabase/migrations/20261215010000_money_lab_rooms.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261215120000_workshop_finance.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216001100_advanced_profile_role_resolution.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216170800_profile_audience_withdrawal.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216180000_portfolio_share_creation.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216202000_profile_block_visibility.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216204000_lesson_prerequisites.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216212200_portfolio_block_withdrawal.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261216214000_feed_withdrawal.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217012000_support_context_invalidations.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217015500_private_feed_session_revocation.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217051000_student_activities_baseline.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217064800_application_workspace_create_receipt.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217154200_record_publication.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217172000_feed_record_accomplishments.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217182000_feed_story_group_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217185000_mentor_directory_block_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217195300_network_feed_block_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217205900_m27_shared_group_read_blocks.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217213100_m27_block_group_notification_enqueue.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217223400_m27_group_history_reopen.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217225700_m27_inbox_invalidation.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217225800_m27_group_notification_delivery.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261217225900_m27_supervised_group_consent.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218025000_mentor_directory_availability.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218034918_network_mutual_count_block_authority.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218040323_mentor_directory_fit.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218041306_record_publication_provenance.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218051822_network_action_choices.sql "$RUNNER_TEMP/upgrade/"
+          mv supabase/migrations/20261218070000_compass_deferrals_and_support_dispatch.sql "$RUNNER_TEMP/upgrade/"
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
@@ -60,6 +104,86 @@ jobs:
           done
           echo "Unable to provision PostgreSQL client." >&2
           exit 1
+      - name: Upgrade the disposable production-code baseline with four existing patches
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.student_activities(id uuid primary key default gen_random_uuid(), student_id uuid references auth.users(id) on delete cascade, activity_type text not null, activity_name text not null, role_title text, organization text,total_hours numeric,description text,created_at timestamptz default now());
+          alter table public.student_activities enable row level security;
+          grant select on public.student_activities to anon;
+          grant select, insert, update, delete on public.student_activities to authenticated;
+          create policy owner_read on public.student_activities for select to authenticated using ((select auth.uid())=student_id);
+          create policy owner_insert on public.student_activities for insert to authenticated with check ((select auth.uid())=student_id);
+          create policy owner_update on public.student_activities for update to authenticated using ((select auth.uid())=student_id) with check ((select auth.uid())=student_id);
+          create policy owner_delete on public.student_activities for delete to authenticated using ((select auth.uid())=student_id);
+          SQL
+          files=("$RUNNER_TEMP"/upgrade/*.sql)
+          test "${#files[@]}" -eq 30
+          for f in "${files[@]}"; do
+            echo "Applying $(basename "$f")"
+            if [[ "$f" = */20261217051000_student_activities_baseline.sql ]]; then
+              psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f scripts/qa/legacy-activities.sql
+            else
+              if [[ "$f" = */20261218070000_compass_deferrals_and_support_dispatch.sql ]]; then
+                PGOPTIONS="-c pbos.disposable=local-ci" psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v upgrade_file="$f" -f scripts/qa/legacy-dispatch.sql
+              fi
+              psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$f"
+            fi
+          done
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/shared-contact.sql"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/community_evidence_listing_privileges.sql
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/room-active.sql"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "select 'public.create_application_workspace_receipt'::regproc, 'public.workshop_finance_command'::regproc, 'public.confirm_record_publication'::regproc;" >/dev/null
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/record_publication_provenance_preflight.sql
+      - name: Upgrade credential visibility and private amounts on the disposable baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
+            -v credential_file="$RUNNER_TEMP/credential.sql" -v amount_file="$RUNNER_TEMP/amount.sql" <<'SQL'
+          do $$
+          begin
+            if exists (select 1 from information_schema.columns
+              where table_schema='public' and table_name='learning_credentials' and column_name='revoked_at')
+              or to_regclass('private.learner_amounts') is not null then
+              raise exception 'Expected the pre-upgrade schema';
+            end if;
+          end $$;
+          do $$
+          declare
+            actor uuid := gen_random_uuid();
+            course text := 'upgrade-' || actor::text;
+          begin
+            insert into auth.users(id,email) values (actor,actor::text || '@example.invalid');
+            insert into public.profiles(id,username,role,profile_mode,onboarding_completed,is_active)
+              values (actor,'proof' || left(actor::text,8),'scholar','scholar',true,true)
+              on conflict(id) do nothing;
+            insert into public.learning_courses(slug,title,description,pillar,certificate_name,status)
+              values(course,'Fixture','Isolated upgrade','Learning','Completion','published');
+            insert into public.learning_credentials(user_id,course_slug,credential_name)
+              values(actor,course,'Prior completion');
+          end $$;
+          create temporary table prior_credentials on commit drop as
+            select to_jsonb(c) as snapshot from public.learning_credentials c;
+          \i :credential_file
+          \i :amount_file
+          do $$
+          begin
+            if exists (select snapshot from prior_credentials except
+              select to_jsonb(c) - 'revoked_at' from public.learning_credentials c where revoked_at is null)
+              or (select count(*) from pg_policies where schemaname='public'
+                and permissive='RESTRICTIVE' and cmd='SELECT' and 'authenticated'=any(roles)
+                and (tablename,policyname) in (
+                  ('learning_credentials','Only current learning credentials'),
+                  ('achievement_badges','Course badges require a visible credential'))) <> 2
+              or to_regclass('private.learner_amount_consent') is null then
+              raise exception 'Credential or consent upgrade incomplete';
+            end if;
+          end $$;
+          SQL
       - name: Prove failed database assertions stop certification
         id: certify_fail_closed
         shell: bash
@@ -179,6 +303,24 @@ jobs:
       - name: Certify canonical learning and economy boundary
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/canonical_learning_economy_preflight.sql
+      - name: Verify learner amount consent and withdrawal in disposable PostgreSQL
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/learner_amount_privacy.sql
+      - name: Verify private plan history and credential snapshots in disposable PostgreSQL
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/private_plan_history.sql
+      - name: Verify private letters and scholarship tracking in disposable PostgreSQL
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/private_scholar_lifecycle.sql
+      - name: Certify withdrawn credentials and unchanged rewards
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/learning_credential_visibility.sql
       - name: Certify canonical community operations boundary
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/community_operations_preflight.sql

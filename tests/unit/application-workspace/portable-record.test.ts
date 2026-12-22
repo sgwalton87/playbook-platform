@@ -27,7 +27,10 @@ function setup(mode="normal"){
           }));
           return resolve({data:cases.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>fields.includes(key))))});
         }
-        if(table==="student_activities" && mode==="hosted-hours"){
+        if(table==="student_activities" && mode==="hosted-hours" && fields.includes("volunteer_hours"))
+          return resolve({error:{code:"42703",message:"column volunteer_hours does not exist"}});
+        if(table==="student_activities" && (mode==="hosted-hours" || mode==="legacy-hours")){
+          if(mode==="hosted-hours")
           expect(fields).toEqual(["id","activity_name","total_hours"]);
           const rows=[
             {id:"a",activity_name:"Legacy service",total_hours:null,volunteer_hours:4.5},
@@ -113,4 +116,15 @@ it("opens an unofficial copy only for the active learner and refuses seal overri
   expect(response.headers.get("content-disposition")).toBe('inline; filename="digital-scholar-record-unofficial.pdf"');
   expect(response.headers.get("cache-control")).toBe("private, no-store");
   expect(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString()).toBe("%PDF-");
+});
+
+it("exports legacy volunteer hours without overriding a reported zero or an unknown amount",async()=>{
+  setup("legacy-hours");
+  const response=await get();
+  expect(response.status).toBe(200);
+  expect((await response.json()).activities).toEqual([
+    {sourceId:"a",name:"Legacy service",hours:4.5},
+    {sourceId:"b",name:"Recorded zero",hours:0},
+    {sourceId:"c",name:"Unreported",hours:null},
+  ]);
 });

@@ -1,9 +1,11 @@
 "use client";
 
 import { buildCompassReport } from "@/lib/compass";
+import CompassDeferral from "./CompassDeferral";
+import CompassRecommendationDetails from "./CompassRecommendationDetails";
 import { useMemo } from "react";
 
-export default function CompassCoreCard({ courses = [], trustScore = 0, dataState = "ready" }: { courses?: LegacyValue[]; trustScore?: number; dataState?: "loading" | "ready" | "error" }) {
+export default function CompassCoreCard({ courses = [], trustScore, dataState = "ready", owner, generatedAt }: { courses?: LegacyValue[]; trustScore?: number; owner?: string; generatedAt?: string; dataState?: "loading" | "ready" | "error" }) {
   const report = useMemo(() => buildCompassReport({ courses, trustScore }), [courses, trustScore]);
 
   return (
@@ -20,7 +22,7 @@ export default function CompassCoreCard({ courses = [], trustScore = 0, dataStat
         </p>
       )}
 
-      {dataState === "ready" && courses.length > 0 && <div style={{display:"flex",justifyContent:"space-between",gap:20,alignItems:"flex-start"}}>
+      {dataState === "ready" && courses.length > 0 && <div style={{display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:20,alignItems:"flex-start"}}>
         <div>
           <h1 style={{fontSize:36,lineHeight:1,color:"#0F172A",margin:"8px 0"}}>
             {report.headline}
@@ -30,13 +32,20 @@ export default function CompassCoreCard({ courses = [], trustScore = 0, dataStat
           </p>
         </div>
 
-        <div style={{fontSize:46,fontWeight:900,color:"#F97316"}}>
-          {report.score}%
+        <div style={{fontSize:report.provisional ? 16 : 46,fontWeight:900,color:"#F97316"}}>
+          {report.provisional ? "Provisional" : `${report.score}%`}
         </div>
       </div>}
 
       {dataState === "ready" && courses.length > 0 && <div style={{display:"grid",gap:12,marginTop:22}}>
-        {report.recommendations.map(rec => (
+        {report.recommendations.map(rec => {
+          const instructions = <>
+            <p>{rec.explanation}</p>
+            {owner && <CompassRecommendationDetails recommendation={rec} missingInputs={report.missingInputs}
+              generatedAt={generatedAt} />}
+            <ul>{rec.nextSteps.slice(0,3).map(step => <li key={step}>{step}</li>)}</ul>
+          </>;
+          return (
           <div key={rec.id} style={{border:"1px solid #E2E8F0",borderRadius:18,padding:16}}>
             <div style={{fontSize:11,fontWeight:900,color:"#F97316",textTransform:"uppercase"}}>
               {rec.priority} priority
@@ -44,14 +53,10 @@ export default function CompassCoreCard({ courses = [], trustScore = 0, dataStat
             <h3 style={{fontSize:18,color:"#0F172A",margin:"4px 0"}}>
               {rec.title}
             </h3>
-            <p style={{fontSize:13,color:"#64748B",lineHeight:1.5}}>
-              {rec.explanation}
-            </p>
-            <ul style={{fontSize:12,color:"#64748B",margin:"8px 0 0 18px"}}>
-              {rec.nextSteps.slice(0,3).map(step => <li key={step}>{step}</li>)}
-            </ul>
+            {owner ? <CompassDeferral owner={owner} action={rec.id} title={rec.title}>{instructions}</CompassDeferral> : instructions}
           </div>
-        ))}
+          );
+        })}
       </div>}
     </section>
   );

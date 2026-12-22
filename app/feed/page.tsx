@@ -1,4 +1,8 @@
 "use client";
+import RecordAccomplishmentStories from "@/components/feed/RecordAccomplishmentStories";
+import { useFeedBoundary } from "@/lib/feed/useFeedBoundary";
+
+import { uploadStoryMedia } from "@/lib/supabase/story-upload";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -180,6 +184,13 @@ async function hydrateFeedRows(rows: RawFeedPost[], viewerId: string, ownIdentit
 }
 
 export default function FeedPage() {
+  const [viewer, setViewer] = useState(0);
+  const reset = useCallback(() => setViewer(value => value + 1), []);
+  return <Timeline key={viewer} resetViewer={reset} />;
+}
+
+function Timeline({resetViewer}: {resetViewer: () => void}) {
+  const generation = useRef(0);
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const feedSentinelRef = useRef<HTMLDivElement>(null);
@@ -187,11 +198,12 @@ export default function FeedPage() {
   const [userIdentity, setUserIdentity] = useState<PublicIdentity | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [gallery, setGallery] = useState<string[]>([]);
-  const [tab, setTab] = useState<"feed" | "gallery">("feed");
+  const [recordListEpoch, setRecordListEpoch] = useState(0);
+  const [tab, setTab] = useState<"feed" | "gallery" | "record">("feed");
   const [filter, setFilter] = useState<Category>("All");
   const [body, setBody] = useState("");
   const [category, setCategory] = useState<Category>("Community");
-  const [visibility, setVisibility] = useState<TimelineVisibility>("public");
+  const [visibility, setVisibility] = useState<TimelineVisibility>("private");
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreview, setPendingPreview] = useState<string | null>(null);
   const [pendingMediaKind, setPendingMediaKind] = useState<PendingMediaKind>(null);
@@ -209,9 +221,11 @@ export default function FeedPage() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    const ticket = ++generation.current;
     setError("");
     setLoading(true);
     const { data: authData } = await supabase.auth.getUser();
+    if (ticket !== generation.current) return;
     const user = authData.user;
     if (!user) {
       router.replace("/login?next=/feed");
@@ -225,6 +239,7 @@ export default function FeedPage() {
     ]);
     if (profileResult.error) throw new Error(profileResult.error.message);
 
+    if (ticket !== generation.current) return;
     const ownIdentity: PublicIdentity = {
       id: profileResult.data.id,
       username: profileResult.data.username,
@@ -237,14 +252,19 @@ export default function FeedPage() {
     setUserIdentity(ownIdentity);
 
     const hydrated = await hydrateFeedRows(rows, user.id, ownIdentity);
+    if (ticket !== generation.current || document.hidden) return;
     setPosts(hydrated);
     setHasMore(rows.length === FEED_PAGE_SIZE);
 
     const prefix = `${user.id}/gallery`;
     const galleryResult = await supabase.storage.from("photos").list(prefix, { limit: 100, sortBy: { column: "created_at", order: "desc" } });
-    if (!galleryResult.error) {
-      setGallery((galleryResult.data || []).filter((file) => file.name !== ".emptyFolderPlaceholder").map((file) => supabase.storage.from("photos").getPublicUrl(`${prefix}/${file.name}`).data.publicUrl));
-    }
+    const galleryPosts = await supabase.from("feed_posts").select("image_url")
+      .eq("user_id", user.id).eq("visibility", "public").eq("moderation_state", "visible")
+      .like("image_url", "/api/social/media/%").order("created_at",{ascending:false}).limit(100);
+    const legacy = (galleryResult.data || []).filter(file => file.name !== ".emptyFolderPlaceholder")
+      .map(file => supabase.storage.from("photos").getPublicUrl(`${prefix}/${file.name}`).data.publicUrl);
+    if (ticket !== generation.current || document.hidden) return;
+    setGallery([...(galleryPosts.data || []).map(row => row.image_url), ...legacy]);
 
     setMessage(rows.length ? "Your timeline is current." : "No stories yet. Publish the first one.");
     setLoading(false);
@@ -258,8 +278,26 @@ export default function FeedPage() {
     return () => window.clearTimeout(id);
   }, [load]);
 
+  const clearRows = useCallback(() => {
+    generation.current++;
+    setRecordListEpoch(current => current + 1);
+    setPosts([]);
+    setLoadingMore(false);
+    setHasMore(false);
+    setGallery([]);
+    setLoading(true);
+  }, []);
+  const reload = useCallback(() => {
+    void load().catch(() => {
+      setError("Feed could not be refreshed.");
+      setLoading(false);
+    });
+  }, [load]);
+  useFeedBoundary(clearRows, reload, resetViewer);
+
   const loadMore = useCallback(async () => {
     if (!hasMore || loadingMore || !userId || !userIdentity || posts.length === 0) return;
+    const ticket = generation.current;
     setLoadingMore(true);
     setError("");
     try {
@@ -267,6 +305,7 @@ export default function FeedPage() {
       if (!cursor) return;
       const rows = await fetchFeedPage(cursor);
       const hydrated = await hydrateFeedRows(rows, userId, userIdentity);
+      if (ticket !== generation.current || document.hidden) return;
       setPosts((current) => appendUniqueFeedRows(current, hydrated));
       setHasMore(rows.length === FEED_PAGE_SIZE);
       setMessage(rows.length ? "More stories loaded." : "You reached the end of the timeline.");
@@ -330,26 +369,6 @@ export default function FeedPage() {
     setPendingPreview(URL.createObjectURL(file));
   }
 
-  async function uploadPhoto(file: File, folder: "feed" | "gallery") {
-    if (!userId) return null;
-    const ext = (file.name.split(".").pop() || "jpg").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "jpg";
-    const stem = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 60) || "photo";
-    const path = `${userId}/${folder}/${Date.now()}-${stem}.${ext}`;
-    const upload = await supabase.storage.from("photos").upload(path, file, { cacheControl: "3600", upsert: false });
-    if (upload.error) throw new Error(upload.error.message);
-    return supabase.storage.from("photos").getPublicUrl(path).data.publicUrl;
-  }
-
-  async function uploadVideo(file: File) {
-    if (!userId) return null;
-    const ext = (file.name.split(".").pop() || "mp4").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "mp4";
-    const stem = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 60) || "video";
-    const path = `${userId}/feed/${Date.now()}-${stem}.${ext}`;
-    const upload = await supabase.storage.from("feed-videos").upload(path, file, { cacheControl: "3600", upsert: false });
-    if (upload.error) throw new Error(upload.error.message);
-    return supabase.storage.from("feed-videos").getPublicUrl(path).data.publicUrl;
-  }
-
   async function publish() {
     if (!userId || (!body.trim() && !pendingFile)) return;
     if (visibility === "private" && pendingFile) {
@@ -358,11 +377,12 @@ export default function FeedPage() {
     }
     setBusy("publish"); setError("");
     try {
+      const id = crypto.randomUUID();
       const isVideo = visibility === "public" && pendingFile && pendingMediaKind === "video";
-      const imageUrl = visibility === "public" && pendingFile && pendingMediaKind === "image" ? await uploadPhoto(pendingFile, "feed") : null;
-      const videoUrl = isVideo && pendingFile ? await uploadVideo(pendingFile) : null;
+      const imageUrl = visibility === "public" && pendingFile && pendingMediaKind === "image" ? await uploadStoryMedia(userId, id, pendingFile, "image") : null;
+      const videoUrl = isVideo && pendingFile ? await uploadStoryMedia(userId, id, pendingFile, "video") : null;
       const result = await supabase.from("feed_posts").insert({
-        user_id: userId,
+        id, user_id: userId,
         post_type: category.toLowerCase(),
         body: body.trim(),
         image_url: imageUrl,
@@ -372,7 +392,7 @@ export default function FeedPage() {
       });
       if (result.error) throw new Error(result.error.message);
       const publishedVisibility = visibility;
-      setBody(""); clearPendingMedia(); setCategory("Community"); setVisibility("public");
+      setBody(""); clearPendingMedia(); setCategory("Community"); setVisibility("private");
       await load();
       setMessage(publishedVisibility === "private" ? "Story saved to your private timeline." : (isVideo ? "Video story published to the public Playbook feed." : "Story published to the public Playbook feed."));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Story could not be published."); }
@@ -383,8 +403,9 @@ export default function FeedPage() {
     if (!file || !userId) return;
     setBusy("gallery"); setError("");
     try {
-      const url = await uploadPhoto(file, "gallery");
-      const result = await supabase.from("feed_posts").insert({ user_id: userId, post_type: "community", body: "", image_url: url, media_type: "image", visibility: "public" });
+      const id = crypto.randomUUID();
+      const url = await uploadStoryMedia(userId, id, file, "image");
+      const result = await supabase.from("feed_posts").insert({ id, user_id: userId, post_type: "community", body: "", image_url: url, media_type: "image", visibility: "public" });
       if (result.error) throw new Error(result.error.message);
       await load(); setMessage("Gallery photo published.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Gallery photo could not be published."); }
@@ -532,9 +553,10 @@ export default function FeedPage() {
       <section style={tabRow} aria-label="Feed views">
         <button onClick={() => setTab("feed")} aria-pressed={tab === "feed"} style={tab === "feed" ? activeTab : tabButton}>Feed</button>
         <button onClick={() => setTab("gallery")} aria-pressed={tab === "gallery"} style={tab === "gallery" ? activeTab : tabButton}>Gallery</button>
+        {userId && <button onClick={() => setTab("record")} aria-pressed={tab === "record"} style={tab === "record" ? activeTab : tabButton}>Record stories</button>}
       </section>
 
-      {tab === "gallery" ? (
+      {tab === "record" && userId ? <RecordAccomplishmentStories owner={userId} suspended={loading} listEpoch={recordListEpoch} /> : tab === "gallery" ? (
         <>
           <PlaybookCard eyebrow="Your public gallery" title="Photos you intentionally published">
             <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy !== null} onChange={(event) => void uploadGallery(event.target.files?.[0])} />

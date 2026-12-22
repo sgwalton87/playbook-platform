@@ -1,4 +1,6 @@
 "use client";
+import ResumeEvidence from "@/components/playbook-record/ResumeEvidence";
+import PublicRecordPreview from "@/components/playbook-record/PublicRecordPreview";
 import Link from "next/link";
 
 import { useEffect, useState } from "react";
@@ -67,6 +69,8 @@ export default function RecordPage() {
       <div style={{maxWidth:760,margin:"0 auto"}}>
         <RecordStart key={"start-"+profileId} owner={profileId} />
         <SummaryReview key={profileId} owner={profileId} />
+        <PublicRecordPreview key={"public-preview-" + profileId} owner={profileId} />
+        <ResumeEvidence key={"resume-" + profileId + "-" + saved} owner={profileId} />
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
         <p><Link href="/record/issuer">Review my issuer assignments</Link></p>

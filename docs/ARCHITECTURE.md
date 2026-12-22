@@ -3,6 +3,12 @@
 ## Purpose
 This document explains the Playbook OS platform architecture for engineers, reviewers, and AI coding agents working on production SaaS functionality.
 
+## Network actions · December 14, 2026
+
+The learner network dashboard links directly to existing workflows. The invitation manager at `/invitations?view=pending` lets senders review pending recipients, copy a reminder or open an email draft, and confirm withdrawal. Reminders point to the existing signed-in received invitations page. No automatic resend occurs.
+
+The application workspace at `/application-workspaces?view=request` reuses ApplicationSupportRequestPanel and the existing PBOS application support endpoint. Only the final send submits a reviewed request. Unchanged retries in the same form reuse the request ID. The receipt requires a successful response with a saved request ID. See [data boundaries](DATABASE.md) and [mobile examples](UI_DESIGN_SYSTEM.md).
+
 ## Ownership
 Owned by Playbook OS Engineering. Security-sensitive architecture changes require review from the platform owner and must be recorded in [DECISIONS.md](./DECISIONS.md).
 
@@ -19,6 +25,10 @@ December 22, 2026
 
 ## Platform Overview
 Playbook OS is a Next.js App Router SaaS platform backed by Supabase and organized around the Scholar Record. The application presents role-aware dashboards and workflows for Scholars, families, educators, mentors, districts, universities, employers, admins, and partners.
+
+### Interrupted achievement creation
+
+A reviewed draft whose response was lost retains its request ID in memory through edits. Resubmitting identical reviewed fields reuses that ID. Changed fields require fresh confirmation with a different ID. Owner change, success, discard or leaving the form clears the retry context. No automatic writes occur.
 
 ## Architecture Philosophy
 Playbook OS is not simply a web application; it is an Operating System for Scholars. The architecture must help Scholars build identity, prove achievement, receive support, discover opportunities, and continue growing over a lifetime.
@@ -45,6 +55,10 @@ Every feature must either:
 
 If a feature accomplishes none of these objectives, reconsider whether it belongs in Playbook OS. The Scholar Record is the platform's primary source of truth for achievement, evidence, relationships, readiness, and opportunity activation.
 
+### Summary edit conflicts
+
+After a conflict the editor fetches the latest saved summary and keeps the draft in memory only for the same owner and record. A new review, request ID and explicit confirmation are required. Deletions are never replayed automatically.
+
 ## Folder Structure
 | Path | Responsibility |
 | --- | --- |
@@ -58,6 +72,10 @@ If a feature accomplishes none of these objectives, reconsider whether it belong
 ## App Router
 Routes are implemented under `app/`. Page files compose feature experiences, layout files define shared shells, and route handlers under `app/api/` expose server-side API surfaces. Sensitive logic should remain in server contexts, while client components should focus on interaction and presentation.
 
+### Record download
+
+The Record page sends its current owner ID for a session consistency check. The authenticated server identity always determines the export scope. Only a complete six-section attachment produces a local download. A fallback link reuses the file until the page is hidden, the account changes or a fresh export starts.
+
 ## Authentication
 Authentication is Supabase-backed. Client access should use public session-aware clients only for user-permitted operations. Server routes and server components are responsible for privileged decisions, identity verification, and writes that require trusted environment variables.
 
@@ -65,11 +83,13 @@ Authentication is Supabase-backed. Client access should use public session-aware
 
 Playbook OS Engineering maintains the [recovery page](../app/reset-password/page.tsx). On mount it replaces the current history entry with the bare path before processing a recovery credential or presenting another CAPTCHA. The callback still requires the original PKCE verifier or a valid recovery token hash. Unsupported token fragments and ambiguous links cannot open the password form. Removing the URL parameters does not erase the original network request or control provider logs. [Disposable browser tests](../tests/acceptance/trusted-local-scholar.spec.ts) check the final address using boolean assertions to avoid recording links.
 
+
 ### Recovery across browsers
 
 Email confirmation can succeed before the browser exchanges its one-time code. Only the browser that requested recovery holds the PKCE verifier. If exchange fails, explain how to start again on the intended device. Keep the password form closed, require a new security check and never resend automatically. A confirmed email alone does not prove a password update or back-office session.
 
 Playbook OS Engineering · December 20, 2026 · [Release process](RELEASE_PROCESS.md) · [Recovery change](https://github.com/sgwalton87/playbook-platform/pull/521)
+
 
 ## Supabase
 Supabase provides database, auth, and storage-adjacent capabilities. Schema changes live in `supabase/migrations/` and must be documented in [DATABASE.md](./DATABASE.md). Row Level Security protects user-owned, relationship-owned, and role-restricted records.
@@ -265,6 +285,14 @@ Official issuance remains unavailable. The required flow is:
 
 Playbook OS Engineering maintains [the verification API](../app/api/admin/verification/route.ts) for the authenticated reviewer queue and decisions. GET and PATCH use the caller’s session and existing review functions. The route sets private, no-store and nosniff on JSON results, including denials. It returns controlled messages for database errors and rejects malformed JSON before calling the review function. Brand Partner decisions still require the dedicated communication workflow. [Response tests](../tests/unit/verification-review/response-privacy.test.ts) cover both methods with isolated session and database substitutes.
 
+## Scholarship Finder private evidence
+
+Playbook OS Engineering owns the read-only Scholarship Finder evidence view. The public Opportunity Marketplace continues to serve listings. The separately linked `/scholarships/evidence` view uses `GET /api/scholarships/evidence` with the current account ID in `x-record-owner` to detect mismatched or stale requests. Supabase authentication determines the owner. The route accepts no query parameters and requires a durable onboarded learner. It rechecks session and learner authority before returning an owner-scoped response with `Cache-Control: private, no-store`.
+
+The response contains the reported grade level and GPA, canonical learning credential names, badge names, and leadership and service activity names. Unknown academic values are null. A duplicate credential ID contributes once. Distinct IDs with identical names remain distinct. No identifiers, evidence payloads, contact values, reflections or source records are returned. Review is confined to the signed-in learner and causes no catalog personalization, recommendation, eligibility decision, application submission or sharing.
+
+The route returns 400 for unsupported query parameters, 401 for no signed-in account, 403 for a mismatched owner or unavailable learner authority, and 503 when an evidence source fails. Unit tests cover shape, missing grades, duplicate IDs, constrained queries and owner denial. See [Scholarship Finder](../app/scholarships/README.md) and [database authority](DATABASE.md).
+
 ## Brand Partner registration-save API — November 18, 2026
 
 **Purpose:** Persist complete applicant-supplied business-formation and safeguarding declarations without resubmitting or changing an already-pending Brand Partner verification decision. **Owner:** Playbook OS Engineering. Related: [Brand verification authority](GOVERNANCE/DECISIONS/BRAND_PARTNER_VERIFICATION_AUTHORITY.md), [database governance](DATABASE.md), [release process](RELEASE_PROCESS.md), `app/api/brand-verification/route.ts`, `components/brand/BrandPartnerVerificationGate.tsx`.
@@ -350,3 +378,47 @@ The learner reviews the verified set and submits a native form for an inline PDF
 Keep DSR_ENABLED unset until independent review, disposable migration rehearsal and isolated mail testing. Vercel previews sharing production data reject the flow. The migration needs existing profiles, student_activities, achievements, playbook_records, support and school verification tables. Check trigger permissions and review private schema grants before rollout. Set server-only DSR_ORIGIN to the canonical HTTPS origin without a trailing slash, DSR_SIGNING_PRIVATE_KEY and DSR_SIGNING_PUBLIC_KEY to a matching PEM pair in managed secrets. Use the existing Supabase service credential and SMTP configuration. Never put keys in a client bundle or repository. Test with separate learner and supervisor sessions, scan a printed QR and verify original and changed copies before release. No production data backfill.
 
 Disable DSR_ENABLED and restore the previous app to stop issuance. Keep private decisions and receipts. Verification is also unavailable while disabled. Replacing the only trusted key invalidates older receipts, so plan key retention before rotation.
+
+### Learner screen access · December 14, 2026
+
+Playbook Engineering · [Session guard](../components/auth/SessionGuard.tsx) · [Learner authority](../lib/auth/learner-authority.ts)
+
+My Record and Transcript check the verified user's current profile role and onboarding before mounting any learner forms. A partner sees a link to the correct dashboard and issuer assignments. Assignment visibility and decisions continue to require their own server-side checks. The screen check does not replace API authorization or database row policies.
+
+### Private support responses
+
+The support inbox and application support endpoints send private, no-store JSON on success and failure. Clients receive fixed error messages without database or server configuration details.
+
+### Money Lab workshop · December 15, 2026
+Learning Engineering owns this optional College Application Playbook activity. See [release instructions](releases/money-lab.md). The page, allowlisted media and private API require a published course and server-verified access on every request. Only the founder or admin role can create a session. Learners must have completed onboarding. An RSVP does not establish workshop authority. A private 12-character code authorizes eligible learners for one room during its first 15 minutes. The API derives the seat from the signed-in account. GET uses X-Workshop for a membership-checked view. Same-origin JSON POST handles creation, enrollment and game commands. The student content module omits quiz solutions. Only a graded tile returns its answer. The host chooses the activity for the room. No rewards, grades or external reporting. Enrollment is specific to this activity. The ungraded practice client includes the lesson key.
+
+### Workshop finance routes
+
+The admin register and the private invitation use same-origin JSON POST requests to `/api/workshop-finance`. Staff identity comes from the server session. The one-use invitation travels in the URL fragment and is verified server-side. The separate `/api/workshop-reconcile` POST accepts only a scheduler bearer credential and selects an existing invoice in the database. It accepts no invoice fields. Responses use private, no-store caching. See the [workshop release procedure](releases/workshop-finance.md).
+
+## New password screening
+
+Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
+
+Signup and password reset check new passwords only on submission. The browser sends the first five hexadecimal characters of a SHA-1 digest to the [Pwned Passwords range service](https://haveibeenpwned.com/API/v3#PwnedPasswords) with padding requested, no credentials and no referrer. The service can see the client IP and prefix. The browser compares suffixes locally. A match, timeout or unusable result stops the submission. Existing sign-in remains available. Isolated tests simulate range responses.
+
+This control covers the Playbook forms only. Before launch, require provider enforcement or demonstrate equivalent server enforcement for every password write, including direct Auth requests. Verify production availability, privacy disclosures and recovery on the release revision.
+
+## Authentication page privacy and session checks
+
+Playbook OS Engineering · December 19, 2026 · [Release process](RELEASE_PROCESS.md)
+
+Login, check-email, callback and reset responses suppress the Referer header on outgoing requests, reject framing and disable MIME sniffing. This limits disclosure of query parameters to subresources. It does not remove incoming request URLs from infrastructure logs. Verify these headers on the deployed revision. The disposable Scholar journey exercises the inactivity warning, keyboard focus, extension, expiration and denial of a subsequent dashboard visit using the browser clock. It makes no claim about provider-wide session revocation.
+
+## Back office sign-in
+
+Playbook OS Engineering · December 20, 2026 · [Release process](RELEASE_PROCESS.md)
+
+The password and verified callback paths route an active stored admin profile with the administrator flag to /admin. Public registration and user metadata cannot select this destination. Routing creates no grants. The platform operator checks and database reviewer policies still govern access. District administration remains separate.
+
+### Back office · Dec 20, 2026
+Playbook Engineering owns /admin. Its operator-only layout replaces the overlapping product navigation on admin pages. Overview, people, verification, schools, universities, partners, learning, events, opportunities, communications, cases, reporting, security and PBOS share a searchable directory. Existing review APIs and publication controls stay authoritative at /admin/verification. Support work is separate from scholar messages. Reports export only summary values. Workshop accounts require the server flag. A missing data service shows an error and leaves the directory usable. See [migration notes](DATABASE.md) and [release checklist](MASTER_CHECKLIST.md).
+
+Studio preserves all 42 tools in five searchable groups with a return link to the back office. Dashboard search includes the same tool list. The reports section replaces the former analytics destination, which had no page. Module completions measure activity separately from enrollment. Only databases with the existing enrollment source report that count. Verification totals require reviewer authority.
+
+The Beta 3.1 entry opens the historical checklist at /studio#beta-31. It carries no current release or mission verdict.

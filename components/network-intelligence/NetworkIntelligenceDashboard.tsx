@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import NetworkChoice from "./NetworkChoice";
 import Link from "next/link";
 import { learnerGuidance, isNetworkCounts, type NetworkCounts } from "@/lib/network-intelligence/learner-guidance";
 import styles from "./Network.module.css";
@@ -83,6 +84,7 @@ export default function NetworkIntelligenceDashboard({overview=false}:{overview?
           {suggestions.map(item=><article key={item.title}>
             <h3>{item.title}</h3><strong>{item.reason}</strong><p>{item.action}</p>
             <Link className={styles.primary} href={item.href} prefetch={false}>{item.label}</Link>
+            <NetworkChoice actionKey={item.key} title={item.title} />
           </article>)}
         </section>}
       {(overview || !suggestions.some(item => item.href === "/support-network")) &&

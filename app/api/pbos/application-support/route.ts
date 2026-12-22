@@ -9,6 +9,8 @@ import { PlaybookConnector } from "@/pbos/connector/playbook-connector";
 import { PlaybookPbosRuntimeClient } from "@/pbos/connector/pbos-runtime-client";
 import { SignedPlaybookPbosTransport } from "@/pbos/connector/signed-server-transport";
 
+class SupportRequestConflict extends Error {}
+
 function required(name: string): string { const value = process.env[name]; if (!value) throw new Error("Missing protected server configuration: " + name); return value; }
 
 export async function GET() {
@@ -59,12 +61,29 @@ export async function POST(request: NextRequest) {
     const connector = new PlaybookConnector(client);
     const service = new ApplicationSupportRequestService({
       async createRequest(input) {
-        const saved = await supabase.from("application_support_requests").upsert({ scholar_id: input.scholarId,
+        const inserted = await supabase.from("application_support_requests").upsert({ scholar_id: input.scholarId,
           application_workspace_id: input.workspaceId, support_relationship_id: input.relationshipId,
           category: input.category, summary: input.summary, idempotency_key: input.idempotencyKey,
-          provenance: input.provenance, pbos_delivery_state: "PENDING" }, { onConflict: "idempotency_key" }).select("id").single();
-        if (saved.error || !saved.data) throw new Error(saved.error?.message ?? "Support request persistence failed.");
-        return { requestId: saved.data.id as string };
+          provenance: input.provenance, pbos_delivery_state: "PENDING" },
+        { onConflict: "idempotency_key", ignoreDuplicates: true });
+        if (inserted.error) throw new Error(inserted.error.message);
+        const saved = await supabase.from("application_support_requests")
+          .select("id,application_workspace_id,support_relationship_id,category,summary,pbos_delivery_state,provenance")
+          .eq("scholar_id", input.scholarId).eq("idempotency_key", input.idempotencyKey).single();
+        if (saved.error || !saved.data) throw new Error("Support request persistence failed.");
+        const row = saved.data;
+        if (row.application_workspace_id !== input.workspaceId || row.support_relationship_id !== input.relationshipId ||
+            row.category !== input.category || row.summary !== input.summary) {
+          throw new SupportRequestConflict();
+        }
+        return { requestId: row.id as string, delivered: row.pbos_delivery_state === "DELIVERED"
+          ? (Array.isArray(row.provenance) ? row.provenance.filter((value): value is string => typeof value === "string") : [])
+          : undefined };
+      },
+      async claimDispatch(requestId) {
+        const { data, error } = await supabase.rpc("claim_application_support_dispatch", { target: requestId });
+        if (error) throw new Error(error.message);
+        return data === true;
       },
       async markDelivered(input) {
         const updated = await supabase.from("application_support_requests").update({ pbos_delivery_state: "DELIVERED",
@@ -89,8 +108,13 @@ export async function POST(request: NextRequest) {
         status: relationship.data.status as string, permissions: relationship.data.permissions as string[] },
       category, summary, approvalId: required("PBOS_SUPPORT_REQUEST_APPROVAL_ID"),
       idempotencyKey: user.id + ":" + requestId });
-    return privateResponse({ ok: true, request: output }, { status: 201 });
-  } catch {
+    return privateResponse({ ok: true, request: output }, {
+      status: output.state === "DELIVERY_UNCONFIRMED" ? 202 : 201,
+    });
+  } catch (error) {
+    if (error instanceof SupportRequestConflict) {
+      return privateResponse({ error: "This request ID belongs to a different submission." }, { status: 409 });
+    }
     return privateResponse({ error: "Support request failed." }, { status: 500 });
   }
 }

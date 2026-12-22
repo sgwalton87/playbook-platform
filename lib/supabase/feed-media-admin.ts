@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-type FeedMediaBucket = "photos" | "feed-videos";
+type FeedMediaBucket = "photos" | "feed-videos" | "story-images" | "story-videos";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

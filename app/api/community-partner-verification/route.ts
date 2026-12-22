@@ -70,7 +70,7 @@ export async function POST() {
         const receipt = await sendPlaybookEmail({
           to: playbookEmails.onboarding,
           subject: "Playbook Community Partner verification submitted",
-          text: "A Community Partner verification request is pending human review. Open the governed Admin Review Center at https://app.playbookseriesinc.org/admin to examine the request and private evidence. Do not forward sensitive evidence by email.",
+          text: "A Community Partner verification request needs your review. Sign in at https://app.playbookseriesinc.org/admin to compare the organization’s details with the submitted evidence and record your decision. Do not forward sensitive evidence by email.",
           fromType: "onboarding",
           replyToType: "onboarding",
           messageId: `<community-verification-${result.data.id}@playbookseriesinc.org>`,

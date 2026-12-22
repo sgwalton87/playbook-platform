@@ -23,9 +23,9 @@ export function buildCompassReport(input: {
   });
 
   const reasoning = buildCompassReasoning({
-    academicScore: academic.score,
-    trustScore: input.trustScore || 40,
-    opportunityScore: opportunities.score,
+    academicScore: courses.length ? academic.score : undefined,
+    trustScore: input.trustScore,
+    opportunityScore: courses.length ? opportunities.score : undefined,
   });
 
   const goals = inferCompassGoals({ courses });
@@ -37,8 +37,10 @@ export function buildCompassReport(input: {
 
   return {
     score: reasoning.score,
-    headline: reasoning.score >= 75 ? "You are building strong momentum." : "Your Playbook is ready to grow.",
-    summary: `${explainCompassScore(reasoning.score)} ${goals[0] || ""}`.trim(),
+    provisional: reasoning.provisional,
+    missingInputs: reasoning.missingInputs,
+    headline: !reasoning.provisional && reasoning.score >= 75 ? "You are building strong momentum." : "Your Playbook is ready to grow.",
+    summary: `${reasoning.provisional ? "Preliminary guidance reflects the available signals. Missing signals are excluded." : explainCompassScore(reasoning.score)} ${goals[0] || ""}`.trim(),
     recommendations,
     nextActions: buildNextActions(recommendations),
   };

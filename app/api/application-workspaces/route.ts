@@ -18,20 +18,33 @@ function applicationService(supabase: Awaited<ReturnType<typeof requireUser>>["s
   const client = runtime(); const connector = new PlaybookConnector(client);
   return new ApplicationWorkspaceJourneyService({
     async createPending(input) {
-      const record = await supabase.from("application_workspaces").upsert({ scholar_id: input.ownerId,
-        opportunity_id: input.opportunityId, opportunity_name: input.opportunityName, opportunity_type: input.opportunityType,
-        deadline: input.deadline, status: "building", delivery_state: "PENDING", idempotency_key: input.idempotencyKey,
-        provenance: input.provenance }, { onConflict: "scholar_id,idempotency_key" }).select("id").single();
+      const record = await supabase.rpc("create_application_workspace_receipt", {
+        requested_key: input.idempotencyKey,
+        requested_opportunity_id: input.opportunityId,
+        requested_name: input.opportunityName,
+        requested_type: input.opportunityType,
+        requested_deadline: input.deadline,
+        requested_tasks: input.tasks.map(task => ({
+          task_key: task.key, title: task.title, due_at: task.dueAt ?? input.deadline,
+        })),
+        requested_provenance: input.provenance,
+      }).single<{ workspace_id: string; delivered: boolean; receipt_provenance: string[] }>();
       if (record.error || !record.data) throw new Error(record.error?.message ?? "Application workspace persistence failed.");
-      const tasks = await supabase.from("application_workspace_tasks").upsert(input.tasks.map(task => ({ workspace_id: record.data.id,
-        scholar_id: input.ownerId, task_key: task.key, title: task.title, due_at: task.dueAt ?? input.deadline,
-        status: "TODO", provenance: input.provenance })), { onConflict: "workspace_id,task_key" });
-      if (tasks.error) throw new Error(tasks.error.message); return { workspaceId: record.data.id as string };
+      return {
+        workspaceId: record.data.workspace_id,
+        deliveredProvenance: record.data.delivered ? record.data.receipt_provenance : undefined,
+      };
     },
     async activate(input) {
-      const result = await supabase.from("application_workspaces").update({ delivery_state: "DELIVERED",
-        provenance: input.provenance, updated_at: new Date().toISOString() }).eq("id", input.workspaceId).eq("scholar_id", input.ownerId);
-      if (result.error) throw new Error(result.error.message);
+      const updated = await supabase.from("application_workspaces").update({ delivery_state: "DELIVERED",
+        provenance: input.provenance, updated_at: new Date().toISOString() }).eq("id", input.workspaceId)
+        .eq("scholar_id", input.ownerId).eq("delivery_state", "PENDING").select("provenance").maybeSingle();
+      if (updated.error) throw new Error(updated.error.message);
+      if (updated.data) return updated.data.provenance as string[];
+      const receipt = await supabase.from("application_workspaces").select("provenance").eq("id", input.workspaceId)
+        .eq("scholar_id", input.ownerId).eq("delivery_state", "DELIVERED").single();
+      if (receipt.error || !receipt.data) throw new Error("Application workspace receipt is unavailable.");
+      return receipt.data.provenance as string[];
     },
     async transition(input) {
       if (input.action === "APPLICATION_SUBMITTED") {

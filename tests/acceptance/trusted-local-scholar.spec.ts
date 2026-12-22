@@ -1,4 +1,7 @@
+import { assertScholarshipJourney } from "./helpers/assertScholarshipJourney";
 import { mockPasswordRange } from "./helpers/passwordRange";
+import { missionChecks } from "./helpers/missionReadback";
+import { assertCareerExport } from "./helpers/assertCareerExport";
 import { randomBytes, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
@@ -222,6 +225,17 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     expect(saved.data).toMatchObject({ role: "scholar", onboarding_completed: true,
       onboarding_data: { first_name: "Returned" } });
   });
+  await step("career-export", "The signed-in Scholar exported only the selected career goal and undid the choice.", () => assertCareerExport(page));
+  await step("scholarships", "Signed-in mobile and desktop catalog, date gating, search and workspace ID.", () => assertScholarshipJourney(page,userId));
+  const checks=missionChecks(page,userId);
+  const failures:string[]=[];
+  for (const [key,detail,check] of [
+    ["record-setup","Disposable Scholar Record and distinct achievements.",checks.seed],
+    ["record-draft","Suggestion decisions and reload preserved the saved Record.",checks.draft],
+    ["record-save","Confirmed suggestion, replay, stale rejection, recovery and durable readback.",checks.save],
+  ] as const) {
+    try { await step(key,detail,check); } catch { failures.push(key); }
+  }
   const requestRecovery = async () => {
     await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
     await context.clearCookies();
@@ -338,5 +352,6 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await expect(page).toHaveURL(/\/login/);
     expect((await context.cookies()).some(cookie => cookie.name.startsWith("sb-"))).toBe(false);
   });
+  expect(failures).toEqual([]);
   expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });

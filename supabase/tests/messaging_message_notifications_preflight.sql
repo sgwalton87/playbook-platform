@@ -34,6 +34,8 @@ create temporary table notification_ids(
   group_sender uuid,
   group_recipient uuid,
   group_revoked uuid,
+  group_blocked uuid,
+  group_blocker uuid,
   group_id uuid,
   group_conversation uuid,
   group_message uuid,
@@ -45,6 +47,7 @@ declare
   ss uuid:=gen_random_uuid(); sr uuid:=gen_random_uuid();
   ns uuid:=gen_random_uuid(); nr uuid:=gen_random_uuid();
   gs uuid:=gen_random_uuid(); gr uuid:=gen_random_uuid(); gx uuid:=gen_random_uuid();
+  gb uuid:=gen_random_uuid(); gp uuid:=gen_random_uuid();
   rel uuid:=gen_random_uuid(); sc uuid:=gen_random_uuid(); sm uuid:=gen_random_uuid();
   nc uuid:=gen_random_uuid(); nm uuid:=gen_random_uuid();
   gid uuid:=gen_random_uuid(); gc uuid:=gen_random_uuid(); gm uuid:=gen_random_uuid();
@@ -56,12 +59,16 @@ begin
     (nr,'message-notify-network-recipient@example.invalid',now()),
     (gs,'message-notify-group-sender@example.invalid',now()),
     (gr,'message-notify-group-recipient@example.invalid',now()),
-    (gx,'message-notify-group-revoked@example.invalid',now());
+    (gx,'message-notify-group-revoked@example.invalid',now()),
+    (gb,'message-notify-group-blocked@example.invalid',now()),
+    (gp,'message-notify-group-blocker@example.invalid',now());
   insert into public.profiles(id,username,role) values
     (ss,'notify_support_sender','scholar'),(sr,'notify_support_recipient','mentor'),
     (ns,'notify_network_sender','scholar'),(nr,'notify_network_recipient','scholar'),
     (gs,'notify_group_sender','scholar'),(gr,'notify_group_recipient','scholar'),
-    (gx,'notify_group_revoked','scholar');
+    (gx,'notify_group_revoked','scholar'),
+    (gb,'notify_group_blocked','scholar'),
+    (gp,'notify_group_blocker','scholar');
 
   insert into public.support_relationships(
     id,scholar_id,supporter_id,supporter_email,supporter_name,relationship,permissions,status
@@ -83,7 +90,7 @@ begin
 
   insert into public.groups(id,name,creator_id,is_private) values(gid,'Notification Group',gs,true);
   insert into public.group_members(group_id,profile_id,role) values
-    (gid,gs,'owner'),(gid,gr,'member'),(gid,gx,'member');
+    (gid,gs,'owner'),(gid,gr,'member'),(gid,gx,'member'),(gid,gb,'member'),(gid,gp,'member');
   insert into public.pbos_conversations(
     id,conversation_kind,relationship_id,scholar_id,network_peer_a_id,network_peer_b_id,group_id,status,created_by
   ) values(gc,'group',null,null,null,null,gid,'ACTIVE',gs);
@@ -94,8 +101,14 @@ begin
   -- Revoke one group member before delivery; they must not become a notification recipient.
   delete from public.group_members where group_id=gid and profile_id=gx;
 
+  -- Apply each block direction after staging but before the trusted delivery transition.
+  perform set_config('request.jwt.claim.sub',gs::text,true);
+  perform public.set_user_block(gb,true);
+  perform set_config('request.jwt.claim.sub',gp::text,true);
+  perform public.set_user_block(gs,true);
+
   insert into notification_ids values(
-    ss,sr,sc,sm,ns,nr,nc,nm,gs,gr,gx,gid,gc,gm,
+    ss,sr,sc,sm,ns,nr,nc,nm,gs,gr,gx,gb,gp,gid,gc,gm,
     (select count(*) from public.notifications)
   );
 end $$;
@@ -132,6 +145,11 @@ begin
   if exists(select 1 from public.pbos_notification_outbox where owner_id=ids.group_revoked and event_key='message:'||ids.group_message::text) then
     raise exception 'Revoked group member received a message notification';
   end if;
+  if exists (
+    select 1 from public.pbos_notification_outbox
+    where owner_id in (ids.group_blocked,ids.group_blocker)
+      and event_key='message:'||ids.group_message::text
+  ) then raise exception 'Blocked group pair created a message notification'; end if;
 
   if exists(
     select 1 from public.pbos_notification_outbox

@@ -202,4 +202,49 @@ DO $$ BEGIN RAISE EXCEPTION 'Certification assertion failed; see diagnostic abov
 
 \endif
 
+-- Run the actual public invoker under an authenticated role. Checking its
+-- signature alone missed a denied call through to the private implementation.
+do $$
+declare
+  actor uuid := gen_random_uuid();
+  item uuid := gen_random_uuid();
+  receipt uuid;
+  repeated uuid;
+  cost integer := 7;
+begin
+  if has_function_privilege('anon','public.redeem_store_product(uuid,jsonb,text)','EXECUTE')
+    or has_function_privilege('anon','private.redeem_store_product(uuid,jsonb,text)','EXECUTE') then
+    raise exception 'Anonymous redemption must stay disabled';
+  end if;
+  insert into auth.users(id,email) values (actor,actor::text || '@example.invalid');
+  insert into public.profiles(id,username,role,profile_mode,onboarding_completed)
+    values (actor,'store' || left(actor::text,8),'scholar','scholar',true)
+    on conflict(id) do update set role='scholar',profile_mode='scholar',onboarding_completed=true;
+  insert into public.store_products(id,product_key,name,category,coin_price,inventory)
+    values(item,item::text,'Disposable reward','test',cost,1);
+  insert into public.coin_ledger(scholar_id,event_type,source_id,coins,xp)
+    values(actor,'test.credit',item::text,cost,0);
+  perform set_config('request.jwt.claim.sub',actor::text,true);
+  set local role authenticated;
+  select redemption_id into strict receipt from public.redeem_store_product(item,'{}','one');
+  select redemption_id into strict repeated from public.redeem_store_product(item,'{}','one');
+  reset role;
+  if receipt is null or receipt is distinct from repeated
+    or (select count(*) from public.store_redemptions where scholar_id=actor) <> 1
+    or (select inventory from public.store_products where id=item) is distinct from 0
+    or (select sum(coins) from public.coin_ledger where scholar_id=actor) is distinct from 0 then
+    raise exception 'One request must produce one redemption and one debit';
+  end if;
+  update public.profiles set onboarding_completed=false where id=actor;
+  set local role authenticated;
+  begin
+    perform public.redeem_store_product(item,'{}','one');
+    raise exception 'A revoked learner must not recover a prior receipt';
+  exception when insufficient_privilege then
+    if sqlerrm <> 'Store redemption is restricted to onboarded learner accounts.' then raise; end if;
+  end;
+  reset role;
+end;
+$$;
+
 rollback;

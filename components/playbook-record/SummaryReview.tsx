@@ -1,4 +1,5 @@
 "use client";
+import SectionPdf from "./SectionPdf";
 
 import SummarySuggestion from "./SummarySuggestion";
 import styles from "./SummaryReview.module.css";
@@ -84,11 +85,12 @@ function OwnerSummary({ owner }: { owner: string }) {
 
   return (
     <section className={styles.panel} aria-labelledby="summary-title">
-      <h2 id="summary-title">My DSR summary</h2>
+      <h2 id="summary-title">My record summary</h2>
       <p role="status">{message || (record === undefined ? "Loading summary…" : "")}</p>
       {record === null && <p>Create your first achievement below, then reload your record.</p>}
       {record && <>
         <p>{record.summary || "No summary saved."}</p>
+        {record.summary && <SectionPdf summary={record.summary} label="Download saved summary"/>}
         {record.summary && <a download="playbook-summary.json"
           href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
             version: 1, summary: record.summary, updatedAt: record.revision,
@@ -136,7 +138,7 @@ function OwnerSummary({ owner }: { owner: string }) {
       <a className={styles.manage} href="/badges" target="_blank" rel="noopener noreferrer">
         View badges (opens in a new tab)
       </a>
-
+      <a className={styles.manage} href="/recruiting/nil/media-kit">Manage shared links</a>
     </section>
   );
 }

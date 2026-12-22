@@ -2,9 +2,17 @@
   "schemaVersion": 1,
   "missionId": "048-canon-design",
   "systemId": "PLAYBOOK-SYSTEM-001",
-  "governedRevision": "ce53b996beb36d38407d8a6f496d2fbce06384eb",
-  "productionRunId": "25a60434-4213-4ac8-9b8c-b4dd5badea4f",
   "designCanonId": "PGDS-001",
-  "routeCount": 93,
-  "state": "ROUTES_BOUND_PENDING_PHASE_IMPLEMENTATION"
+  "state": "ROUTES_BOUND_PENDING_PHASE_IMPLEMENTATION",
+  "previousBinding": {
+    "productionRunId": "25a60434-4213-4ac8-9b8c-b4dd5badea4f",
+    "governedRevision": "ce53b996beb36d38407d8a6f496d2fbce06384eb",
+    "routeCount": 93
+  },
+  "governedRevision": "d3dc4fb7390a5bf35882dd8cdf8dd92e2f70a964",
+  "routeCount": 147,
+  "scope": "Design targets only",
+  "manifest": "docs/design/canon/product-shell/manifest.json",
+  "manifestSha256": "6228925411f4733dbfddd783b6530ba061a0b8f8701f953392a3aa91ca0c81d9",
+  "routeMapSha256": "f807c79f1f86642e154fb3e31d9c876dd65d9b6d32cc2844c462a77eab366387"
 }
