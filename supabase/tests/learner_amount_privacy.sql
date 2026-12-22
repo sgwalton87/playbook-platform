@@ -72,13 +72,41 @@ begin
   reset role;
   delete from public.user_blocks where blocker_id=mentor and blocked_user_id=learner;
   set local role authenticated;
-  if (select count(*) from private.learner_amounts)<>1 then raise exception 'Unblocked control'; end if;
+  if exists(select from private.learner_amounts) or exists(select from private.learner_amount_consent)
+    then raise exception 'Unblock restored prior consent'; end if;
+  perform set_config('request.jwt.claim.sub',learner::text,true);
+  insert into private.learner_amount_consent values(learner,item,mentor_link,mentor,until_time);
+  insert into private.learner_amount_consent values(learner,item,family_link,family,until_time);
+  perform set_config('request.jwt.claim.sub',mentor::text,true);
+  if (select count(*) from private.learner_amounts)<>1 then raise exception 'Fresh consent failed'; end if;
+  reset role;
+  insert into public.user_blocks(blocker_id,blocked_user_id) values(learner,mentor);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub',learner::text,true);
+  begin
+    insert into private.learner_amount_consent values(learner,item,mentor_link,mentor,until_time);
+    raise exception 'Grant during block';
+  exception when insufficient_privilege then null; end;
+  reset role;
+  delete from public.user_blocks where blocker_id=learner and blocked_user_id=mentor;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub',mentor::text,true);
+  if exists(select from private.learner_amounts) then raise exception 'Reverse unblock restored consent'; end if;
+  perform set_config('request.jwt.claim.sub',family::text,true);
+  if (select count(*) from private.learner_amounts)<>1 then raise exception 'Unrelated consent lost'; end if;
   reset role;
   -- Simulate reaching the exact deadline, without sleeping or changing host time.
   update private.learner_amount_consent set expires_at=statement_timestamp() where amount_id=item;
   set local role authenticated;
   if exists(select from private.learner_amounts) or exists(select from private.learner_amount_consent)
     then raise exception 'Expired'; end if;
+  if has_table_privilege('authenticated','private.learner_consent_events','select')
+    then raise exception 'Private consent log exposed'; end if;
   reset role;
+  if (select count(*) from private.learner_consent_events where action='grant')<>4
+    or (select count(*) from private.learner_consent_events where action='withdraw')<>1
+    or (select count(*) from private.learner_consent_events where action='invalidate')<>2
+    or (select count(*) from private.learner_amounts where owner_id=learner)<>2
+    then raise exception 'Unexpected consent history or snapshot loss'; end if;
 end $$;
 rollback;
