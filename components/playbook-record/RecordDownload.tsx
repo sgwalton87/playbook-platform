@@ -3,13 +3,14 @@
 import {useEffect, useRef, useState} from "react";
 
 const sections = ["achievements", "activities", "requirements", "credentials", "badges"];
-const filename = "playbook-record.json";
+type Options = {owner:string; learning?:boolean};
 
-export default function RecordDownload({owner}: {owner: string}) {
-  return <OwnerDownload key={owner} owner={owner} />;
+export default function RecordDownload({owner, learning=false}: Options) {
+  return <OwnerDownload key={JSON.stringify([owner,learning])} owner={owner} learning={learning} />;
 }
 
-function OwnerDownload({owner}: {owner: string}) {
+function OwnerDownload({owner,learning}: Options) {
+  const filename = learning ? "playbook-learning.json" : "playbook-record.json";
   const [status,setStatus] = useState("");
   const [busy,setBusy] = useState(false);
   const [url,setUrl] = useState("");
@@ -47,7 +48,7 @@ function OwnerDownload({owner}: {owner: string}) {
     setUrl("");
     setStatus("Preparing your saved Record…");
     try {
-      const response = await fetch("/api/record/export", {
+      const response = await fetch(learning ? "/api/record/learning" : "/api/record/export", {
         cache:"no-store", signal:controller.signal, headers:{"x-record-owner":owner},
       });
       if (controller.signal.aborted) return;
@@ -60,12 +61,13 @@ function OwnerDownload({owner}: {owner: string}) {
         return;
       }
       if (!response.ok || !response.headers.get("content-type")?.startsWith("application/json") ||
-          response.headers.get("content-disposition") !== 'attachment; filename="playbook-record.json"') throw new Error();
+          response.headers.get("content-disposition") !== 'attachment; filename="' + filename + '"') throw new Error();
       const data = await response.json();
       if (controller.signal.aborted) return;
-      if (data?.version !== 1 || typeof data.exportedAt !== "string" ||
-          !(data.summary===null || typeof data.summary==="string") ||
-          !sections.every(key=>Array.isArray(data[key]))) throw new Error();
+      const required = learning ? ["requirements","credentials","badges"] : sections;
+      if (data?.version !== 1 || !required.every(key => Array.isArray(data[key]))) throw new Error();
+      if (!learning && (typeof data.exportedAt !== "string" ||
+          !(data.summary===null || typeof data.summary==="string"))) throw new Error();
       const link = document.createElement("a");
       file.current = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
       link.href = file.current;
@@ -87,7 +89,7 @@ function OwnerDownload({owner}: {owner: string}) {
   return <>
     <button type="button" disabled={busy} onClick={download}
       style={{background:"var(--pb-navy)",color:"white",fontWeight:750,padding:"13px 18px",borderRadius:10}}>
-      {busy ? "Preparing…" : "Download my Record (JSON)"}
+      {busy ? "Preparing…" : learning ? "Download A–G progress, credentials and badges (JSON)" : "Download my Record (JSON)"}
     </button>
     <p role="status">{status}</p>
     {url && <a href={url} download={filename}>Save prepared file again</a>}
