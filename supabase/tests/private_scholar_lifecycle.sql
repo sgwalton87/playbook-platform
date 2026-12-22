@@ -136,6 +136,16 @@ begin
     then raise exception 'Retry changed receipt'; end if;
   begin perform private.letter_action(k,'draft',null,'replacement'); raise exception 'Edited submission';
     exception when insufficient_privilege then null; end;
+  if private.letter_action(k,'read')->>'body' is distinct from 'Private final text'
+    then raise exception 'Snapshot mismatch'; end if;
+  reset role;
+  update public.profiles set is_active=false where id=mentor;
+  set local role authenticated;
+  begin perform private.letter_action(k,'read'); raise exception 'Inactive writer still has access';
+    exception when insufficient_privilege then null; end;
+  reset role;
+  update public.profiles set is_active=true where id=mentor;
+  set local role authenticated;
   perform private.letter_action(second,'accept');
   perform private.letter_action(second,'draft',null,'Expired letter');
   perform private.letter_action(second,'submit');
@@ -152,8 +162,8 @@ begin
       exception when insufficient_privilege then null; end;
   end loop;
   reset role;
-  if (select count(*) from private.letter_audit where invite=k and action='submit')<>1
-    or not exists(select from private.letter_audit where invite=k and action='withdraw')
+  if (select count(*) from private.letter_audit a where a.invite=k and a.action='submit')<>1
+    or not exists(select from private.letter_audit a where a.invite=k and a.action='withdraw')
     or (select body from private.letter_submissions where invite=k) is distinct from 'Private final text'
     or (select count(*) from private.scholarship_tracking where listing=item and reported_at is not null)<>1
     then raise exception 'Audit or immutable submission failed'; end if;
