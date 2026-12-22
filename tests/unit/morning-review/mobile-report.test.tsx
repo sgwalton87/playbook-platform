@@ -68,7 +68,7 @@ it("offers a single retry and prepares only the replacement report", async () =>
 
 it("shows a useful fallback instead of announcing a ready PDF when local links fail", async () => {
   vi.stubGlobal("URL", class extends URL {
-    static createObjectURL() { throw new Error("unavailable"); }
+    static createObjectURL(): never { throw new Error("unavailable"); }
   });
   render(<MorningReview report={report} now={report.checkedAt} commit={null}/>);
   fireEvent.click(screen.getByRole("button", { name: "Prepare summary PDF" }));
