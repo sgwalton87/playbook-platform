@@ -44,6 +44,7 @@ jobs:
           set -euo pipefail
           mv supabase/migrations/20261221013500_money_lab_active_profile.sql "$RUNNER_TEMP/room-active.sql"
           mkdir "$RUNNER_TEMP/upgrade"
+          mv supabase/migrations/20261222110000_resume_learning_proof.sql "$RUNNER_TEMP/resume.sql"
           mv supabase/migrations/20261222031500_learning_credential_visibility.sql "$RUNNER_TEMP/credential.sql"
           mv supabase/migrations/20261222042500_learner_amount_privacy.sql "$RUNNER_TEMP/amount.sql"
           mv supabase/migrations/20261221034000_network_shared_contact_blocks.sql "$RUNNER_TEMP/shared-contact.sql"
@@ -143,7 +144,7 @@ jobs:
           set -euo pipefail
           test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
-            -v credential_file="$RUNNER_TEMP/credential.sql" -v amount_file="$RUNNER_TEMP/amount.sql" <<'SQL'
+            -v resume_file="$RUNNER_TEMP/resume.sql" -v credential_file="$RUNNER_TEMP/credential.sql" -v amount_file="$RUNNER_TEMP/amount.sql" <<'SQL'
           do $$
           begin
             if exists (select 1 from information_schema.columns
@@ -169,6 +170,7 @@ jobs:
           create temporary table prior_credentials on commit drop as
             select to_jsonb(c) as snapshot from public.learning_credentials c;
           \i :credential_file
+          \i :resume_file
           \i :amount_file
           do $$
           begin

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  outputFileTracingIncludes: {"/money-lab/*": ["./lib/money-lab/**/*"], "/api/record/*": ["./lib/scholar/fonts/unifont.ttf"]},
+  outputFileTracingIncludes: {"/money-lab/*": ["./lib/money-lab/**/*"], "/api/record/*": ["./public/fonts/unifont.ttf"]},
   images: {
     remotePatterns: [
       {

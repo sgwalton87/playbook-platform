@@ -12,7 +12,7 @@ const data = {
     {sourceId:"a",title:"Mentor",savedAt:"2026-04-12",description:"Private note 4444"},
     {sourceId:"b",title:"Mentor",savedAt:"2026-08-19"},
   ],
-  credentials:[{sourceId:"a",name:"Budgeting",issuedAt:"2026-10-12T05:00:00Z"}],
+  credentials:[{sourceId:"a",name:"Budgeting",issuer:"Playbook Learning",verification:"current",outcome:"completed",courseSlug:"budget",issuedAt:"2026-10-12T05:00:00Z"}],
 };
 const click = (name:string)=>fireEvent.click(screen.getByRole("button",{name}));
 async function load() {
@@ -52,7 +52,7 @@ it("restores only selected IDs and order for the same owner and keeps hidden row
   expect(output).toContain("Budgeting");
   expect(output).not.toContain("Mentor");
   expect(fetcher).toHaveBeenLastCalledWith("/api/record/export",expect.objectContaining({
-    cache:"no-store",headers:{"x-record-owner":"one"},
+    cache:"no-store",headers:{"x-record-owner":"one","x-record-purpose":"resume"},
   }));
   second.unmount();
   render(<ResumeEvidence owner="two"/>);
@@ -105,4 +105,31 @@ it("pauses preview if only the selected credential's source course changed",asyn
   await screen.findByText(/Evidence changed/);
   expect(screen.getByRole("checkbox",{name:/replacement-course/})).toBeTruthy();
   expect(pdf).not.toHaveBeenCalled();
+});
+
+it("drops unverifiable completions and preserves the issuer and distinct source on the draft",async()=>{
+  for(const change of [{issuer:"Self"},{verification:"expired"},{outcome:"pending"},{courseSlug:null}]){
+    expect(evidenceRows({...data,credentials:[{...data.credentials[0],...change}]})).toHaveLength(2);
+  }
+  const next={...data,credentials:[{...data.credentials[0],issuedAt:"2026-10-12T05:30:00Z"}]};
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(Response.json(data)).mockResolvedValueOnce(Response.json(next)));
+  render(<ResumeEvidence owner="one"/>);
+  fireEvent.click((await load())[2]);
+  expect(screen.getByRole("listitem").textContent).toContain("Playbook Learning · Course budget");
+  click("Recheck and preview PDF");
+  await screen.findByText(/Evidence changed/);
+  expect(pdf).not.toHaveBeenCalled();
+});
+
+it("keeps the selected evidence and accepted wording after a PDF rendering error",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json(data)));
+  pdf.mockRejectedValueOnce(new Error("PDF unavailable"));
+  render(<ResumeEvidence owner="one"/>);
+  fireEvent.click((await load())[2]);
+  click("Suggest wording");click("Use wording");
+  click("Recheck and preview PDF");
+  await screen.findByText(/Your selection is still here/);
+  expect(screen.getByText(/I completed/).textContent).toContain("Budgeting");
+  click("Recheck and preview PDF");
+  await waitFor(()=>expect(pdf).toHaveBeenCalledTimes(2));
 });

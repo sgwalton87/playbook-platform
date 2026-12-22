@@ -422,3 +422,7 @@ Playbook Engineering owns /admin. Its operator-only layout replaces the overlapp
 Studio preserves all 42 tools in five searchable groups with a return link to the back office. Dashboard search includes the same tool list. The reports section replaces the former analytics destination, which had no page. Module completions measure activity separately from enrollment. Only databases with the existing enrollment source report that count. Verification totals require reviewer authority.
 
 The Beta 3.1 entry opens the historical checklist at /studio#beta-31. It carries no current release or mission verdict.
+
+## M16 • Résumé evidence on the DSR release branch
+
+The private résumé selector calls GET /api/record/export with x-record-purpose set to resume and the signed-in owner's ID. It reads only achievement IDs, titles and dates plus current course receipts. The preview rechecks source identity, full timestamp, verification, outcome and issuer. Session storage retains selected keys and order only. Prior copies remain outside revocation control. See [credential visibility](./ENGINEERING/CREDENTIAL_VISIBILITY.md).

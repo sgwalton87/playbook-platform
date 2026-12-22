@@ -4,9 +4,13 @@ export type Entry = {
   title: string;
   date: string;
   courseSlug?: string;
+  timestamp: string;
+  verification: "current" | "self-reported";
+  issuer: "Playbook Learning" | null;
+  outcome: "completed" | null;
   origin: "Saved achievement" | "Playbook Learning";
 };
-type Source = {courseSlug?: unknown; sourceId?: unknown; title?: unknown; name?: unknown; issuedAt?: unknown; savedAt?: unknown};
+type Source = {issuer?:unknown;outcome?:unknown;verification?:unknown;courseSlug?: unknown; sourceId?: unknown; title?: unknown; name?: unknown; issuedAt?: unknown; savedAt?: unknown};
 type Snapshot = {version?: unknown; achievements?: Source[]; credentials?: Source[]};
 
 export function evidenceRows(data: Snapshot): Entry[] {
@@ -23,10 +27,14 @@ export function evidenceRows(data: Snapshot): Entry[] {
         ? new Date(raw).toISOString().slice(0,10) : "";
       if (typeof row.sourceId !== "string" || !row.sourceId.trim() ||
           typeof title !== "string" || !title.trim() || (course && !date)) continue;
+      if(course && (row.issuer!=="Playbook Learning" || row.outcome!=="completed" ||
+        row.verification!=="current" || typeof row.courseSlug!=="string" || !row.courseSlug.trim())) continue;
       const key = type + "/" + row.sourceId;
       if (seen.has(key)) throw new Error("Ambiguous Record source");
       seen.add(key);
-      rows.push({key, title:title.replace(/\s+/g," ").trim(), date,
+      rows.push({key, timestamp:typeof raw==="string"?raw:"",
+        verification:course?"current":"self-reported",issuer:course?"Playbook Learning":null,
+        outcome:course?"completed":null, title:title.replace(/\s+/g," ").trim(), date,
         courseSlug:course && typeof row.courseSlug==="string" ? row.courseSlug.trim() || undefined : undefined,
         origin:course ? "Playbook Learning" : "Saved achievement"});
     }
@@ -42,12 +50,12 @@ export function restoreOrder(rows: Entry[], keys: unknown): string[] {
 
 export function draftLine(row: Entry) {
   if (row.origin === "Playbook Learning")
-    return "Completed “" + row.title + "” · Playbook Learning · Issued " + row.date;
-  return "My achievement · " + row.title;
+    return "Completed “" + row.title + "” · " + row.issuer + " · Course " + row.courseSlug + " · Issued " + row.date;
+  return "My achievement · " + row.title + (row.date?" · Saved "+row.date:"");
 }
 
 // Only offer wording for dated, current course evidence. No inferred results or statistics.
 export function proposal(row: Entry) {
   if (row.origin !== "Playbook Learning" || /[\p{N}%$€£]/u.test(row.title)) return null;
-  return "I completed “" + row.title + "” through Playbook Learning on " + row.date + ".";
+  return "I completed “" + row.title + "” through Playbook Learning (" + row.courseSlug + ") on " + row.date + ".";
 }

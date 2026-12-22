@@ -30,14 +30,14 @@ it.each([true,false])("binds each download to the visible owner and discards pre
   }})).mockResolvedValueOnce(new Response(null,{status:403}));
   vi.stubGlobal("fetch",request);
   const view=render(<RecordDownload owner="first" learning={learning}/>);
-  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(screen.getByRole("button",{name:/^Export data/}));
   expect((await screen.findByRole("link")).getAttribute("download")).toBe(filename);
   expect(request).toHaveBeenCalledWith(learning?"/api/record/learning":"/api/record/export",
     expect.objectContaining({cache:"no-store",headers:{"x-record-owner":"first"}}));
   view.rerender(<RecordDownload owner="second" learning={learning}/>);
   expect(revoke).toHaveBeenCalledWith("blob:fixture");
   expect(screen.queryByRole("link")).toBeNull();
-  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(screen.getByRole("button",{name:/^Export data/}));
   await screen.findByText(/Check your sign-in/);
   expect(screen.queryByRole("link")).toBeNull();
 });

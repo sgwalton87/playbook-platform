@@ -19,8 +19,8 @@ export default function ResumeEvidence({owner}: {owner:string}) {
     function clear() {
       pending.current?.abort();
       close.current?.(); close.current = null;
-      setRows([]); setOrder([]); setAccepted([]); setCandidate("");
-       setBusy(false); setStatus("Reload your evidence to continue.");
+      setRows([]); setOrder([]); setAccepted([]); setCandidate(""); setBusy(false);
+      setStatus("Reload your evidence to continue.");
     }
     window.addEventListener("pagehide",clear);
     document.addEventListener("visibilitychange",clear);
@@ -38,9 +38,10 @@ export default function ResumeEvidence({owner}: {owner:string}) {
     const request = new AbortController();
     pending.current = request;
     setBusy(true); setCandidate(""); setStatus("Checking your Record…");
+    let shouldRender = false;
     try {
       const response = await fetch("/api/record/export",{
-        headers:{"x-record-owner":owner},cache:"no-store",signal:request.signal,
+        headers:{"x-record-owner":owner,"x-record-purpose":"resume"},cache:"no-store",signal:request.signal,
       });
       if (!response.ok) throw new Error();
       const fresh = evidenceRows(await response.json());
@@ -55,7 +56,7 @@ export default function ResumeEvidence({owner}: {owner:string}) {
       const unchanged = (key:string) => {
         const old = rows.find(row=>row.key===key);
         const latest = current.get(key);
-        return old && latest && old.title===latest.title && old.date===latest.date && old.courseSlug===latest.courseSlug;
+        return old && latest && old.title===latest.title && old.timestamp===latest.timestamp && old.verification===latest.verification && old.issuer===latest.issuer && old.outcome===latest.outcome && old.courseSlug===latest.courseSlug;
       };
       const changed = order.some(key=>!unchanged(key));
       setOrder(selected); setRows(fresh);
@@ -63,24 +64,29 @@ export default function ResumeEvidence({owner}: {owner:string}) {
 
       setStatus(changed ? "Evidence changed. Review your updated draft before previewing." :
         fresh.length ? "Current Record loaded. Only selected items appear in your draft." : "No current items to include.");
-      if (preview && !changed && selected.length) {
-        const { makePdf } = await import("@/lib/playbook-record/print");
-        if (request.signal.aborted) return;
-        const title = "Résumé";
-        const sections = [{title:"My draft",lines:draft.split("\n")}];
-        const note = "Personal draft   /   Review before sharing";
-        const blob = await makePdf(title,sections,note);
-        if (!request.signal.aborted)
-          close.current = previewFile(blob,"playbook-resume.pdf",{title,sections,note},()=>!request.signal.aborted);
-      }
+      shouldRender = preview && !changed && selected.length>0;
     } catch {
       if (!request.signal.aborted) {
         setOrder([]); setRows([]); setAccepted([]);
         setStatus("Unable to confirm your Record. Reload before previewing.");
       }
     } finally {
-      if (!request.signal.aborted) setBusy(false);
+      if (!shouldRender && !request.signal.aborted) setBusy(false);
     }
+    if (!shouldRender || request.signal.aborted) return;
+    const title = "Résumé";
+    const sections = [{title:"My draft",lines:draft.split("\n")}];
+    const note = "Personal draft   /   Review before sharing";
+    await import("@/lib/playbook-record/print").then(async ({makePdf})=>{
+      if (request.signal.aborted) return;
+      const blob = await makePdf(title,sections,note);
+      if (!request.signal.aborted)
+        close.current = previewFile(blob,"playbook-resume.pdf",{title,sections,note},()=>!request.signal.aborted);
+    }).catch(()=>{
+      if (!request.signal.aborted) setStatus("Your selection is still here. We couldn’t prepare the PDF. Try previewing again.");
+    }).finally(()=>{
+      if (!request.signal.aborted) setBusy(false);
+    });
   }
   function choose(next:string[]) {
     setCandidate(""); setOrder(next);
@@ -104,7 +110,7 @@ export default function ResumeEvidence({owner}: {owner:string}) {
   const draft = selected.map(row=>accepted.includes(row.key) ? proposal(row) ?? draftLine(row) : draftLine(row)).join("\n\n");
   return <section aria-labelledby="resume-evidence" style={{background:"white",padding:20,borderRadius:16,marginBlock:20,overflowWrap:"anywhere"}}>
     <h2 id="resume-evidence">Build a résumé from your Record</h2>
-    <p>Choose the most relevant work first. Your saved achievements are self-reported. Course completions reflect the last check. Nothing here publishes or edits your Record.</p>
+    <p>Choose the most relevant work first. Your saved achievements are self-reported. Only courses with current Playbook completion evidence appear. Nothing here publishes or edits your Record.</p>
     <button type="button" disabled={busy} onClick={()=>void refresh(false)}>Load current evidence</button>
     <p role="status">{status}</p>
     {rows.length>0 && !busy && <>
@@ -112,7 +118,7 @@ export default function ResumeEvidence({owner}: {owner:string}) {
         <input type="checkbox" checked={order.includes(row.key)}
           onChange={e=>choose(e.target.checked ? [...order,row.key] : order.filter(k=>k!==row.key))}/>
         {" "}{i+1}. {row.title} · {row.origin} {row.date}
-        {row.courseSlug && <small> · Course {row.courseSlug}</small>}
+        {row.courseSlug && <small> · Verified completion · Course {row.courseSlug}</small>}
       </label>)}
       <p>Save only item IDs and order in this tab. Suggested wording clears on reload.</p>
       <button type="button" onClick={()=>save(false)}>Save selection</button>{" "}

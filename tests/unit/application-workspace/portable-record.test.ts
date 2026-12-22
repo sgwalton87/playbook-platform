@@ -19,6 +19,10 @@ function setup(mode="normal"){
         if(table==="playbook_records") return resolve({data:mode==="empty" || (++parents===2 && mode==="removed") ?
           [] : [{id:"parent",summary:"Saved",updated_at:"t1"}]});
         if(mode==="missing" && table==="achievement_badges")return resolve({error:true});
+        if(table==="resume_learning_proof")return resolve({data:[{
+          id:"c",credential_name:"Leadership",issued_at:"2026-10-01T10:30:00Z",course_slug:"team",
+          verification:"current",issuer:mode==="untrusted"?"Unknown":"Playbook Learning",outcome:"completed",evidence:"private",
+        }]});
         const common={id:"x",notes:"private",evidence:"private",activity_name:"Music",total_hours:0};
         if(table==="learning_credentials" && mode==="same-title"){
           const cases=["leadership-one","leadership-two"].map((course_slug,i)=>({
@@ -127,4 +131,22 @@ it("exports legacy volunteer hours without overriding a reported zero or an unkn
     {sourceId:"b",name:"Recorded zero",hours:0},
     {sourceId:"c",name:"Unreported",hours:null},
   ]);
+});
+
+it("limits résumé evidence to the current owner and allowlisted proof fields",async()=>{
+  const resume=(owner:string)=>GET(new Request("https://example.org/api/record/export",{
+    headers:{"x-record-owner":owner,"x-record-purpose":"resume"},
+  }));
+  const filters=setup();
+  expect((await resume("peer")).status).toBe(403);
+  const result=await (await resume("owner")).json();
+  expect(filters).toContain("resume_learning_proof.user_id=owner");
+  expect(result.credentials).toEqual([{sourceId:"c",name:"Leadership",issuedAt:"2026-10-01T10:30:00Z",
+    courseSlug:"team",issuer:"Playbook Learning",verification:"current",outcome:"completed"}]);
+  expect(JSON.stringify(result)).not.toContain("private");
+  expect(result).not.toHaveProperty("activities");
+  setup("revoked");
+  expect((await resume("owner")).status).toBe(403);
+  setup("untrusted");
+  expect((await resume("owner")).status).toBe(503);
 });

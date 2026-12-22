@@ -59,6 +59,8 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
       if(data.length<100) return rows;
     }
   }
+  const resume = !pdf && request.headers.get("x-record-purpose")==="resume";
+  if(resume && expectedOwner!==owner) return fail(403);
   const active=()=>supabase.from("playbook_records").select("id,summary,updated_at")
     .eq("profile_id",owner).eq("status","active").is("deleted_at",null).limit(2);
   try {
@@ -66,6 +68,25 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
     if(first.error || !first.data) return fail(503);
     if(first.data.length>1) return fail(409);
     const record=first.data[0];
+    if(resume) {
+      const [achievements,proofs]=await Promise.all([
+        record ? read("achievements","id,title,created_at","record_id",record.id) : [],
+        read("resume_learning_proof","id,credential_name,issued_at,course_slug,issuer,outcome,verification","user_id",owner),
+      ]);
+      const latest=await active();
+      if(latest.error || !latest.data || latest.data.length!==first.data.length ||
+        latest.data[0]?.id!==record?.id || latest.data[0]?.updated_at!==record?.updated_at) return fail(409);
+      if(!await allowed()) return fail(403);
+      const credentials=ownerCredentials(proofs).map((item,i)=>{
+        const row=proofs[i];
+        if(row.issuer!=="Playbook Learning" || row.verification!=="current" || row.outcome!=="completed" || !item.courseSlug)
+          throw new Error("Incomplete proof");
+        return {...item,issuer:row.issuer,outcome:row.outcome,verification:row.verification};
+      });
+      return Response.json({version:1,credentials,achievements:achievements.map(row=>({
+        sourceId:row.id,title:label(row.title),savedAt:label(row.created_at)
+      }))},{headers});
+    }
     const [achievements,activities,agProgress,certificates,badges]=await Promise.all([
       record ? read("achievements","id,title,category,description,created_at","record_id",record.id) : [],
       read("student_activities","id,activity_name,total_hours,volunteer_hours","student_id",owner),

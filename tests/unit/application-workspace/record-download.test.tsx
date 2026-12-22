@@ -7,7 +7,7 @@ const create=vi.fn(()=>"blob:copy"),revoke=vi.fn(),send=vi.fn();
 const file=(extra:object={})=>Response.json({version:1,exportedAt:"2026-12-14",summary:null,
   achievements:[],activities:[],requirements:[],credentials:[],badges:[],...extra},
   {headers:{"Content-Disposition":'attachment; filename="playbook-record.json"'}});
-const click=()=>fireEvent.click(screen.getByRole("button"));
+const click=()=>fireEvent.click(screen.getByRole("button",{name:/^Preview/}));
 beforeEach(()=>{
   vi.stubGlobal("fetch",send);
   Object.defineProperty(HTMLDialogElement.prototype,"showModal",{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute("open","")}});

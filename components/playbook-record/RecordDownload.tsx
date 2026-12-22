@@ -1,5 +1,6 @@
 "use client";
 
+import {previewFile,studentNote} from "@/lib/playbook-record/preview";
 import {useEffect, useRef, useState} from "react";
 
 const sections = ["achievements", "activities", "requirements", "credentials", "badges"];
@@ -15,11 +16,14 @@ function OwnerDownload({owner,learning}: Options) {
   const [busy,setBusy] = useState(false);
   const [url,setUrl] = useState("");
   const active = useRef<AbortController | null>(null);
+  const close=useRef<(()=>void)|null>(null);
   const file = useRef("");
 
   function release() {
     active.current?.abort();
     active.current = null;
+    close.current?.();
+    close.current=null;
     if (file.current) URL.revokeObjectURL(file.current);
     file.current = "";
   }
@@ -39,7 +43,7 @@ function OwnerDownload({owner,learning}: Options) {
     };
   },[]);
 
-  async function download() {
+  async function download(preview:boolean) {
     if (active.current) return;
     release();
     const controller = new AbortController();
@@ -68,6 +72,16 @@ function OwnerDownload({owner,learning}: Options) {
       if (data?.version !== 1 || !required.every(key => Array.isArray(data[key]))) throw new Error();
       if (!learning && (typeof data.exportedAt !== "string" ||
           !(data.summary===null || typeof data.summary==="string"))) throw new Error();
+      if (preview) {
+        const {makePdf,scholarSections}=await import("@/lib/playbook-record/print");
+        const title=learning?"My learning record":"My Scholar Record";
+        const content=scholarSections(learning?{requirements:data.requirements,credentials:data.credentials,badges:data.badges}:data);
+        const blob=await makePdf(title,content,studentNote);
+        if(controller.signal.aborted)return;
+        close.current=previewFile(blob,learning?"playbook-learning.pdf":"playbook-scholar-record.pdf",{title,sections:content,note:studentNote});
+        setStatus("");
+        return;
+      }
       const link = document.createElement("a");
       file.current = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
       link.href = file.current;
@@ -87,7 +101,10 @@ function OwnerDownload({owner,learning}: Options) {
   }
 
   return <>
-    <button type="button" disabled={busy} onClick={download}>
+    <button type="button" disabled={busy} onClick={()=>download(true)}>
+      {learning ? "Preview A–G progress, credentials and badges (PDF)" : "Preview my Scholar Record (PDF)"}
+    </button>
+    <button type="button" disabled={busy} onClick={()=>download(false)}>
       {busy ? "Preparing…" : learning ? <>Export data for another app (JSON)<small>A–G progress, credentials and badges.</small></> : <>Export data for another app (JSON)<small>Save a machine-readable copy of your record.</small></>}
     </button>
     <p role="status">{status}</p>
