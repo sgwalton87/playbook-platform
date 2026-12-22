@@ -21,11 +21,11 @@ export function unofficialRecordPdf(name:string, copy:Copy) {
     {label:"A–G progress",items:copy.requirements.map(x=>[x.subject,x.yearsCompleted==null?"Not reported":x.yearsCompleted+" years completed",x.yearsRequired!=null?x.yearsRequired+" required":null].filter(Boolean).join("   /   "))},
   ];
   const date = new Date().toISOString().slice(0,10);
-  return renderToBuffer(<Document title="Digital Scholar Record™ — Unofficial">
+  return renderToBuffer(<Document title="Digital Scholar Record™ (DSR) — Unofficial">
     <Page size="LETTER" style={{fontFamily:bodyFont,padding:42,paddingBottom:68,fontSize:11,lineHeight:1.5,color:"#102840"}}>
       <Text fixed style={{position:"absolute",top:330,left:68,fontFamily:boldFont,fontSize:72,transform:"rotate(-35deg)",color:"#edf0f4"}}>UNOFFICIAL</Text>
       <View style={{padding:18,backgroundColor:"#102840",color:"white"}}>
-        <Text style={{color:"#ffc284",letterSpacing:1.5}}>PLAYBOOK SERIES INC.    /    UNOFFICIAL COPY</Text>
+        <Text style={{color:"#ffc284",letterSpacing:1.5}}>PLAYBOOK SERIES INC.    /    DSR    /    UNOFFICIAL COPY</Text>
         <Text style={{fontFamily:boldFont,fontSize:22,marginVertical:5}}>Digital Scholar Record™</Text>
         <Text style={{fontSize:14}}>{name}</Text>
       </View>

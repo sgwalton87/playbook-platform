@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import SavedAchievements from "@/components/playbook-record/SavedAchievements";
-import SaveMenu from "@/components/playbook-record/SaveMenu";
+import RecordStart from "@/components/playbook-record/RecordStart";
+import styles from "@/components/playbook-record/RecordStart.module.css";
 import SummaryReview from "@/components/playbook-record/SummaryReview";
 import CreateAchievementForm from "@/components/playbook-record/CreateAchievementForm";
 
@@ -62,15 +63,10 @@ export default function RecordPage() {
   }
 
   return (
-    <main style={{minHeight:"100vh",background:"#F8F7F4",padding:"36px",fontFamily:"system-ui, sans-serif"}}>
+    <main className={styles.page}>
       <div style={{maxWidth:760,margin:"0 auto"}}>
+        <RecordStart key={"start-"+profileId} owner={profileId} />
         <SummaryReview key={profileId} owner={profileId} />
-        <section aria-labelledby="portable-title" style={{background:"white",padding:20,borderRadius:16,marginBlock:20}}>
-          <h2 id="portable-title">Digital Scholar Record™</h2>
-          <p>Share an unofficial copy right away. Review your saved summary, accomplishments, activity hours, A–G progress, credentials and badges before sending. Evidence files and private reflections stay out of the PDF.</p>
-          <SaveMenu owner={profileId} />
-          <p><strong>Official sealed records are not available yet.</strong> They require supervisor verification and final approval from Playbook.</p>
-        </section>
         <CreateAchievementForm key={"form-" + profileId} profileId={profileId} onSaved={() => setSaved(n => n + 1)} />
         <SavedAchievements key={profileId + "-" + saved} owner={profileId} />
         <p><Link href="/record/issuer">Review my issuer assignments</Link></p>

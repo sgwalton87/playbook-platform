@@ -231,7 +231,7 @@ export default function AcademicReadinessPage() {
         >
           <div style={actions}>
             <PlaybookButton href="/transcript">Review transcript</PlaybookButton>
-            <PlaybookButton href="/record" variant="secondary">View Scholar Record</PlaybookButton>
+            <PlaybookButton href="/record" variant="secondary">Open my DSR</PlaybookButton>
           </div>
         </PlaybookHero>
 

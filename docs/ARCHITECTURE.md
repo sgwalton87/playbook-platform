@@ -328,3 +328,9 @@ Playbook Engineering owns /admin. Its operator-only layout replaces the overlapp
 Studio preserves all 42 tools in five searchable groups with a return link to the back office. Dashboard search includes the same tool list. The reports section replaces the former analytics destination, which had no page. Module completions measure activity separately from enrollment. Only databases with the existing enrollment source report that count. Verification totals require reviewer authority.
 
 The Beta 3.1 entry opens the historical checklist at /studio#beta-31. It carries no current release or mission verdict.
+
+### DSR seal review intake and media links · December 22, 2026
+
+Playbook OS Engineering routes [DSR requests](../supabase/migrations/20261222092500_dsr_review_intake.sql) to Back Office → Support. Only the active, onboarded learner can check or request their own case. The request includes a profile reference, no files or contact details. An open case is reused. Closing a support case never issues a seal. The email draft fallback requires the user to send it and does not confirm receipt.
+
+[Media kit repair](../supabase/migrations/20261222092000_media_kit_random_source.sql) qualifies the existing random generator in the installed pgcrypto schema while preserving the empty search path and packet allowlist. Rehearse both migrations with the [isolated database test](../tests/unit/application-workspace/dsr-review.test.mjs). Review before applying to shared infrastructure. Rolling back the UI leaves the additive intake and existing case history intact.

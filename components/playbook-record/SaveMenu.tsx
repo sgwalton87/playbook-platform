@@ -3,7 +3,7 @@ import styles from "./SaveMenu.module.css";
 
 export default function SaveMenu({owner,learning=false}:{owner:string;learning?:boolean}) {
   return <details className={styles.actions}>
-    <summary>{learning ? "Save or print" : "Send or save my record"}</summary>
+    <summary>{learning ? "Save or print" : "Send or save an unofficial DSR"}</summary>
     <form action={learning ? "/api/record/transcript" : "/api/record/export"} method="post">
       <input type="hidden" name="owner" value={owner} />
       <button name="mode" value="inline" type="submit">

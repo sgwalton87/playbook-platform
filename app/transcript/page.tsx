@@ -104,7 +104,10 @@ export default function TranscriptPage() {
       <div className={styles.page} data-testid="transcript-journey" data-visual-canon="PGTR-001">
         <PlaybookHero eyebrow="My academic record" title="Transcript" subtitle={details.filter(Boolean).join(" · ")}>
           {!failed && !loading && owner && (
-            <SaveMenu owner={owner} learning />
+            <>
+              <SaveMenu owner={owner} learning />
+              <a style={{display:"inline-block",color:"white",paddingBlock:12,textDecoration:"underline"}} href="/record">Go to my Digital Scholar Record™ (DSR)</a>
+            </>
           )}
         </PlaybookHero>
         <div className={styles.content}>
