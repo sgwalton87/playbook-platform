@@ -8,7 +8,7 @@ export function renderSummary({ activity, checkedAt, drafts, items, limited }: R
   const heading = { fontSize: 16, marginTop: 24, marginBottom: 6, color: "#075d56" };
   return pdf(<Document title="Playbook morning review">
     <Page size="LETTER" style={{ padding: 48, fontSize: 11, lineHeight: 1.6, color: "#102840" }}>
-      <Text style={{ fontSize: 24 }}>Playbook morning review</Text>
+      <Text style={{ fontSize: 24, lineHeight: 1.4, marginBottom: 8 }}>Playbook morning review</Text>
       <Text>Checked {timestamp} Pacific</Text>
       <Text style={heading}>GitHub queue / Last 24 hours</Text>
       {activity ? <View>

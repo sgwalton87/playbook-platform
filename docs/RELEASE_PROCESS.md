@@ -44,7 +44,7 @@ Follow the [operator guide](BACK_OFFICE_EXPORTS.md) on the exact protected candi
 
 - [ ] On an iPhone, check the in-app browser and Safari. Cancel sharing first, then use **Share or save to Files** where offered. Reopen each saved file in Files and compare its contents. Record the browser, device, commit, time and result for each format.
 - [ ] Compare CSV totals and role rows with the displayed page. Check the copy fallback, quoting and exclusion of names, contact details and private references.
-- [ ] Check that **Prepare summary PDF** exports the current queue summary. Check **Print full page** separately. Expired or missing snapshots must offer no summary download.
+- [ ] Check that **Prepare summary PDF** exports the current queue summary. Open the PDF in the iPhone share preview and check for a visible gap between the title and timestamp. Check **Print full page** separately. Expired or missing snapshots must offer no summary download.
 - [ ] In an isolated fixture, revoke operator access during a report refresh. Verify that rows, CSV text and share controls disappear, the old file URL is revoked and a late response cannot restore it. Background and resume the page. A denied read must keep exports hidden. Recheck the Morning Review route under denied access.
 - [ ] Record hosted revocation separately with authorized participants. Do not change a live administrator to simulate denial. Track untested cases as pending. If export scope or access fails, hold promotion and retain the prior compatible deployment.
 
