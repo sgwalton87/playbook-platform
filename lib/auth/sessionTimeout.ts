@@ -9,6 +9,8 @@ export function getSessionTimeoutState(
   lastActivityAt: number,
   now: number
 ): "active" | "warning" | "expired" {
+  // A clock rollback must not extend a restored session.
+  if (!Number.isSafeInteger(lastActivityAt) || lastActivityAt > now) return "expired";
   const remaining = lastActivityAt + SESSION_INACTIVITY_LIMIT_MS - now;
 
   if (remaining <= 0) return "expired";

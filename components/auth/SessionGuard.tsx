@@ -144,7 +144,11 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       if (event.key !== SESSION_ACTIVITY_STORAGE_KEY || !event.newValue) return;
       const syncedActivity = Number(event.newValue);
       if (Number.isFinite(syncedActivity) && syncedActivity > lastActivityAt) {
-        lastActivityAt = syncedActivity;
+        // Compare event time, not delivery time. A sleeping tab may receive
+        // timely activity late, but a new event cannot bridge an idle gap.
+        if (getSessionTimeoutState(lastActivityAt, syncedActivity) !== "expired") {
+          lastActivityAt = syncedActivity;
+        }
         scheduleCheck();
       }
     }

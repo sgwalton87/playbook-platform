@@ -65,3 +65,33 @@ it("still extends a session during the warning period", async () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(signOut).not.toHaveBeenCalled();
 });
+
+it("locks on a future timestamp restored after the device clock moves back", async () => {
+  cleanup();
+  signOut.mockReturnValueOnce(new Promise(() => {}));
+  localStorage.setItem(SESSION_ACTIVITY_STORAGE_KEY, String(Date.now() + 3600000));
+  await act(async () => { render(<SessionGuard><p>Private workspace</p></SessionGuard>); });
+  expect(screen.queryByText("Private workspace")).toBeNull();
+  expect(signOut).toHaveBeenCalledTimes(1);
+});
+
+it("does not let another tab renew activity at the expired boundary", () => {
+  signOut.mockReturnValueOnce(new Promise(() => {}));
+  vi.setSystemTime(Date.now() + SESSION_INACTIVITY_LIMIT_MS);
+  fireEvent(window, new StorageEvent("storage", {
+    key: SESSION_ACTIVITY_STORAGE_KEY, newValue: String(Date.now()),
+  }));
+  expect(screen.queryByText("Private workspace")).toBeNull();
+  expect(signOut).toHaveBeenCalledTimes(1);
+});
+
+it("honors a delayed cross-tab event recorded before expiry", () => {
+  const timely = Date.now() + SESSION_INACTIVITY_LIMIT_MS - 1000;
+  vi.setSystemTime(timely + 2000);
+  fireEvent(window, new StorageEvent("storage", {
+    key: SESSION_ACTIVITY_STORAGE_KEY, newValue: String(timely),
+  }));
+  fireEvent.focus(window);
+  expect(screen.getByText("Private workspace")).toBeTruthy();
+  expect(signOut).not.toHaveBeenCalled();
+});
