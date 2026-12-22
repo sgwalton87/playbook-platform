@@ -27,7 +27,7 @@ async function loadAuthorizedReport(preparePdf: boolean) {
 
 export default async function MorningPage({searchParams}: {
   searchParams?: Promise<Record<string,string|string[]|undefined>>;
-} = {}) {
+}) {
   const preparePdf = (await searchParams)?.prepare === "pdf";
   const {report,now} = await loadAuthorizedReport(preparePdf);
   const commit = process.env.VERCEL_GIT_COMMIT_SHA;
