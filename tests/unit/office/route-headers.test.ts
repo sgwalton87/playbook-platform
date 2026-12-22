@@ -12,14 +12,14 @@ async function headersFor(path: string) {
   return response.headers;
 }
 
-it.each(["/admin", "/admin?area=reports", "/admin/verification", "/admin/morning-review",
+it.each(["/founder", "/founder/qa", "/studio", "/studio/release", "/admin", "/admin?area=reports", "/admin/verification", "/admin/morning-review",
   "/reset-password", "/auth/callback", "/check-email", "/login"])("protects the page at %s", async path => {
   const headers = await headersFor(path);
   expect(headers.get("referrer-policy")).toBe("no-referrer");
   expect(headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   expect(headers.get("x-frame-options")).toBe("DENY");
   expect(headers.get("x-content-type-options")).toBe("nosniff");
-  if (path.startsWith("/admin")) expect(headers.get("cache-control")).toBe("private, no-store");
+  if (["/admin", "/studio", "/founder"].some(prefix => path.startsWith(prefix))) expect(headers.get("cache-control")).toBe("private, no-store");
 });
 
 it.each(["/api/admin/verification", "/api/admin/verification/brand-evidence/file"])(
