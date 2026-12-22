@@ -42,6 +42,10 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
       if(table==="achievements") query=query.is("deleted_at",null);
       if(cursor) query=query.gt("id",cursor);
       const {data,error}=await query;
+      if (table === "student_activities" && !cursor && error?.code === "PGRST205") {
+        const absent = await supabase.rpc("record_activity_store_absent");
+        if (!absent.error && absent.data === true) return [];
+      }
       if(error || !data) throw new Error("Source unavailable");
       const batch:unknown[]=data;
       for(const row of batch) {
