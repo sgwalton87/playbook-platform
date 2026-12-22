@@ -1,0 +1,58 @@
+name: M01 and M09 isolated session checks
+on:
+  push:
+    branches: ['qa/portable-recovery-385b1650']
+permissions:
+  contents: read
+jobs:
+  two-learners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v2
+        with:
+          version: latest
+      - name: Prepare runner
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils postgresql-client
+          which pdftotext psql
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Replay migrations on disposable Supabase
+        run: |
+          # Model the pre-existing activity table on the approved app schema.
+          cat > supabase/migrations/20261222095959_m16_runner_only.sql <<'SQL'
+          create table public.student_activities (
+            id uuid primary key default gen_random_uuid(), student_id uuid references auth.users(id),
+            activity_type text, activity_name text, role_title text, organization text,
+            total_hours numeric, description text, created_at timestamptz default now()
+          );
+          alter table public.student_activities enable row level security;
+          revoke all on public.student_activities from public, anon, authenticated;
+          grant select on public.student_activities to authenticated;
+          create policy own_read on public.student_activities for select to authenticated using ((select auth.uid())=student_id);
+          SQL
+          node scripts/pbos/prepare-local-supabase-migrations.mjs
+          supabase start > /tmp/m16-start.log 2>&1 || { grep -iE 'error|failed' /tmp/m16-start.log | tail -6; exit 1; }
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/learning_credential_visibility.sql
+      - name: Two Auth sessions and live record exports
+        run: |
+          supabase status -o env > /tmp/m16.env
+          source /tmp/m16.env
+          test "$API_URL" = http://127.0.0.1:54321
+          test -n "$ANON_KEY" && test -n "$SERVICE_ROLE_KEY"
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          node_modules/.bin/next dev --webpack --hostname 127.0.0.1 > /tmp/m16-next.log 2>&1 &
+          for i in {1..60}; do if curl -s -o /dev/null http://127.0.0.1:3000/api/record/export; then break; fi; sleep 1; done
+          M16_ADMIN="$SERVICE_ROLE_KEY" node scripts/portable-recovery.mjs || { grep -E 'Error:|GET /api/record|POST /api/record' /tmp/m16-next.log | tail -12; exit 1; }
+      - name: Destroy isolated instance
+        if: always()
+        run: supabase stop --no-backup
