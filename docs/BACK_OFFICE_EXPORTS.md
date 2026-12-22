@@ -12,6 +12,10 @@
 - **Morning review** — Select **Prepare summary PDF** on a fresh report. Wait for **Download morning summary (PDF)**. The file includes the check time, available run counts, draft count and displayed change numbers, short commits and statuses. Refresh an expired report first. **Print full page** opens the browser print dialog for a longer view. Expand any details you need before printing.
 - **Inspect latest run** opens GitHub. A successful run can have no artifacts. The Mission Atlas file picker imports a private snapshot and does not create an export.
 
+Role totals follow the stored labels. For example, add the counts for `scholar_athlete` and `scholar-athlete` to get the Scholar-Athlete total when both rows are in view. The profile total already counts each account once.
+
+If the Atlas has no valid server snapshot, use **Return to Morning Review**. A platform operator must verify the source and configure the server snapshot. No personal file is needed.
+
 ## Save on iPhone
 
 1. If **Share or save to Files** appears, tap it, choose **Save to Files**, select a private folder and tap **Save**. Canceling or closing the sheet does not confirm a save.

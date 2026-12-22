@@ -160,7 +160,8 @@ export default function MissionAtlas({snapshot}:{snapshot:Snapshot|null}){
   const active=local??snapshot;
   return <main className={s.atlas}>
     {active?<Atlas key={local?"local-"+local.revision:"server"} data={active} local={!!local}/>:<section>
-      <h1>Mission dependency atlas</h1><p>No valid server snapshot is available. Open the private operator file below to view the plan on this device.</p>
+      <h1>Mission dependency atlas</h1><p>The mission plan is unavailable until a platform operator configures a valid snapshot. You can return to Morning Review without selecting a file.</p>
+      <a href="/admin/morning-review">Return to Morning Review</a>
     </section>}
     <details open={!active} className={s.importer}>
       <summary>Open a private snapshot</summary>
