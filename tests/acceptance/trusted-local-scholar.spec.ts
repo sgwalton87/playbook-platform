@@ -1,4 +1,6 @@
 import { assertScholarshipJourney } from "./helpers/assertScholarshipJourney";
+import { mockPasswordRange } from "./helpers/passwordRange";
+import { missionChecks } from "./helpers/missionReadback";
 import { assertCareerExport } from "./helpers/assertCareerExport";
 import { randomBytes, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -19,7 +21,7 @@ function required(key: string): string {
   return value;
 }
 
-async function captureConfirmation(email: string, db: URL, app: URL): Promise<string> {
+async function captureConfirmation(email: string, db: URL, app: URL, kind: "signup" | "recovery" = "signup", exclude = ""): Promise<string> {
   const mail = new URL(required("PBOS_QA_MAIL_URL"));
   if (mail.href !== "http://127.0.0.1:54324/") throw new Error("Only the disposable Mailpit inbox is accepted");
   let confirmation = "";
@@ -36,9 +38,10 @@ async function captureConfirmation(email: string, db: URL, app: URL): Promise<st
     for (const link of links) {
       const url = new URL(link.replaceAll("&amp;", "&").replace(/[),.]+$/, ""));
       if (url.origin !== db.origin || url.username || url.password || url.pathname !== "/auth/v1/verify" ||
-          url.searchParams.get("type") !== "signup" || !url.searchParams.get("token")) continue;
+          url.searchParams.get("type") !== kind || !url.searchParams.get("token")) continue;
       const redirect = url.searchParams.get("redirect_to");
       if (!redirect || new URL(redirect).origin !== app.origin) continue;
+      if (url.href === exclude) continue;
       confirmation = url.href;
       return true;
     }
@@ -48,7 +51,7 @@ async function captureConfirmation(email: string, db: URL, app: URL): Promise<st
 }
 
 test("registered Scholar verifies locally and returns to the persisted Scholar profile", async ({ page, context }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const evidenceFile = required("PBOS_QA_JOURNEY_FILE");
   const app = new URL(required("PLAYWRIGHT_BASE_URL"));
   const db = new URL(required("NEXT_PUBLIC_SUPABASE_URL"));
@@ -61,8 +64,9 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     try {
       await work();
       await record(name, "PASS", detail);
-    } catch {
-      await record(name, "FAIL", `Assertion failed while checking this evidence. ${detail}`);
+    } catch (error) {
+      const at = error instanceof Error ? error.stack?.match(/(?:missionReadback|assertM05RecordDraft|assertCareerExport|trusted-local-scholar.spec)\.ts:\d+/)?.[0] : undefined;
+      await record(name, "FAIL", `Assertion failed in ${at ?? name}.`);
       throw new Error(`Trusted Scholar assertion failed at ${name}`);
     }
   };
@@ -85,21 +89,26 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
   const email = `pbos-scholar-${randomUUID()}@example.com`;
   const password = `${randomBytes(24).toString("base64url")}Aa1!`;
   let userId = "";
-  const login = async () => {
+  const login = async (secret = password) => {
     await page.goto("/login");
     await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByLabel("Password", { exact: true }).fill(secret);
     await solveLocalCaptcha(page);
     await page.getByRole("button", { name: "Log In", exact: true }).click();
   };
 
-  await step("registration", "Browser signup returned a new unconfirmed identity and displayed check-email.", async () => {
+  const flagged = randomBytes(24).toString("base64url") + "Aa1!";
+  await mockPasswordRange(page, flagged);
+  await step("registration", "Screening rejected a simulated breach match. Browser signup returned a new unconfirmed identity and displayed check-email.", async () => {
     await page.goto("/login?mode=signup");
     const pathway = USER_PATHWAYS.find(item => item.role === "scholar")!;
     await page.getByRole("button").filter({ has: page.locator("strong").getByText(pathway.label, { exact: true }) }).click();
     await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByLabel("Password", { exact: true }).fill(flagged);
     await solveLocalCaptcha(page);
+    await page.getByRole("button", { name: "Create Account", exact: true }).click();
+    await expect(page.getByText(/This password appeared in a data breach/)).toBeVisible();
+    await page.getByLabel("Password", { exact: true }).fill(password);
     const pending = page.waitForResponse(response => new URL(response.url()).origin === db.origin &&
       new URL(response.url()).pathname === "/auth/v1/signup" && response.request().method() === "POST");
     await page.getByRole("button", { name: "Create Account", exact: true }).click();
@@ -218,5 +227,95 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
   });
   await step("career-export", "The signed-in Scholar exported only the selected career goal and undid the choice.", () => assertCareerExport(page));
   await step("scholarships", "Signed-in mobile and desktop catalog, date gating, search and workspace ID.", () => assertScholarshipJourney(page,userId));
+  const checks=missionChecks(page,userId);
+  const failures:string[]=[];
+  for (const [key,detail,check] of [
+    ["record-setup","Disposable Scholar Record and distinct achievements.",checks.seed],
+    ["record-draft","Suggestion decisions and reload preserved the saved Record.",checks.draft],
+    ["record-save","Confirmed suggestion, replay, stale rejection, recovery and durable readback.",checks.save],
+  ] as const) {
+    try { await step(key,detail,check); } catch { failures.push(key); }
+  }
+  const requestRecovery = async () => {
+    await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+    await context.clearCookies();
+    await page.goto("/reset-password");
+    await page.getByLabel("Email",{exact:true}).fill(email);
+    await solveLocalCaptcha(page,"recovery");
+    const response=page.waitForResponse(r=>r.url().startsWith(db.origin+"/auth/v1/recover") && r.request().method()==="POST");
+    await page.getByRole("button",{name:"Send reset link"}).click();
+    expect((await response).ok()).toBe(true);
+    await expect(page.getByText(/If an account matches that email/)).toBeVisible();
+  };
+  let unused = "";
+  await step("recovery-mail","Local recovery received by the fictional account in Mailpit.",async ()=>{
+    await requestRecovery();
+    unused = await captureConfirmation(email, db, app, "recovery");
+  });
+  await step("recovery-expiry", "Unused link expired at the provider. No password form or dashboard access.", async () => {
+    // Only the disposable runner sets the email OTP lifetime to 60 seconds.
+    await new Promise(resolve => setTimeout(resolve, 65_000));
+    const verification = page.waitForResponse(response => response.url() === unused);
+    await page.goto(unused);
+    const redirect = new URL((await verification).headers().location);
+    expect(redirect.origin).toBe(app.origin);
+    expect(redirect.searchParams.get("error_code") ??
+      new URLSearchParams(redirect.hash.slice(1)).get("error_code")).toBe("otp_expired");
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+  });
+  await step("recovery-update","Disposable recovery link updated the password, replay denied and new login succeeded.",async ()=>{
+    await requestRecovery();
+    const link = await captureConfirmation(email, db, app, "recovery", unused);
+    expect(link === unused).toBe(false);
+    await page.goto(link);
+    const updated=randomBytes(24).toString("base64url")+"Aa1!";
+    await page.getByLabel("New password",{exact:true}).fill(flagged);
+    await page.getByLabel("Confirm new password",{exact:true}).fill(flagged);
+    await page.getByRole("button",{name:"Update password"}).click();
+    await expect(page.getByText(/This password appeared in a data breach/)).toBeVisible();
+    await page.getByLabel("New password",{exact:true}).fill(updated);
+    await page.getByLabel("Confirm new password",{exact:true}).fill(updated);
+    await page.getByRole("button",{name:"Update password"}).click();
+    await expect(page.getByText("Password updated",{exact:true})).toBeVisible();
+    await page.goto(link);
+    await expect(page.getByLabel("Email",{exact:true})).toBeVisible();
+    await expect(page.getByLabel("New password",{exact:true})).toHaveCount(0);
+    await login(updated);
+    await expect(page).toHaveURL(new URL("/dashboard",app).href);
+  });
+  await step("auth-privacy", "Auth pages suppress referrers, deny framing and disable MIME sniffing.", async () => {
+    for (const path of ["/reset-password", "/auth/callback", "/check-email", "/login"]) {
+      const response = await context.request.get(new URL(path, app).href, { maxRedirects: 0 });
+      expect(response.status()).toBe(200);
+      const headers = response.headers();
+      expect(headers["referrer-policy"]).toBe("no-referrer");
+      expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+    }
+  });
+  await step("session-timeout", "Idle warning, extension, expiry and denial after dashboard reload passed.", async () => {
+    await page.clock.install();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Sign out", exact: true }).filter({ visible: true }).first()).toBeVisible();
+    const warning = page.getByRole("alertdialog", { name: "Are you still there?" });
+    const extend = page.getByRole("button", { name: "Stay signed in" });
+    await page.clock.fastForward(241_000);
+    await expect(warning).toBeVisible();
+    await expect(extend).toBeFocused();
+    await extend.click();
+    await expect(warning).toBeHidden();
+    await page.clock.fastForward(241_000);
+    await expect(warning).toBeVisible();
+    await page.clock.fastForward(61_000);
+    await expect(page).toHaveURL(new URL("/login?reason=session-timeout", app).href);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+    expect((await context.cookies()).some(cookie => cookie.name.startsWith("sb-"))).toBe(false);
+  });
+  expect(failures).toEqual([]);
   expect(evidence.activation?.status).toBe(expected === "activated" ? "PASS" : "BLOCKED");
 });

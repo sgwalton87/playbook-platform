@@ -1,5 +1,9 @@
 # Playbook OS Master Engineering Checklist
 
+## Workshop permissions · December 20, 2026
+
+- [ ] Before enablement verify active users, deactivation during an existing room, and room continuity after the [database upgrade](DATABASE.md). Keep the workshop and finance disabled pending separate approval.
+
 ## Current verified snapshot — October 20, 2026 (America/Los_Angeles)
 
 PRs 255 and 256 are merged; the last reconciled deployed baseline is `9ce0a93a314ab30687f72fd3f83d3b96305fd2fa`. Its tree matches accepted PR 256 review `d53ac2ba3327c4da3d75d6f40c57ea83d943c5fe`. CI 39547592471 passed security, lint, source controls, 852 tests / 233 suites and build. Strict Database Certification 39547592466 passed all 48 gates with a forced SQL-error canary and no ignored-quit warnings. Public QA 39547592580 passed. Earlier broad database green conclusions remain invalidated.
@@ -9,6 +13,10 @@ Hosted migrations `20261021045516`, `20261021045527`, `20261021045532` were appl
 Vercel `dpl_HQx7qwbRpQpYpcxXLPCuFhb2fgn4` is READY at exact `9ce0a93`. Stable production revision endpoint and home return 200; browser and HTML show the canonical 15 role pathways. Trusted QA 39547967465 reached this exact production revision then failed Scholar onboarding on missing PBOS_API_URL; Athlete/Family skipped. Production PBOS configuration remains blocked. All 23 constitutional snapshot hashes are unchanged. Playbook remains not launch-certified.
 
 The sections below retain historical evidence. This snapshot and machine-readable evidence layers supersede earlier current-state and certification claims.
+
+## Group inbox · December 20, 2026
+
+- [ ] On the reviewed deployment, verify that group messages and consent choices wait for the database change stream and socket in either order. Interrupt the stream. Confirm that content disappears, late responses cannot restore it and reconnect requires both acknowledgements. Direct conversations remain independent. See [release process](RELEASE_PROCESS.md).
 
 ## Authority
 
@@ -215,3 +223,13 @@ Trust reads and trust/timeline/opportunity repository writes now reject database
 ## Owner-reported onboarding regression recovery
 
 History confirms that July 24 consolidation deleted the richer /onboarding page without porting its sport-specific menus. Recovery candidate reuses its original 17-sport catalog inside canonical /start and profile editing, preserves custom and legacy saved values, resets position only on explicit sport changes, and corrects saved-draft status after activation failure. See [feature preservation inventory](audits/ONBOARDING_FEATURE_PRESERVATION.md). Full historical profile-field parity and production onboarding completion remain open; missing production PBOS configuration is still a reproduced blocker.
+
+## Back office · Dec 20, 2026
+Owner: Playbook Operations and Engineering. See [architecture](ARCHITECTURE.md) and [data controls](DATABASE.md).
+- [x] Organize the 14 requested workspaces by task, separate verification and preserve its actions.
+- [ ] Pass isolated operator routing, phone width, case lifecycle, report and revocation tests.
+- [ ] Review migration against hosted schema before applying it. Require independent PR review and deployment checks.
+- [ ] Verify support login, records, navigation, exports and sign-out on the approved deployment.
+- [ ] Review additional institutional editing, role provisioning, curriculum publishing and mailbox integrations separately from read access. Keep billing and privileges unchanged.
+
+- [ ] Dec 20 · M27 shared contacts. Review the four-direction Network count and suggestion preflight, verify prerequisite migrations and approve separately before rollout. See [Database handbook](DATABASE.md).

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { snapshotCareerPlan, type CareerPlan } from "@/components/journey/careerPlan";
+import { useRef, useState } from "react";
 
 import SectionPdf from "@/components/playbook-record/SectionPdf";
 import FirstJourney from "@/components/journey/FirstJourney";
@@ -19,16 +20,18 @@ const careerFields = ["Career path", "Why it interests me", "Evidence to gather"
 
 function CareerComparison() {
   const [paths, setPaths] = useState(() => [["", "", "", ""], ["", "", "", ""]]);
-  const [history, setHistory] = useState<string[][]>([]);
+  const [history, setHistory] = useState<CareerPlan[]>([]);
+  const nextRevision = useRef(1);
   const [cursor, setCursor] = useState(-1);
-  const current = history[cursor];
+  const plan = history[cursor];
+  const current = plan && [plan.path, plan.motivation, plan.evidence, plan.firstStep];
   const embedded = typeof window !== "undefined" && window.self !== window.top;
   const [showExport, setShowExport] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
-  const evidencePlan = current && (current[2].trim().length > 0)
+  const evidencePlan = plan?.evidence
     ? "Evidence gathering is planned."
     : "The student needs to add an evidence gathering step.";
-  const goalNotice = "Career aspiration · No verified skill claimed. " + evidencePlan;
+  const goalNotice = `Plan version ${plan?.revision} · Career aspiration · No verified skill claimed. ${evidencePlan}`;
   const goalText = current ? "Career exploration draft\n" + goalNotice + "\n\n" + current
     .map((value, i) => value && careerFields[i] + "\n" + value).filter(Boolean).join("\n\n") : "";
   const names = paths.map((path) => path[0].trim().toLowerCase());
@@ -48,7 +51,7 @@ function CareerComparison() {
 
   function choose(path: string[]) {
     if (!ready) return;
-    const next = [path.map((value) => value.trim())];
+    const next = snapshotCareerPlan(path, nextRevision.current++);
     setHistory(history.slice(0, cursor + 1).concat(next));
     displayGoal(cursor + 1);
   }
@@ -103,8 +106,8 @@ function CareerComparison() {
           {history.length > 0 && (
             <ol aria-label="Goal history" style={{ paddingLeft: 24 }}>
               {history.map((entry, i) => (
-                <li key={i} aria-current={i === cursor ? "true" : undefined}>
-                  {entry[0]}{i === cursor ? " (current)" : i > cursor ? " (undone)" : ""}
+                <li key={entry.revision} aria-current={i === cursor ? "true" : undefined}>
+                  Version {entry.revision} · {entry.path}{i === cursor ? " (current)" : i > cursor ? " (undone)" : ""}
                 </li>
               ))}
             </ol>

@@ -1,5 +1,7 @@
 "use client";
 
+import { screenNewPassword } from "@/lib/auth/screenNewPassword";
+
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -46,11 +48,11 @@ function ResetPasswordContent() {
   const sending = useRef(false);
   const recoveryUser = useRef<string | null>(null);
 
-  function invalidateRecovery() {
+  function invalidateRecovery(message = PASSWORD_RESET_LINK_ERROR) {
     recoveryUser.current = null;
     setPassword("");
     setConfirmation("");
-    setStatus(PASSWORD_RESET_LINK_ERROR);
+    setStatus(message);
     setState("request");
   }
 
@@ -76,10 +78,17 @@ function ResetPasswordContent() {
         invalidateRecovery();
         return;
       }
+      // The emailed PKCE code cannot establish a session in a different browser.
+      // Let the SDK handle the exchange. Never substitute an existing sign-in.
+      const retryHere = "This browser couldn’t verify the link. Request a fresh link here and open it in this same browser on this device.";
       const result = hash
         ? await supabase.auth.verifyOtp({ token_hash: hash, type: "recovery" })
-        : await supabase.auth.exchangeCodeForSession(code!);
+        : await supabase.auth.exchangeCodeForSession(code!).catch(() => null);
       if (!active) return;
+      if (!result || (code && result.error)) {
+        invalidateRecovery(retryHere);
+        return;
+      }
       const id = result.data.session?.user.id;
       if (result.error || !id || (!hash && exchangedUser !== id)) {
         invalidateRecovery();
@@ -139,6 +148,11 @@ function ResetPasswordContent() {
 
     setLoading(true);
     try {
+      const screeningError = await screenNewPassword(password);
+      if (screeningError) {
+        setStatus(screeningError);
+        return;
+      }
       const identity = await supabase.auth.getUser();
       if (identity.error || !recoveryUser.current || identity.data.user?.id !== recoveryUser.current) {
         invalidateRecovery();
@@ -190,7 +204,7 @@ function ResetPasswordContent() {
               <div>
                 <p className="password-reset-label">Forgot your password?</p>
                 <h2>Request a secure reset link</h2>
-                <p>Enter your account email. For privacy, the response is the same whether an account exists or not.</p>
+                <p>Request the link in the browser where you’ll set your password. If your mail app opens a different browser, return here and open the newest link in this browser.</p>
               </div>
               <label>
                 Email

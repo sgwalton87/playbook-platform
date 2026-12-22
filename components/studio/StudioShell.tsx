@@ -1,18 +1,7 @@
 "use client";
-
 import StudioSidebar from "./StudioSidebar";
+import s from "./StudioShell.module.css";
 
-export default function StudioShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={shell}>
-      <StudioSidebar />
-      <div>{children}</div>
-    </div>
-  );
+export default function StudioShell({children}:{children:React.ReactNode}){
+  return <div className={s.shell}><StudioSidebar/><div className={s.content}>{children}</div></div>;
 }
-
-const shell: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "260px 1fr",
-  minHeight: "100vh",
-};

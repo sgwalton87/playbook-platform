@@ -9,10 +9,10 @@
     "governedRevision": "ce53b996beb36d38407d8a6f496d2fbce06384eb",
     "routeCount": 93
   },
-  "governedRevision": "e53f81c5de1dd12f9a2b3da857797dc7b702f06a",
-  "routeCount": 145,
+  "governedRevision": "a527fb3354d38dbbe08f9bbcd9f9488378bc812c",
+  "routeCount": 146,
   "scope": "Design targets only",
   "manifest": "docs/design/canon/product-shell/manifest.json",
-  "manifestSha256": "7a63758a32b9f0333df39857051274e3c22410ed613bb05cbdf562eb646704cd",
-  "routeMapSha256": "640bbcdb4b4d194f0ab31af8913097342bdcf0f94c71b3bd56f506c9f690a93c"
+  "manifestSha256": "e999741d65e6b9be1f394569e8dfd3c1fd08e48214896dd13278c156ce737468",
+  "routeMapSha256": "05a5337ecbf50347a2fc5747bd91f1da5047457459cf60de29cbff94919e5bad"
 }

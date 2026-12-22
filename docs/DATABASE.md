@@ -1,13 +1,33 @@
 # Playbook OS Database Handbook
 
+## Learner financial privacy · December 21, 2026
+
+Playbook OS Engineering owns the [disabled storage layer](../supabase/migrations/20261222042500_learner_amount_privacy.sql). Private amounts are separate from courses, reward balances, Workshop Finance and the Scholar Record. Each immutable snapshot has one owner. An owner can authorize a single snapshot for one named family member or mentor until a finite deadline. The composite foreign key prevents a consent record from referencing another owner’s amount. The recipient index supports scoped reads. Row security checks the caller, role, live relationship, profile activation and blocks. Withdrawal removes only the consent. Blocking in either direction invalidates all prior grants for the pair. Removing the block requires a fresh owner grant before sharing can resume. A partial unique index permits a new decision while retaining invalidated rows. Grants and blocks take the same transaction lock per pair. A private event log indexed by consent ID and time records grants, withdrawals and invalidations without amounts or block direction. The block trigger runs even with finance disabled. Check concurrent transactions, account deletion, audit retention and block latency before any hosted migration.
+
+There is no public API or runtime grant. The [disposable test](../supabase/tests/learner_amount_privacy.sql) temporarily grants access inside a rolled-back transaction using fictional cents. Never run it on a linked project. Keep finance off. Before activation require age and guardian safeguards, retention and audit review, an authenticated consent interface, explicit decisions about relationship and account reactivation and hosted schema reconciliation. Roll back by leaving access disabled and retaining private tables.
+
+## Workshop activation · December 20, 2026
+
+Apply [the active profile check](../supabase/migrations/20261221013500_money_lab_active_profile.sql) after the original Money Lab room migration and before enabling the workshop. Every room operation requires an explicitly active profile. A missing or unset activation denies access. The function retains the existing server capability, authenticated grant, host checks and room rows. The application still enforces course, membership and learner rules. Keep the feature disabled on rollback. See the [release plan](releases/money-lab.md).
+
 ## Purpose
 This handbook documents database conventions, schema responsibilities, security expectations, and migration practices for Playbook OS.
+
+## Shared contacts and blocks · December 20, 2026
+
+The [shared contact migration](../supabase/migrations/20261221034000_network_shared_contact_blocks.sql) follows supervised group consent and the mutual count migration. Both people must have an unblocked connection with the shared contact. An otherwise visible member remains visible with zero mutual connections when the last shared contact is blocked, and leaves suggestions. Unblocking restores eligible counts without rewriting relationships. RPC signatures, grants and supervised group exclusions stay unchanged. The [network preflight](../supabase/tests/network_mutual_connection_counts_preflight.sql) checks all four directions. Keep this migration off the legacy production schema until the dependencies are installed. To revert, restore both previous private function bodies from the two preceding source migrations without replaying their other statements.
 
 ## Mentor directory blocking · December 17, 2026
 
 The [mentor directory block policy](../supabase/migrations/20261217185000_mentor_directory_block_authority.sql) removes searchable support directory rows from authenticated list and direct reads when either account has blocked the other. The policy uses the caller's session and the existing block predicate. Owners retain access to their unpublished directory evidence. Unrelated viewers retain access to searchable rows. Removing a block restores matching only if the directory entry is still published and no reverse block remains.
 
 The [Network and Feed block migration](../supabase/migrations/20261217195300_network_feed_block_authority.sql) applies the same bidirectional block check to Network suggestions, new connection requests and acceptance of pending requests. Recipients can still decline a pending request. The canonical authenticated comment read policy hides replies from blocked authors even when an unrelated account owns the parent story. The parent story's visibility and report access remain governed by their existing policies.
+
+## Returning profile confirmation · December 20, 2026
+
+Playbook OS Engineering maintains the [profile initializer](../supabase/migrations/20261220233400_qualify_profile_confirmation.sql). The Auth callback invokes the public wrapper after sign-in. Existing profiles need qualified column references so the verification status output parameter cannot shadow the stored value. This forward correction preserves the original signature, search path, access checks and grants. It does not install Auth triggers or rewrite profile rows.
+
+The [local regression](../supabase/tests/returning_profile_confirmation.sql) uses the existing profile preflight transaction and reproduces the managed signup trigger when absent. Test confirmation twice and reject a conflicting role. The fixture rolls back. Before release compare the target function with the migration. The observed hosted implementation already qualifies the columns.
 
 ## Record accomplishment stories · December 17, 2026
 
@@ -70,6 +90,12 @@ Playbook OS Engineering · December 16, 2026
 [The Scholar activity migration](../supabase/migrations/20261217051000_student_activities_baseline.sql) creates `student_activities` for a clean database. Each row belongs to one Scholar profile and keeps a stable activity UUID, name and fractional or unknown hours. Transcript and the portfolio assembler read the owner-scoped relation. Record export retains each activity UUID, name and hours and excludes private reflections. When total hours are absent, the export uses the recorded volunteer hours, matching Transcript. A recorded total of zero still takes precedence. The owner-and-ID index supports export pagination, and the owner-and-time index supports portfolio ordering.
 
 Row-level security permits reads by the owning onboarded learner. Anonymous and client write privileges are absent. Nothing in this migration grants ingestion or verification authority. A pre-existing relation stops the migration. Before applying it to such an environment, reconcile the schema, read policies and activity identifiers under separate review. If rollback requires restricting access, revoke the authenticated SELECT grant without dropping activity rows.
+
+## December 20, 2026 activity upgrade rehearsal
+
+Playbook OS Engineering maintains this disposable test to check upgrades from an empty nine-column student_activities table. Use Database Certification with legacy_activities enabled on a revision containing the December 20 migration set. The default certification continues to test a clean replay. The rehearsal reproduces owner access and a pre-existing auth.users relationship, substitutes the guarded ALTER for the baseline CREATE and tests publication provenance. It refuses to migrate a populated activity table. The SQL requires a single transaction. It retains the auth.users foreign key and adds a profile foreign key. Authenticated clients retain owner-scoped learner reads, with direct writes revoked so clients cannot assign verification. No real records are copied.
+
+Before any hosted upgrade, inspect current grants, writers, triggers and migration history. The evidence-listing permission fix was already applied to Playbook OS. The baseline includes that revocation and three equivalent patches. The 30-file upgrade uses four separate owner policies for activity rows. The localhost-only [dispatch check](../scripts/qa/legacy-dispatch.sql) tests the actual backfill against a pending request and a fresh request, then rolls back the fixture and migration before normal replay. No provider delivery is attempted. Validate other schema differences and recovery options under the [release process](RELEASE_PROCESS.md).
 
 ## Reviewed achievement revisions
 
@@ -451,3 +477,6 @@ Directory reads keep the existing RLS and block policy. Mentor Connect excludes 
 The `mentor_goals` and `mentor_modalities` arrays on `public.support_directory_profiles` store the searchable profile owner's explicitly selected tags. Goals are academic planning, career exploration, and application preparation. Modalities are virtual and in person. Empty arrays mean unlisted. The table checks constrain allowed values.
 
 The authenticated `public.set_mentor_directory_fit(goals text[], modalities text[])` command binds updates to the caller's searchable directory profile and normalizes duplicate values. The trigger clears both arrays when an entry is not searchable, so a new publication needs a fresh mentor selection. The existing directory policies continue to determine visibility and blocking. Scholar fit selections filter authorized results in the browser and are not stored.
+
+### Operator views and cases · Dec 20, 2026
+Playbook Engineering owns office_v1. The public invoker delegates to a private function with an empty search path and an active operator check on every call. It returns paginated allowlisted fields, counts or case command results. Private office_cases and office_history use RLS and revoke direct client access. Each create, claim or owner resolution adds an event atomically. Creation requires a UUID requestId. The unique (created_by, create_request_id) constraint allows one case per operator request. Retrying the same topic and trimmed subject returns the original success without another event. A different payload with that key fails. The form keeps the key in memory until confirmation, a change to the submitted details or navigation away. After reloading, check the queue before resubmitting. Claim and resolution retain their state and owner checks. No changes to profile grants. Never put personal information in case notes. Indexes support chronological review. Apply after schema compatibility and isolated testing, before the UI rollout. To roll back, revert UI and revoke execute while preserving case history. See [architecture](ARCHITECTURE.md).

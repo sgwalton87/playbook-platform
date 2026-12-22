@@ -98,6 +98,37 @@ begin
 end;
 $$;
 
+-- A and B share C. Either endpoint may block C or be blocked by C.
+-- B stays visible with zero overlap but is no longer a reason to suggest B.
+do $$
+declare
+  a constant uuid := '00000000-0000-0000-0000-00000000e101';
+  b constant uuid := '00000000-0000-0000-0000-00000000e102';
+  c constant uuid := '00000000-0000-0000-0000-00000000e103';
+  edge record;
+begin
+  if (select mutual_count from public.get_network_suggested_users(24) where id=b) is distinct from 1 then
+    raise exception 'Missing initial suggestion through shared contact';
+  end if;
+  for edge in select * from (values (a,c),(c,a),(b,c),(c,b)) as pairs(blocker,blocked) loop
+    perform set_config('request.jwt.claim.sub',edge.blocker::text,true);
+    perform public.set_user_block(edge.blocked,true);
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    if (select mutual_count from public.get_network_mutual_connection_counts(array[b])) is distinct from 0
+       or exists (select from public.get_network_suggested_users(24) where id=b) then
+      raise exception 'A blocked shared contact still contributed to a count or suggestion';
+    end if;
+    perform set_config('request.jwt.claim.sub',edge.blocker::text,true);
+    perform public.set_user_block(edge.blocked,false);
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    if (select mutual_count from public.get_network_mutual_connection_counts(array[b])) is distinct from 1
+       or (select mutual_count from public.get_network_suggested_users(24) where id=b) is distinct from 1 then
+      raise exception 'An eligible shared contact did not return after unblock';
+    end if;
+  end loop;
+  raise notice 'All four shared contact block directions and restorations passed';
+end $$;
+
 do $$
 declare
   actor constant uuid := '00000000-0000-0000-0000-00000000e101';

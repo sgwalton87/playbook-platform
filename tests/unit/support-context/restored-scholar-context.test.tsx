@@ -10,7 +10,10 @@ vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
     channel: () => {
       const channel = {
-        on: () => channel,
+        on: (kind: string, _filter: unknown, listener: (value: unknown) => void) => {
+          if (kind === "system") queueMicrotask(() => listener({ extension: "postgres_changes", status: "ok" }));
+          return channel;
+        },
         subscribe: (status: (value: string) => void) => {
           queueMicrotask(() => status("SUBSCRIBED"));
           return channel;

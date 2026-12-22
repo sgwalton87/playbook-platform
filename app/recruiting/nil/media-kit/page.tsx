@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/PlaybookPage";
 import { supabase } from "@/lib/supabaseClient";
 
-type ShareStatus = "draft" | "active" | "expired" | "revoked";
+type ShareStatus = "draft" | "active" | "expired" | "revoked" | "revoking" | "unconfirmed";
 
 type ShareRow = {
   share_id: string;
@@ -105,7 +105,12 @@ export default function NILMediaKitPage() {
       return { ...share, expiredByTime, viewable: share.status === "active" && !expiredByTime };
     });
 
-    setShares(classifiedShares);
+    // A delayed list response cannot reopen a link the owner already revoked.
+    setShares(current => {
+      const revoked = new Set(current.filter(row => row.status === "revoked").map(row => row.share_id));
+      return classifiedShares.map(row => revoked.has(row.share_id)
+        ? { ...row, status: "revoked" as const, viewable: false } : row);
+    });
     setSource({
       displayName: profile?.full_name?.trim() || profile?.username?.trim() || "Scholar",
       bio: Boolean(profile?.bio?.trim()),
@@ -167,7 +172,7 @@ export default function NILMediaKitPage() {
     try {
       await loadWorkspace(ownerId);
       const row = Array.isArray(data) ? data[0] as { share_id?: string } | undefined : undefined;
-      setMessage(row?.share_id ? "NIL media kit share created. Copy the private-by-link URL from the active shares below." : "NIL media kit share created.");
+      setMessage(row?.share_id ? "NIL media kit share created. Anyone with the link can view the selected sections." : "NIL media kit share created.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Share created, but the workspace could not refresh.");
     } finally {
@@ -176,21 +181,29 @@ export default function NILMediaKitPage() {
   }
 
   async function revokeShare(shareId: string) {
+    function mark(status: "revoking" | "unconfirmed" | "revoked") {
+      setShares(current => current.map(share =>
+        share.share_id === shareId ? { ...share, status, viewable: false } : share
+      ));
+    }
     setSaving(true);
     setError("");
     setMessage("");
-    const { data, error: revokeError } = await supabase.rpc("revoke_portfolio_share", { requested_share_id: shareId });
-    const revoked = data as unknown as boolean;
-    if (revokeError || !revoked) {
-      setError(revokeError?.message || "This share could not be revoked.");
-      setSaving(false);
-      return;
-    }
+    mark("revoking");
     try {
-      await loadWorkspace(ownerId);
-      setMessage("Share revoked. Its public URL no longer resolves.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Share revoked, but the workspace could not refresh.");
+      const result = await supabase.rpc("revoke_portfolio_share", { requested_share_id: shareId });
+      const confirmed: unknown = result.data;
+      if (result.error || confirmed !== true) throw new Error("Unconfirmed revocation");
+      mark("revoked");
+      try {
+        await loadWorkspace(ownerId);
+        setMessage("Share revoked. The link no longer opens your media kit.");
+      } catch {
+        setError("Share revoked. Reload to refresh your other links.");
+      }
+    } catch {
+      mark("unconfirmed");
+      setError("We couldn’t confirm revocation. This link may still work. Reload to check its status and try again if it’s active.");
     } finally {
       setSaving(false);
     }
@@ -199,7 +212,7 @@ export default function NILMediaKitPage() {
   async function copyShare(shareId: string) {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/portfolio/${shareId}`);
-      setMessage("Share URL copied.");
+      setMessage("Link copied. Anyone with the link can open it.");
     } catch {
       setError("The browser could not copy the share URL. Open the share and copy the address from your browser.");
     }
@@ -207,6 +220,7 @@ export default function NILMediaKitPage() {
 
   if (loading) return <PlaybookPage><div style={loadingState}>Connecting your NIL media-kit workspace…</div></PlaybookPage>;
 
+  const uncertain = shares.some(share => share.status === "unconfirmed" || share.status === "revoking");
   const activeShares = shares.filter((share) => share.viewable);
 
   return (
@@ -228,7 +242,7 @@ export default function NILMediaKitPage() {
         {message ? <div role="status" style={successState}>{message}</div> : null}
 
         <PlaybookMetrics>
-          <PlaybookMetric label="Active shares" value={String(activeShares.length)} />
+          <PlaybookMetric label="Active shares" value={uncertain ? "—" : String(activeShares.length)} />
           <PlaybookMetric label="Social profiles" value={String(source?.socialProfiles || 0)} />
           <PlaybookMetric label="Brand interests" value={String(source?.brandInterests || 0)} />
           <PlaybookMetric label="Highlight film" value={source?.highlightFilm ? "Connected" : "Not connected"} />
@@ -236,15 +250,15 @@ export default function NILMediaKitPage() {
 
         <section style={trustPanel}>
           <PlaybookPill>Private by default · explicit publication</PlaybookPill>
-          <h2 style={trustTitle}>A share URL is a projection, not Scholar Record access.</h2>
-          <p style={trustCopy}>Only the sections you turn on below can resolve through the opaque URL. NIL deals, compensation, contracts, disclosures, tax details, eligibility evidence, private reflections, contact email, household data, and support relationships are never part of this resolver.</p>
+          <h2 style={trustTitle}>Choose what you share with anyone who has the link.</h2>
+          <p style={trustCopy}>The link shows your display name and the sections you select. NIL deals, compensation, contracts, disclosures, tax details, eligibility evidence, private reflections, contact email, household data, and support relationships are never part of this resolver.</p>
         </section>
 
         <div style={workspaceGrid}>
           <section style={panel} aria-labelledby="compose-heading">
             <PlaybookPill>Compose</PlaybookPill>
             <h2 id="compose-heading" style={sectionTitle}>Choose what the partner can see</h2>
-            <p style={muted}>The source data stays in its canonical Playbook owner. Change your profile or athlete record later and an active share reflects the current selected fields.</p>
+            <p style={muted}>Active links show the latest information in your selected sections, including future edits.</p>
 
             <div style={sourceCard}>
               <strong>{source?.displayName || "Scholar"}</strong>
@@ -270,7 +284,8 @@ export default function NILMediaKitPage() {
               </select>
             </label>
 
-            <button type="button" disabled={saving} onClick={() => void createShare()} style={primaryButton}>{saving ? "Creating governed share…" : "Create NIL media kit share"}</button>
+            <p id="link-audience" style={muted}>Anyone with this link can open it without signing in. Blocking an account leaves the link active. Choose Revoke to stop access through that link.</p>
+            <button type="button" aria-describedby="link-audience" disabled={saving} onClick={() => void createShare()} style={primaryButton}>{saving ? "Creating governed share…" : "Create NIL media kit share"}</button>
           </section>
 
           <section style={panel} aria-labelledby="shares-heading">
@@ -282,10 +297,11 @@ export default function NILMediaKitPage() {
               <div style={shareList}>{shares.map((share) => (
                 <article key={share.share_id} style={shareCard}>
                   <div style={shareHeader}><span style={statusBadge(share.viewable ? "active" : share.status)}>{share.viewable ? "Active" : share.expiredByTime && share.status === "active" ? "Expired" : formatLabel(share.status)}</span><small>{formatDate(share.created_at)}</small></div>
+                  {share.status === "unconfirmed" && <p style={muted}>This link may still work. Reload to check its status.</p>}
                   <p style={shareId}>…{share.share_id.slice(-12)}</p>
                   <p style={muted}>{share.expires_at ? `Expires ${formatDate(share.expires_at)}` : "No scheduled expiry"}</p>
                   <div style={shareActions}>
-                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy URL</button> : null}
+                    {share.viewable ? <button type="button" aria-describedby="link-audience" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy URL</button> : null}
                     {share.viewable ? <a href={`/portfolio/${share.share_id}`} target="_blank" rel="noreferrer" style={secondaryLink}>Preview</a> : null}
                     {share.viewable ? <button type="button" disabled={saving} onClick={() => void revokeShare(share.share_id)} style={dangerButton}>Revoke</button> : null}
                   </div>

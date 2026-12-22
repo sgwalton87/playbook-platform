@@ -57,14 +57,28 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
       schema: "public", table: "support_context_invalidations",
       filter: `supporter_id=eq.${supporterId}`,
     };
+    // A socket join can precede the database feed. Require both signals on each connection.
+    let joined = false;
+    let listening = false;
+    const reconcile = () => {
+      if (!watching) return;
+      state.subscribed = joined && listening;
+      void refresh();
+    };
     const channel = supporterId
       ? supabase.channel(`support-context:${supporterId}`)
           .on("postgres_changes", { ...filter, event: "INSERT" }, invalidate)
           .on("postgres_changes", { ...filter, event: "UPDATE" }, invalidate)
+          .on("system", {}, (message: unknown) => {
+            if (!message || typeof message !== "object" || !("extension" in message) ||
+                message.extension !== "postgres_changes") return;
+            listening = "status" in message && message.status === "ok";
+            reconcile();
+          })
           .subscribe(status => {
-            if (!watching) return;
-            state.subscribed = status === "SUBSCRIBED";
-            void refresh();
+            joined = status === "SUBSCRIBED";
+            if (!joined) listening = false;
+            reconcile();
           })
       : null;
     if (!channel) {

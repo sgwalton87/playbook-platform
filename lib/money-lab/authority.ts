@@ -10,7 +10,7 @@ export async function workshopActor() {
     supabase.from("profiles").select("role,is_active").eq("id",user.id).maybeSingle(),
     supabase.from("learning_courses").select("slug").eq("slug","college-application-playbook").eq("status","published").maybeSingle()
   ]);
-  if (!profile.data || profile.data.is_active === false || !course.data) return null;
+  if (profile.error || course.error || profile.data?.is_active !== true || !course.data) return null;
   const host=isPlatformOperatorRole(profile.data.role);
   if (!host) await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
   return {host,id:user.id,supabase};

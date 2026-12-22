@@ -93,3 +93,44 @@ it("keeps earlier lesson credit but requires the new checkpoint before completin
     await db.close();
   }
 }, 30_000);
+
+it("preserves a single credential and badge and never re-awards learning credit after a lost reply", async () => {
+  const db = new PGlite();
+  try {
+    await installLearning(db);
+    await db.exec(`
+      insert into learning_courses (slug, title, description, pillar, certificate_name,
+        coins_per_module, xp_per_module, course_coin_bonus, course_xp_bonus)
+      values ('retry-practice', 'Retry Practice', 'Fictional course', 'Finance', 'Practice', 2, 3, 5, 7);
+      insert into learning_modules (course_slug, module_key, position, title, summary, content)
+      values ('retry-practice', 'last', 1, 'Last', 'Summary', 'Practice');
+      set role authenticated;
+    `);
+    type Completion = {
+      module_completed: boolean; course_completed: boolean; coins_awarded: number; xp_awarded: number;
+      credential_id: string | null; badge_id: string | null;
+    };
+    const complete = async () => (await db.query<Completion>(
+      "select * from public.complete_learning_module('retry-practice', 'last')",
+    )).rows[0];
+    const first = await complete();
+    expect(first).toMatchObject({
+      module_completed: true, course_completed: true, coins_awarded: 7, xp_awarded: 10,
+      credential_id: expect.any(String), badge_id: expect.any(String),
+    });
+    expect(await complete()).toEqual({ ...first, module_completed: false, coins_awarded: 0, xp_awarded: 0 });
+    expect((await db.query("select id from learning_credentials")).rows).toEqual([{id:first.credential_id}]);
+    expect((await db.query("select id from achievement_badges")).rows).toEqual([{id:first.badge_id}]);
+    expect((await db.query("select count(*)::int as count from learning_module_progress")).rows).toEqual([{count:1}]);
+    await db.exec("reset role");
+    expect((await db.query("select coin_balance, xp from profiles")).rows).toEqual([{coin_balance:7,xp:10}]);
+    expect((await db.query("select event_type from reward_events order by event_type")).rows).toEqual([
+      {event_type:"course.completed"}, {event_type:"module.completed"},
+    ]);
+    expect((await db.query("select event_type from coin_ledger order by event_type")).rows).toEqual([
+      {event_type:"course.completed"}, {event_type:"module.completed"},
+    ]);
+  } finally {
+    await db.close();
+  }
+}, 30_000);

@@ -133,7 +133,10 @@ export default function InboxV2() {
   const [consentRevision, setConsentRevision] = useState(0);
   const [groupRealtimeViewer, setGroupRealtimeViewer] = useState<string | null>(null);
   const [groupConversations, setGroupConversations] = useState<Conversation[]>([]);
-  const conversations = useMemo(() => [...directConversations, ...groupConversations], [directConversations, groupConversations]);
+  const groupReady = Boolean(viewerId && viewerId === groupRealtimeViewer);
+  const conversations = useMemo(() => groupReady
+    ? [...directConversations, ...groupConversations]
+    : directConversations, [directConversations, groupConversations, groupReady]);
   const groupBoundary = useRef({ generation: 0, subscribed: false, openedGroup: "" });
   const receiptGeneration = useRef(0);
   const [activeId, setActiveId] = useState("");
@@ -255,14 +258,30 @@ export default function InboxV2() {
       if (event.persisted) refresh();
     }
     const filter = { schema: "public", table: "group_inbox_invalidations", filter: `viewer_id=eq.${viewerId}` };
+    // A joined socket alone cannot tell us when group access is withdrawn.
+    let joined = false;
+    let listening = false;
+    function reconcile() {
+      if (!activeSubscription) return;
+      const ready = joined && listening;
+      if (boundary.subscribed === ready) return;
+      boundary.subscribed = ready;
+      setGroupRealtimeViewer(ready ? viewerId : null);
+      refresh();
+    }
     const channel = supabase.channel(`group-inbox:${viewerId}`)
       .on("postgres_changes", { ...filter, event: "INSERT" }, refresh)
       .on("postgres_changes", { ...filter, event: "UPDATE" }, refresh)
+      .on("system", {}, (message: unknown) => {
+        if (!message || typeof message !== "object" || !("extension" in message) ||
+            message.extension !== "postgres_changes") return;
+        listening = "status" in message && message.status === "ok";
+        reconcile();
+      })
       .subscribe(status => {
-        if (!activeSubscription) return;
-        boundary.subscribed = status === "SUBSCRIBED";
-        setGroupRealtimeViewer(boundary.subscribed ? viewerId : null);
-        refresh();
+        joined = status === "SUBSCRIBED";
+        if (!joined) listening = false;
+        reconcile();
       });
     window.addEventListener("focus", refresh);
     window.addEventListener("offline", refresh);
@@ -562,7 +581,7 @@ export default function InboxV2() {
       subtitle="Support, connected-peer, and group messages share one governed service with private attachments, unread state, read receipts, safety controls, and PBOS provenance."
     />
     <p role="status" aria-live="polite" style={{ color: "#0F172A" }}>{loading ? "Loading…" : status}</p>
-    {viewerId && viewerId === groupRealtimeViewer && <SupervisedGroupChoices key={`${viewerId}:${consentRevision}`} onChange={refreshGroups} />}
+    {groupReady && <SupervisedGroupChoices key={`${viewerId}:${consentRevision}`} onChange={refreshGroups} />}
     {error && <p role="alert">{error} <button onClick={() => void reload()}>Retry</button></p>}
     <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 16, color: "#0F172A" }}>
       <aside aria-label="Conversations">
