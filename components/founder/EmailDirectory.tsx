@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { emailDirectory } from "@/lib/email/directory";
-import { routingGroups, staffRouting } from "@/lib/email/staffRouting";
+import { routingGroups, staffDirectory, staffRouting } from "@/lib/email/staffRouting";
 
 export default function EmailDirectory() {
   const [query, setQuery] = useState("");
   const terms = query.trim().toLowerCase().split(/\s+/);
-  const results = emailDirectory.filter(box => {
+  const results = staffDirectory.filter(box => {
     const text = [box.address, box.label, box.purpose, box.usage, ...Object.values(staffRouting[box.key])].join(" ").toLowerCase();
     return terms.every(term => text.includes(term));
   });
@@ -22,18 +21,23 @@ export default function EmailDirectory() {
         Never share passwords, codes or recovery links. Mailbox access alone grants no app permissions.</p>
       <p>Hostinger hosts the mailboxes. Check the actual Reply-To address on automated mail.
         The app can send an invitation from onboarding even when LOR handles the follow-up.</p>
+      <p>Use connect@ for public privacy questions and privacy@ for formal requests.
+        Use safety@ for participant welfare and security@ for account compromise.</p>
     </aside>
     <label style={{display:"block", marginTop:20, fontWeight:700}}>Find an inbox or task
-      <input type="search" autoComplete="off" placeholder="Try guardian, sign in or sponsor"
+      <input type="search" autoComplete="off" placeholder="Try guardian, privacy or sponsor"
         value={query} onChange={event=>setQuery(event.target.value)}
         style={{display:"block", width:"100%", boxSizing:"border-box", padding:12, marginTop:6, fontSize:16, color:"#15243A", background:"white", border:"1px solid #64748b", borderRadius:8}}/>
     </label>
-    <p role="status">{results.length ? `${results.length} of ${emailDirectory.length} addresses` : "No match. Try a shorter phrase or clear the search."}</p>
+    <p role="status">{results.length ? `${results.length} of ${staffDirectory.length} addresses` : "No match. Try a shorter phrase or clear the search."}</p>
     {query && <button type="button" onClick={()=>setQuery("")}>Clear search</button>}
-    {routingGroups.map(group=>{
+    {!query.trim() && <nav aria-label="Jump to a team" style={{display:"flex",flexWrap:"wrap",gap:12}}>
+      {routingGroups.map((group,index)=><a key={group} style={{padding:"10px 12px",borderRadius:8,background:"#eef4fb",color:"#102a45"}} href={"#mail-group-"+index}>{group}</a>)}
+    </nav>}
+    {routingGroups.map((group,index)=>{
       const boxes=results.filter(box=>staffRouting[box.key].group===group);
       if (!boxes.length) return null;
-      return <section key={group} aria-label={group}>
+      return <section key={group} id={"mail-group-"+index} aria-label={group} style={{scrollMarginTop:100}}>
         <h3>{group}</h3>
         <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,280px),1fr))", gap:16}}>
           {boxes.map(box=>{
