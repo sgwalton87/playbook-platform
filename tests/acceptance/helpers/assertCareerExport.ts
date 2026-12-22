@@ -6,7 +6,8 @@ export async function assertCareerExport(page: Page) {
   const menu = page.locator("details").filter({ has: page.locator("#career-heading") });
   await expect(menu).toBeVisible();
   await expect(menu).toHaveJSProperty("open", false);
-  await menu.locator("summary").click();
+  await menu.locator("summary#career-heading").click();
+  await expect(menu).toHaveJSProperty("open", true);
   await menu.getByLabel("Career path 1", { exact: true }).fill("Stylist");
   await menu.getByLabel("Career path 2", { exact: true }).fill("Professional basketball player");
   await menu.getByLabel("First step 2", { exact: true }).fill("Meet a coach");
