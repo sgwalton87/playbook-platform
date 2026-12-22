@@ -28,6 +28,18 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Replay migrations on disposable Supabase
         run: |
+          # Model the pre-existing activity table on the approved app schema.
+          cat > supabase/migrations/20261222095959_m16_runner_only.sql <<'SQL'
+          create table public.student_activities (
+            id uuid primary key default gen_random_uuid(), student_id uuid references auth.users(id),
+            activity_type text, activity_name text, role_title text, organization text,
+            total_hours numeric, description text, created_at timestamptz default now()
+          );
+          alter table public.student_activities enable row level security;
+          revoke all on public.student_activities from public, anon, authenticated;
+          grant select on public.student_activities to authenticated;
+          create policy own_read on public.student_activities for select to authenticated using ((select auth.uid())=student_id);
+          SQL
           node scripts/pbos/prepare-local-supabase-migrations.mjs
           supabase start > /tmp/m16-start.log 2>&1 || { grep -iE 'error|failed' /tmp/m16-start.log | tail -6; exit 1; }
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/learning_credential_visibility.sql

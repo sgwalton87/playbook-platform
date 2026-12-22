@@ -39,6 +39,7 @@ for(const u of [A,B]){
  assert.match(u.credential,/^[a-f0-9-]{36}$/)
 }
 assert.notEqual(A.credential,B.credential)
+const failures=[]
 const endpoint='http://127.0.0.1:3000/api/record/export'
 async function check(u,peer,expected,label){
  for(const table of ['learning_credentials','resume_learning_proof']){
@@ -53,6 +54,7 @@ async function check(u,peer,expected,label){
  assert.equal(r.status,200,'resume')
  assert.deepEqual((await r.json()).credentials.map(x=>x.sourceId),expected?[u.credential]:[])
  console.log('PASS',label,'credential, badge, résumé and cross-account checks')
+ try {
  const form=new FormData();form.set('mode','inline');form.set('owner',u.id)
  const pdf=await fetch(endpoint,{method:'POST',headers:u.headers,body:form,redirect:'manual'})
  assert.equal(pdf.status,200,'PDF')
@@ -62,6 +64,7 @@ async function check(u,peer,expected,label){
  assert.ok(!s.includes(u.id===a.id?'KeepBeta':'KeepAlpha'),'private badge')
  assert.equal(s.includes('M16Proof'),expected,'PDF proof visibility')
  console.log('PASS',label,'PDF text and unrelated badge')
+ } catch(e){failures.push(label);console.error('PDF failure',label,e.message)}
 }
 const balances=()=>sql("select id,coin_balance,xp from public.profiles where id in ('"+a.id+"','"+b.id+"') order by id")
 const baseline=balances()
@@ -76,3 +79,5 @@ await check(B,A,true,'B retained')
 await check({...await login(a),credential:A.credential},B,false,'A fresh login')
 assert.equal(balances(),baseline)
 console.log('PASS unchanged rewards, learner cannot withdraw, fresh session confirms disposition')
+
+assert.deepEqual(failures,[])
