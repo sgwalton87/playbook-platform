@@ -56,7 +56,7 @@ export function sealedRecordPdf(
         >
           PLAYBOOK SERIES INC. / OFFICIAL DSR
         </Text>
-        <Text style={{ fontFamily: boldFont, fontSize: 24 }}>
+        <Text style={{ fontFamily: boldFont, fontSize: 24, marginBottom: 14 }}>
           Digital Scholar Record™
         </Text>
         <Text style={{ fontSize: 16, marginBottom: 16 }}>
@@ -75,7 +75,9 @@ export function sealedRecordPdf(
             <Text style={{ fontFamily: boldFont, color: "#006359" }}>
               ✓ Verified {e.kind} / {i + 1} of {entries.length}
             </Text>
-            <Text style={{ fontSize: 14, fontFamily: boldFont }}>
+            <Text
+              style={{ fontSize: 14, marginBottom: 4, fontFamily: boldFont }}
+            >
               {e.title}
             </Text>
             <Text>
@@ -105,7 +107,8 @@ export function sealedRecordPdf(
           fixed
           style={{
             position: "absolute",
-            bottom: 30,
+            top: 674,
+            height: 84,
             left: 42,
             right: 42,
             flexDirection: "row",
@@ -114,6 +117,7 @@ export function sealedRecordPdf(
           }}
         >
           <Svg
+            style={{ width: 84, height: 84 }}
             width={84}
             height={84}
             viewBox={"0 0 " + (n + 8) + " " + (n + 8)}
@@ -129,13 +133,15 @@ export function sealedRecordPdf(
               Scan to check status and match the original PDF at{" "}
               {new URL(origin).hostname}.
             </Text>
-            <Text
-              render={({ pageNumber, totalPages }) =>
-                "Page " + pageNumber + " of " + totalPages
-              }
-            />
           </View>
         </View>
+        <Text
+          fixed
+          style={{ position: "absolute", top: 750, left: 136, fontSize: 10 }}
+          render={({ pageNumber, totalPages }) =>
+            "Page " + pageNumber + " of " + totalPages
+          }
+        />
       </Page>
     </Document>,
   );

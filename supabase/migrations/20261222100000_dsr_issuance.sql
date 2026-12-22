@@ -33,8 +33,22 @@ begin
  return null;
 end $$;
 revoke all on function private.dsr_invalidate() from public,anon,authenticated;
-create trigger dsr_activity_change after update or delete on public.student_activities
+-- Some installations have no legacy activity store. Do not create a second
+-- source of truth or grant access there. Accomplishment review still works.
+do $adapter$
+begin
+ if to_regclass('public.student_activities') is null then
+  create view private.dsr_activity_source as select null::uuid id,null::uuid student_id,
+   null::text activity_name,null::text activity_type,null::text role_title,null::text organization,
+   null::numeric total_hours,null::text description,null::timestamptz created_at where false;
+ else
+  create view private.dsr_activity_source as select id,student_id,activity_name,activity_type,
+   role_title,organization,total_hours,description,created_at from public.student_activities;
+  create trigger dsr_activity_change after update or delete on public.student_activities
  for each row execute function private.dsr_invalidate('activity');
+ end if;
+end $adapter$;
+revoke all on private.dsr_activity_source from public,anon,authenticated;
 create trigger dsr_award_change after update or delete on public.achievements
  for each row execute function private.dsr_invalidate('accomplishment');
 
@@ -48,13 +62,13 @@ create view private.dsr_supervisors as
   union all select educator_user_id,school,official_edu_email,'educator' from public.educator_verification_requests where status='approved'
   union all select counselor_user_id,school,official_email,'counselor' from public.counselor_verification_requests where status='approved'
  ) v on v.person=r.supporter_id and v.role=r.relationship
- join public.profiles p on p.id=v.person and p.is_active and coalesce(p.profile_mode,p.role)=v.role
+ join public.profiles p on p.id=v.person and p.is_active and coalesce(p.profile_mode,p.role)=case v.role when 'counselor' then 'high-school-counselor' else v.role end
  join auth.users u on u.id=p.id and lower(u.email)=lower(v.email) and u.email_confirmed_at is not null
  where r.status='active' and r.ended_at is null and r.scholar_id<>r.supporter_id and lower(r.supporter_email)=lower(u.email);
 create view private.dsr_sources as
  select b.profile_id as learner,a.id,'accomplishment' as kind,a.title,a.organization from public.achievements a
  join public.playbook_records b on b.id=a.record_id and b.deleted_at is null and b.status='active' where a.deleted_at is null
- union all select student_id,id,'activity',activity_name,organization from public.student_activities;
+ union all select student_id,id,'activity',activity_name,organization from private.dsr_activity_source;
 revoke all on private.dsr_supervisors,private.dsr_sources from public,anon,authenticated;
 
 create view private.dsr_current as
@@ -74,7 +88,7 @@ create view private.dsr_current as
  join auth.users u on u.id=v.id and u.email_confirmed_at is not null and lower(u.email)=lower(s.email)
  left join public.achievements a on s.kind='accomplishment' and a.id=s.source_id and a.deleted_at is null
  left join public.playbook_records b on b.id=a.record_id and b.profile_id=s.learner and b.deleted_at is null and b.status='active'
- left join public.student_activities t on s.kind='activity' and t.id=s.source_id and t.student_id=s.learner
+ left join private.dsr_activity_source t on s.kind='activity' and t.id=s.source_id and t.student_id=s.learner
  where (s.relationship_id is null or exists(select 1 from private.dsr_supervisors x
  where x.id=s.relationship_id and x.scholar_id=s.learner and x.supporter_id=s.supervisor
  and x.email=s.email and x.school=s.organization and x.signer=s.signer))
@@ -100,7 +114,10 @@ begin
   where c.learner=actor and c.snapshot->'entry'->>'id'=x.id::text and c.snapshot->'entry'->>'kind'=x.kind));
  elsif op='match' then
   perform pg_advisory_xact_lock(hashtext(actor::text));
-  update private.dsr_authority set revoked_at=now() where learner=actor and revoked_at is null and expires_at<=now();
+  update private.dsr_authority old_scope set revoked_at=now()
+   where learner=actor and revoked_at is null and kind=payload->>'kind' and source_id=(payload->>'id')::uuid
+    and (expires_at<=now() or (relationship_id is not null and not exists(
+     select 1 from private.dsr_current live where live.id=old_scope.id)));
   insert into private.dsr_authority(learner,supervisor,kind,source_id,organization,signer,email,expires_at,relationship_id)
    select actor,v.supporter_id,x.kind,x.id,v.school,v.signer,v.email,now()+interval '1 year',v.id
    from private.dsr_sources x join private.dsr_supervisors v on v.scholar_id=x.learner

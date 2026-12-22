@@ -64,12 +64,19 @@ create table playbook_records(id uuid,profile_id uuid,status text,deleted_at tim
 insert into profiles values ('${owner}','Sample Learner','scholar'),('${supervisor}','Coach','coach');
 insert into auth.users values ('${supervisor}','${email}',now());
 insert into student_activities values ('${id(3)}','${owner}','Tutoring','Service','Tutor','School',12,'Literacy');`);
-    await db.exec(
-      fs.readFileSync(
-        "supabase/migrations/20261222100000_dsr_issuance.sql",
-        "utf8",
-      ),
+    const migration = fs.readFileSync(
+      "supabase/migrations/20261222100000_dsr_issuance.sql",
+      "utf8",
     );
+    await db.exec("begin;drop table public.student_activities;");
+    await db.exec(migration);
+    await db.exec(`insert into playbook_records values ('${id(5)}','${owner}','active',null);
+    insert into achievements(id,record_id,title) values ('${id(6)}','${id(5)}','Award')`);
+    expect(
+      (await db.query("select kind from private.dsr_sources")).rows,
+    ).toEqual([{ kind: "accomplishment" }]);
+    await db.exec("rollback");
+    await db.exec(migration);
     await db.exec(`insert into support_relationships values ('${id(4)}','${owner}','${supervisor}','${email}','coach','active',null);
 insert into coach_verification_requests values ('${supervisor}','School','${email}','approved');`);
     expect(
@@ -169,6 +176,13 @@ insert into coach_verification_requests values ('${supervisor}','School','${emai
     );
     expect((await check()).ok).toBe(false);
     expect((await seal()).ok).toBe(false);
+    await db.exec(`update support_relationships set status='removed',ended_at=now();
+    update profiles set role='high-school-counselor' where id='${supervisor}';
+    insert into counselor_verification_requests values ('${supervisor}','School','${email}','approved');
+    insert into support_relationships values ('${id(7)}','${owner}','${supervisor}','${email}','counselor','active',null);`);
+    expect((await post(match)).ok).toBe(true);
+    expect((await list()).status).toBe("ready");
+    expect((await check()).ok).toBe(false);
   } finally {
     vi.unstubAllEnvs();
     await db.close();
