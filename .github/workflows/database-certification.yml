@@ -254,6 +254,9 @@ jobs:
       - name: Certify canonical learning and economy boundary
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/canonical_learning_economy_preflight.sql
+      - name: Verify learner amount consent and withdrawal in disposable PostgreSQL
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/learner_amount_privacy.sql
       - name: Certify withdrawn credentials and unchanged rewards
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/learning_credential_visibility.sql
