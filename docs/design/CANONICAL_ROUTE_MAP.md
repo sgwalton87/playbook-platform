@@ -7,7 +7,7 @@ Documents the canonical routes, rendered files, shared layout, and duplicate imp
 Owned by Playbook OS Engineering.
 
 ## Last Updated
-December 15, 2026
+December 22, 2026
 
 ## Related Links
 - [Engineering constitution](../../CODEX.md)
@@ -122,6 +122,7 @@ Governed route inventory at `e53f81c5de1dd12f9a2b3da857797dc7b702f06a`. `PGDS-00
 | Recommenders — RequestId detail | `/recommenders/[requestId]` | `app/recommenders/[requestId]/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/recommenders/[requestId]/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Record | `/record` | `app/record/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/record/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Issuer decisions | `/record/issuer` | `app/record/issuer/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/record/issuer/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
+| DSR supervisor verification | `/record/verify` | `app/record/verify/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/record/verify/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Recruiting | `/recruiting` | `app/recruiting/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/recruiting/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Recruiting Os | `/recruiting-os` | `app/recruiting-os/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/recruiting-os/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
 | Recruiting — Connections | `/recruiting/connections` | `app/recruiting/connections/page.tsx` | PGDS-001 responsive product-shell target | PGDS-001 target; implementation and visual acceptance pending | Not yet inventoried | `app/recruiting/connections/page.tsx` | Requires canon phase implementation and exact-revision acceptance |
