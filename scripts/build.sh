@@ -20,3 +20,6 @@ fi
 
 echo ""
 echo "========================================="
+
+# Propagate the Next.js result through the pre-push hook.
+exit "$STATUS"
