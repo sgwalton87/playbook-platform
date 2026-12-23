@@ -9,6 +9,15 @@ const phase15RoleSystems = ["SCHOLAR","SCHOLAR_ATHLETE","PARENT_GUARDIAN","TEACH
 describe("Phase 15 platform QA contract", () => {
   it("retains every canonical role journey required by final QA", () => { const ids=new Set(PLAYBOOK_OPERATING_SYSTEMS.map(system=>system.id)); for(const id of phase15RoleSystems) expect(ids.has(id)).toBe(true); });
   it("has executable desktop tablet mobile and accessibility browser QA", () => { const config=read("playwright.config.ts"); const spec=read("tests/acceptance/phase15-public-platform.spec.ts"); expect(config).toContain('name: "chromium"'); expect(config).toContain('name: "tablet"'); expect(config).toContain('name: "mobile"'); expect(spec).toContain("AxeBuilder"); expect(spec).toContain("serious"); expect(spec).toContain("critical"); });
+  it("keeps the public browser build and server on an inert local target", () => {
+    const job = read(".github/workflows/platform-qa.yml").split("  public-browser-qa:")[1].split("  scholar-e2e:")[0];
+    const environment = job.split("    steps:")[0];
+    expect(environment).toContain("NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321");
+    expect(environment).toContain("NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-inert-browser-fixture");
+    expect(job).not.toContain("secrets.");
+    expect(job).not.toContain("PBOS_ALLOW_SYNTHETIC_AUTH_WRITE");
+  });
+
   it("requires opt-in at dispatch and gives the suite no hosted credentials", () => {
     const workflow = read(".github/workflows/platform-qa.yml");
     const trusted = workflow.split("  scholar-e2e:")[1];

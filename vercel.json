@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "qa/combined-559-dec22": false,
       "fix/m42-active-release-dec21": false,
       "fix/m01-clock-dec21": false,
       "fix/office-pdf-header-dec21": false,
