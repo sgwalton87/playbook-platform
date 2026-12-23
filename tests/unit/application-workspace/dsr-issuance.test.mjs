@@ -118,7 +118,7 @@ insert into coach_verification_requests values ('${supervisor}','School','${emai
       signer: "Coach",
     };
     expect((await post({ ...match, organization: "Other" })).ok).toBe(false);
-    expect((await post(match)).ok).toBe(true);
+    expect(await (await post(match)).json()).toEqual({ matched: true });
     const item = await list();
     const invite = {
       action: "invite",
@@ -133,11 +133,23 @@ insert into coach_verification_requests values ('${supervisor}','School','${emai
     expect((await post({ ...invite, email: "wrong@example.invalid" })).ok).toBe(
       false,
     );
+    expect(mocks.send).not.toHaveBeenCalled();
+    mocks.send.mockResolvedValueOnce({ accepted: [] });
+    const rejected = await post(invite);
+    expect(rejected.status).toBe(503);
+    expect(await rejected.text()).toMatch(/^Email could not be sent/);
+    expect((await list()).status).toBe("ready");
+    const cancelled = mocks.send.mock.calls[0][0].text.split("#invite=")[1];
+    signin(supervisor);
+    expect((await post({ action: "open", token: cancelled })).ok).toBe(false);
+    signin(owner);
     mocks.send.mockResolvedValue({ accepted: [email] });
-    expect((await post(invite)).status).toBe(200);
+    expect(await (await post(invite)).json()).toEqual({ sent: true });
+    expect((await list()).status).toBe("pending");
     expect((await post(invite)).ok).toBe(false);
-    expect(mocks.send).toHaveBeenCalledTimes(1);
-    const token = mocks.send.mock.calls[0][0].text.split("#invite=")[1];
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    const token = mocks.send.mock.calls[1][0].text.split("#invite=")[1];
+    expect(token).not.toEqual(cancelled);
     const open = { action: "open", token };
     expect((await post(open)).ok).toBe(false);
     signin(supervisor);
@@ -151,11 +163,12 @@ insert into coach_verification_requests values ('${supervisor}','School','${emai
       confirm: true,
     };
     expect((await post({ ...sign, signer: "Other" })).ok).toBe(false);
-    expect((await post(sign)).ok).toBe(true);
+    expect(await (await post(sign)).json()).toEqual({ recorded: true });
     expect((await post(sign)).ok).toBe(false);
     signin(owner);
     const signed = await list();
     expect(signed.status).toBe("verified");
+    expect(signed.digest).toMatch(/^[a-f0-9]{64}$/);
     const seal = () =>
       post(
         new URLSearchParams({ action: "seal", owner, include: signed.digest }),

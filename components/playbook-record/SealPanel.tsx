@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import styles from "./RecordStart.module.css";
 import type { Entry } from "@/lib/playbook-record/supervisor-proof";
 type Item = {
@@ -12,6 +12,7 @@ type Item = {
 const labels: Record<string, string> = {
   ready: "Needs verification",
   verified: "✓ Verified",
+  confirmed: "Signature on file. This entry cannot be sealed yet.",
   pending: "Waiting for signature",
   corrections: "Changes requested",
   declined: "Declined",
@@ -54,15 +55,36 @@ export default function SealPanel({ owner }: { owner: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   async function refresh(input?: object) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setMessage("");
+    let confirmation = "";
     try {
-      if (input) await requestSeal({ owner, action: "invite", ...input });
+      if (input) {
+        const matching = "action" in input;
+        const result = await requestSeal({ owner, action: "invite", ...input });
+        if (matching ? result?.matched !== true : result?.sent !== true)
+          throw new Error();
+        confirmation = matching ? "Match found." : "Request sent.";
+      }
       const { items: next, unassigned } = await requestSeal({
         owner,
         action: "list",
       });
+      if (
+        !Array.isArray(next) ||
+        !Array.isArray(unassigned) ||
+        next.some((row) =>
+          !row?.id ||
+          typeof row.entry?.title !== "string" ||
+          !Object.hasOwn(labels, row.status) ||
+          (row.status === "verified" && !/^[a-f0-9]{64}$/.test(row.digest))
+        ) ||
+        unassigned.some((row) => !row?.id || typeof row.title !== "string")
+      ) throw new Error();
       setItems(next);
       setSources(unassigned);
       setMessage(
@@ -77,12 +99,28 @@ export default function SealPanel({ owner }: { owner: string }) {
     } catch (error) {
       setSources([]);
       setItems([]);
-      setMessage(
-        error instanceof Error && error.message.length < 160
-          ? error.message
-          : "Couldn’t load verification. Try again or use Get help.",
-      );
+      const detail = error instanceof Error ? error.message : "";
+      const recovery = "Choose Check signatures to reload without sending an email.";
+      if (confirmation) {
+        setMessage(confirmation + " Status could not be refreshed. " + recovery);
+      } else if (detail.startsWith("Sign in with the invited account")) {
+        setMessage("Sign in again and return to your Digital Scholar Record.");
+      } else if (detail.startsWith("Official seals are off")) {
+        setMessage("Official seals are off here. Save an unofficial DSR or use Get help with verification.");
+      } else if (detail.startsWith("No current match")) {
+        setMessage("No match found. Check the school and supervisor or use Get help with verification.");
+      } else if (detail.startsWith("Email could not be sent")) {
+        setMessage("Email could not be sent. " + recovery);
+      } else if (detail.startsWith("Check the entry and supervisor")) {
+        setMessage("Check your entry and supervisor details. " + recovery);
+      } else {
+        const reason = input
+          ? "We couldn’t confirm your request. "
+          : "Status unavailable. ";
+        setMessage(reason + recovery);
+      }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
