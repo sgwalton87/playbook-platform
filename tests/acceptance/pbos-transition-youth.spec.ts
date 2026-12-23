@@ -15,14 +15,16 @@ const required = (name: string): string => {
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
-test("Transition-Aged Youth completes a self-owned governed Scholar Record journey", async ({ page, request }) => {
-  const artifacts = "artifacts/pbos-acceptance";
+test("Transition-Aged Youth completes a self-owned governed Scholar Record journey", async ({ page, request }, testInfo) => {
+  const artifacts = testInfo.outputPath("pbos-acceptance");
   await mkdir(artifacts, { recursive: true });
 
-  const email = required("PBOS_ACCEPTANCE_TAY_EMAIL");
-  if (!/^[a-z0-9._+-]+@example[.](test|invalid|com|org|net)$/i.test(email)) {
+  const fixtureEmail = required("PBOS_ACCEPTANCE_TAY_EMAIL");
+  if (!/^[a-z0-9._+-]+@example[.](test|invalid|com|org|net)$/i.test(fixtureEmail)) {
     throw new Error("Use a reserved example domain for the disposable youth fixture.");
   }
+  // Separate browser projects and retries must never reuse an account.
+  const email = fixtureEmail.replace(/^[^@]+/, "tay-" + crypto.randomUUID());
   const password = required("PBOS_ACCEPTANCE_TAY_PASSWORD");
   assertLocalSyntheticAuthTarget();
   const admin = createClient(required("NEXT_PUBLIC_SUPABASE_URL"), required("SUPABASE_SERVICE_ROLE_KEY"), {
@@ -122,6 +124,8 @@ test("Transition-Aged Youth completes a self-owned governed Scholar Record journ
 
   await writeFile(artifacts + "/transition-youth-acceptance.json", JSON.stringify({
     schemaVersion: 1,
+    project: testInfo.project.name,
+    retry: testInfo.retry,
     journeyId: "TRANSITION-YOUTH-ONBOARDING-TO-OS",
     commit: required("PBOS_ACCEPTANCE_COMMIT"),
     checks: [
