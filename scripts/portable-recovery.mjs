@@ -1,4 +1,4 @@
-import {verifyPortableScope} from './audits/portable-scope.mjs'
+import {ownerQuery,reconcile} from './audits/export-reconciliation.mjs'
 import {verifyGlobalLogout} from './audits/global-logout.mjs'
 import {createClient} from '@supabase/supabase-js'
 import {createServerClient} from '@supabase/ssr'
@@ -51,9 +51,10 @@ for(const path of ['record/export','record/learning']) await test(path+' owner J
  assert.equal(res.status,200)
  assert.match(res.headers.get('cache-control'),/no-store/)
  const body=await res.text()
- const expected=JSON.parse(sql(`select json_agg(json_build_object('id',id,'badge_name',badge_name))
-   from public.achievement_badges where user_id='${u.id}'`))
- verifyPortableScope(path,JSON.parse(body),expected)
+ const presence=sql("select to_regclass('public.student_activities') is not null")
+ assert.ok(presence==='t'||presence==='f')
+ const expected=JSON.parse(sql(ownerQuery(u.id,presence==='t')))
+ reconcile(path,JSON.parse(body),expected)
  assert.ok(body.includes(u===B?'KeepBeta':'KeepAlpha'))
  assert.ok(!body.includes(u===B?'KeepAlpha':'KeepBeta'))
  }

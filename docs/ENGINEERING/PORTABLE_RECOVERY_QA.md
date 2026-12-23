@@ -15,6 +15,21 @@ Playbook Engineering · December 22, 2026
 
 The [isolated workflow](../../.github/workflows/portable-recovery.yml) runs on the designated QA branch. Before recovery changes the second learner's sessions, the [logout check](../../scripts/audits/global-logout.mjs) calls the same global logout helper as the application. It requires two owner sessions before logout and zero afterward, one peer session throughout, both identities and profiles retained, and a successful peer identity read. Anonymous export denial is checked separately. No session identifiers are collected. This checks provider state on the disposable stack only.
 
-The [export check](../../scripts/audits/portable-scope.mjs) checks the Record and learning JSON shapes and matches the exact badge IDs and names to the owner's fixture rows. Matching a learner name alone cannot establish completeness. Other source collections still require inventory-level reconciliation. The storage simulation does not attest to managed backup expiry or processor action.
+The [export check](../../scripts/audits/portable-scope.mjs) checks the Record and learning JSON shapes and matches the exact badge IDs and names to the owner's fixture rows. Matching a learner name alone cannot establish completeness. The [source comparison](../../scripts/audits/export-reconciliation.mjs) then matches every occurrence and field against a separate SQL read. It checks the active summary, undeleted achievements, optional activities, A–G requirements, visible credentials and eligible badges. Learning downloads contain only the last three collections. Only an actual missing activity table permits an empty source fallback. Generated export time is checked for validity separately. The storage simulation does not attest to managed backup expiry or processor action.
 
 The focused Vitest checks use fictional data and a simulated Auth callback. Only a successful two-learner workflow run at the reviewed revision can establish the disposable provider result. Neither result grants production or privacy approval.
+
+## Offline checks and evidence limits
+
+Run the following from the repository root with the locked tools installed.
+
+    python3 -B -m unittest scripts.qa.launch.test_provider scripts.qa.launch.test_disposition
+    node_modules/.bin/vitest run --maxWorkers=1 scripts/audits/portable-scope.test.mjs scripts/audits/export-reconciliation.test.mjs
+
+The route tests use an in-memory PostgreSQL fixture, a local query adapter and simulated sign-in. They apply the repository credential visibility migration and cross the page boundary for each collection. They do not measure hosted authentication, PDF accuracy or records outside these JSON contracts.
+
+The [disposition verifier](../../scripts/qa/launch/check_disposition.py) reads a redacted JSON object with inventory and report keys. Use the synthetic fixtures in test_disposition.py for shape. Bind each report item using digest(item) as its inventory reference. Use opaque reference digests only. For documented never_copied stores, expiry and both restore fields must be null. Never commit provider correspondence, account identifiers or real records.
+
+    python3 -B -m scripts.qa.launch.check_disposition REVISION PROJECT_DIGEST CASE_DIGEST YYYY-MM-DD < redacted.json
+
+The inspector always holds release. Exit 2 reports a completed inspection and exit 1 indicates invalid input. A complete shape cannot establish authenticity or confirm disposal. Independent review must match the underlying records, scope, dates and processor inventory. The workflow only tests the inspector with synthetic evidence. Keep project termination terms separate from individual requests on an active project.
