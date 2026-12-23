@@ -4,7 +4,7 @@ import {GET,POST} from "@/app/api/record/export/route";
 const current=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/supabase/server",()=>({requireUser:current}));
 const get=(suffix="")=>GET(new Request("https://example.org/api/record/export"+suffix));
-function setup(mode="normal"){
+function setup(mode="normal", rpc=vi.fn()){
   let checks=0,parents=0;
   const filters:string[]=[];
   const from=(table:string)=>{
@@ -23,6 +23,8 @@ function setup(mode="normal"){
           id:"c",credential_name:"Leadership",issued_at:"2026-10-01T10:30:00Z",course_slug:"team",
           verification:"current",issuer:mode==="untrusted"?"Unknown":"Playbook Learning",outcome:"completed",evidence:"private",
         }]});
+        if(table==="student_activities" && mode==="missing-store")
+          return resolve({error:{code:"PGRST205"}});
         const common={id:"x",notes:"private",evidence:"private",activity_name:"Music",total_hours:0};
         if(table==="learning_credentials" && mode==="same-title"){
           const cases=["leadership-one","leadership-two"].map((course_slug,i)=>({
@@ -31,7 +33,10 @@ function setup(mode="normal"){
           }));
           return resolve({data:cases.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>fields.includes(key))))});
         }
-        if(table==="student_activities" && mode==="hosted-hours"){
+        if(table==="student_activities" && mode==="hosted-hours" && fields.includes("volunteer_hours"))
+          return resolve({error:{code:"42703",message:"column volunteer_hours does not exist"}});
+        if(table==="student_activities" && (mode==="hosted-hours" || mode==="legacy-hours")){
+          if(mode==="hosted-hours")
           expect(fields).toEqual(["id","activity_name","total_hours"]);
           const rows=[
             {id:"a",activity_name:"Legacy service",total_hours:null,volunteer_hours:4.5},
@@ -45,7 +50,7 @@ function setup(mode="normal"){
       }};
     return q;
   };
-  current.mockResolvedValue({user:{id:"owner"},supabase:{from}});
+  current.mockResolvedValue({user:{id:"owner"},supabase:{from,rpc}});
   return filters;
 }
 it("downloads all pages with owner filters, zero hours and no raw private fields",async()=>{
@@ -119,6 +124,17 @@ it("opens an unofficial copy only for the active learner and refuses seal overri
   expect(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString()).toBe("%PDF-");
 });
 
+it("exports legacy volunteer hours without overriding a reported zero or an unknown amount",async()=>{
+  setup("legacy-hours");
+  const response=await get();
+  expect(response.status).toBe(200);
+  expect((await response.json()).activities).toEqual([
+    {sourceId:"a",name:"Legacy service",hours:4.5},
+    {sourceId:"b",name:"Recorded zero",hours:0},
+    {sourceId:"c",name:"Unreported",hours:null},
+  ]);
+});
+
 it("limits résumé evidence to the current owner and allowlisted proof fields",async()=>{
   const resume=(owner:string)=>GET(new Request("https://example.org/api/record/export",{
     headers:{"x-record-owner":owner,"x-record-purpose":"resume"},
@@ -135,4 +151,18 @@ it("limits résumé evidence to the current owner and allowlisted proof fields",
   expect((await resume("owner")).status).toBe(403);
   setup("untrusted");
   expect((await resume("owner")).status).toBe(503);
+});
+
+it.each([
+  {name:"confirmed absent",data:true,error:null,status:200},
+  {name:"present but unavailable",data:false,error:null,status:503},
+  {name:"unknown",data:null,error:null,status:503},
+  {name:"confirmation failed",data:true,error:{message:"unavailable"},status:503},
+])("checks optional activity storage when $name",async({data,error,status})=>{
+  const rpc=vi.fn().mockResolvedValue({data,error});
+  setup("missing-store",rpc);
+  const response=await get();
+  expect(rpc).toHaveBeenCalledWith("record_activity_store_absent");
+  expect(response.status).toBe(status);
+  if(status===200) expect((await response.json()).activities).toEqual([]);
 });
