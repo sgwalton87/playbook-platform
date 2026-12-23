@@ -37,7 +37,7 @@ jobs:
           node-version: '22'
       - uses: supabase/setup-cli@v2
         with:
-          version: latest
+          version: '3.8.0'
       - name: Verify checkout, isolate services and rehearse rollback
         run: bash harness/scripts/qa/t01-isolated.sh
       - name: Destroy disposable services
