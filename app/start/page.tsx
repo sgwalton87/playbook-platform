@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import SportPositionField from "@/components/profile/SportPositionField";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import { supabase } from "@/lib/supabaseClient";
-import { ALL_COLLEGE_OPTIONS, CAREER_OPTIONS, ACTIVITY_OPTIONS, CALIFORNIA_DISTRICTS, assertRoleOnboardingCompletionSupported, createInitialOnboardingData, getOnboardingCompletionDestination, getOnboardingSteps, mapOnboardingToProfilePayload, validateOnboardingStep } from "@/lib/onboarding";
+import { ALL_COLLEGE_OPTIONS, CAREER_OPTIONS, ACTIVITY_OPTIONS, CALIFORNIA_DISTRICTS, assertRoleOnboardingCompletionSupported, createInitialOnboardingData, getOnboardingCompletionDestination, getOnboardingCompletionEndpoint, getOnboardingSteps, mapOnboardingToProfilePayload, validateOnboardingStep } from "@/lib/onboarding";
 import { normalizeRole } from "@/lib/onboarding/pathwayMap";
 import { resolveOnboardingRoleBinding } from "@/lib/onboarding/roleBinding";
 import { PLAYBOOK_HERO_VISUALS } from "@/lib/brand-story";
@@ -307,7 +307,7 @@ function StartContent() {
         // leave onboarding completion false until the governed server adapter succeeds.
         await persist(false, {}, true);
         const destination = getOnboardingCompletionDestination(role);
-        const response = await fetch(`/api/pbos/onboarding/${encodeURIComponent(role)}`, {
+        const response = await fetch(getOnboardingCompletionEndpoint(role), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

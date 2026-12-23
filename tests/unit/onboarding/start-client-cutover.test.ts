@@ -14,7 +14,8 @@ const roleRoute = fs.readFileSync(
 
 describe("Start onboarding canonical client cutover", () => {
   it("submits completion through the authenticated role-specific endpoint", () => {
-    expect(startPage).toContain("/api/pbos/onboarding/${encodeURIComponent(role)}");
+    expect(startPage).toContain("fetch(getOnboardingCompletionEndpoint(role),");
+    expect(startPage).not.toContain("/api/pbos/onboarding/${encodeURIComponent(role)}");
     expect(startPage).not.toContain('fetch("/api/pbos/scholar/onboarding"');
     expect(roleRoute).toContain("durableRole !== endpointRole");
   });

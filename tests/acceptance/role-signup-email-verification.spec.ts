@@ -7,6 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
 import { USER_PATHWAYS } from "@/lib/auth/userPathways";
+import { getRoleOnboardingCompletionContract } from "@/lib/onboarding/completionRegistry";
 import { getOnboardingSteps } from "@/lib/onboarding/engine";
 import { assertLearningSources } from "./helpers/assertLearningSources";
 import { assertProfileWidgets } from "./helpers/assertProfileWidgets";
@@ -139,7 +140,7 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
       await page.getByRole("checkbox", { name: /I have read and agree/i }).check();
       const finish = page.getByRole("button", { name: "Finish + Create Profile", exact: true });
       await expect(finish).toBeEnabled();
-      const endpoint = new URL("/api/pbos/onboarding/" + encodeURIComponent(role), appUrl).href;
+      const endpoint = new URL(getRoleOnboardingCompletionContract(role).endpoint, appUrl).href;
       // The client persists the draft and role record before issuing the POST.
       // Bound that phase separately and keep the response tied to this exact request.
       const [submission] = await Promise.all([
@@ -261,8 +262,8 @@ test(`${role}: ${fullFields ? "full-field" : "core"} registration, email verific
       await expect(page).toHaveURL(destination);
       // All 14 wrong-role completion endpoints must reject before any completion.
       for (const otherRole of roles.filter(other => other !== role)) {
-        const endpoint = otherRole === "other" ? "community-partner" : otherRole;
-        const denied = await page.request.post(`/api/pbos/onboarding/${endpoint}`, {
+        const deniedEndpoint = getRoleOnboardingCompletionContract(otherRole).endpoint;
+        const denied = await page.request.post(deniedEndpoint, {
           data: { displayName: "Must not apply", goalTitle: "Must not apply" },
         });
         expect(denied.status(), `${role} must not complete ${otherRole}`).toBe(403);

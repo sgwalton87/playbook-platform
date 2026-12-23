@@ -1,3 +1,4 @@
+import { getRoleOnboardingCompletionContract } from "@/lib/onboarding/completionRegistry";
 import { describe, expect, it } from "vitest";
 import { getUserPathway } from "@/lib/auth/userPathways";
 import {
@@ -45,6 +46,9 @@ describe("canonical Playbook role registry", () => {
       const publicSlug = role === "other" ? "community-partner" : role;
       const endpoint = getOnboardingCompletionEndpoint(role);
       expect(endpoint).toBe(`/api/pbos/onboarding/${publicSlug}`);
+      expect(getRoleOnboardingCompletionContract(role)).toMatchObject({
+        role, endpoint, destination: getRoleDestination(role),
+      });
       endpoints.add(endpoint);
       destinations.add(getRoleDestination(role));
     }
