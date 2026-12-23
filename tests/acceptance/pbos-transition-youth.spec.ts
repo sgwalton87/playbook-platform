@@ -1,3 +1,7 @@
+import { getOnboardingSteps } from "@/lib/onboarding/engine";
+import { getRoleOnboardingCompletionContract } from "@/lib/onboarding/completionRegistry";
+import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
+import { solveLocalCaptcha } from "./helpers/solveLocalCaptcha";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -9,36 +13,34 @@ const required = (name: string): string => {
   return value;
 };
 
-test("Transition-Aged Youth completes a self-owned governed Scholar Record journey", async ({ page, request, context }) => {
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
+test("Transition-Aged Youth completes a self-owned governed Scholar Record journey", async ({ page, request }) => {
   const artifacts = "artifacts/pbos-acceptance";
   await mkdir(artifacts, { recursive: true });
-  await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
 
   const email = required("PBOS_ACCEPTANCE_TAY_EMAIL");
+  if (!/^[a-z0-9._+-]+@example[.](test|invalid|com|org|net)$/i.test(email)) {
+    throw new Error("Use a reserved example domain for the disposable youth fixture.");
+  }
   const password = required("PBOS_ACCEPTANCE_TAY_PASSWORD");
   assertLocalSyntheticAuthTarget();
   const admin = createClient(required("NEXT_PUBLIC_SUPABASE_URL"), required("SUPABASE_SERVICE_ROLE_KEY"), {
     auth: { autoRefreshToken: false, persistSession: false }
   });
 
-  const users = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  if (users.error) throw users.error;
-  let user = users.data.users.find(candidate => candidate.email === email);
-  if (!user) {
-    const created = await admin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { role: "transition-youth", profile_mode: "transition-youth", synthetic: true },
-    });
-    if (created.error || !created.data.user) throw created.error ?? new Error("Synthetic Transition-Aged Youth creation failed.");
-    user = created.data.user;
-  } else {
-    const updated = await admin.auth.admin.updateUserById(user.id, { password, email_confirm: true });
-    if (updated.error) throw updated.error;
-  }
+  const role = "transition-youth";
+  const { endpoint, destination } = getRoleOnboardingCompletionContract(role);
+  expect(destination).toBe("/transition-youth-os");
+  expect(endpoint).toBe("/api/pbos/onboarding/transition-youth");
+  const created = await admin.auth.admin.createUser({
+    email, password, email_confirm: true,
+    user_metadata: { role, profile_mode: role, synthetic: true },
+  });
+  if (created.error || !created.data.user) throw new Error("A fresh disposable youth fixture is required.");
+  const user = created.data.user;
 
-  const resetProfile = await admin.from("profiles").upsert({
+  const initialProfile = await admin.from("profiles").upsert({
     id: user.id,
     role: "transition-youth",
     profile_mode: "transition-youth",
@@ -46,9 +48,9 @@ test("Transition-Aged Youth completes a self-owned governed Scholar Record journ
     onboarding_data: {},
     verification_status: "email_confirmed",
   }, { onConflict: "id" });
-  if (resetProfile.error) throw resetProfile.error;
+  if (initialProfile.error) throw initialProfile.error;
 
-  const anonymous = await request.post("/api/pbos/scholar/onboarding", {
+  const anonymous = await request.post(endpoint, {
     data: { displayName: "PBOS Acceptance TAY", goalTitle: "Build my next-step plan" },
   });
   expect(anonymous.status()).toBe(401);
@@ -56,28 +58,29 @@ test("Transition-Aged Youth completes a self-owned governed Scholar Record journ
   await page.goto("/login");
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
+  await solveLocalCaptcha(page);
   await page.getByRole("button", { name: "Log In", exact: true }).click();
-  await page.waitForURL(/\/start/);
-  await expect(page.getByText("Start Here · transition-youth", { exact: true })).toBeVisible();
+  await page.waitForURL(url => url.pathname === "/start");
+  await expect(page.getByText(`Start Here · ${PLAYBOOK_ROLES[role].osLabel}`, { exact: true })).toBeVisible();
 
   const finish = page.getByRole("button", { name: "Finish + Create Profile" });
-  for (let step = 0; step < 12 && !(await finish.isVisible()); step += 1) {
+  for (let step = 1; step < getOnboardingSteps(role).length; step += 1) {
     await page.getByRole("button", { name: "Skip for now" }).click();
   }
   await expect(finish).toBeVisible();
-  await page.getByLabel("I have read and agree to The Playbook User Agreement.").check();
+  await page.getByRole("checkbox", { name: /I have read and agree/i }).check();
 
+  const expectedURL = new URL(endpoint, page.url()).href;
   const [onboarding] = await Promise.all([
-    page.waitForResponse(response => response.url().includes("/api/pbos/scholar/onboarding") && response.request().method() === "POST"),
+    page.waitForResponse(response => response.url() === expectedURL && response.request().method() === "POST"),
     finish.click(),
   ]);
-  const onboardingBody = await onboarding.text();
-  expect(onboarding.ok(), onboardingBody).toBe(true);
-  const transaction = JSON.parse(onboardingBody) as { dashboard?: { role?: string; sectionIds?: string[]; provenance?: string[] } };
+  expect(onboarding.status(), "Pending activation cannot certify a governed dashboard").toBe(200);
+  const transaction = await onboarding.json() as { dashboard?: { role?: string; sectionIds?: string[]; provenance?: string[] } };
   expect(transaction.dashboard?.role).toBe("TRANSITION_YOUTH");
   expect(transaction.dashboard?.sectionIds).toEqual(expect.arrayContaining(["identity", "goals", "support"]));
   expect(transaction.dashboard?.provenance?.length).toBeGreaterThan(0);
-  await page.waitForURL(/\/transition-youth-os/, { timeout: 30_000 });
+  await expect(page).toHaveURL(new URL(destination, page.url()).href, { timeout: 30_000 });
 
   const completedProfile = await admin.from("profiles")
     .select("role,profile_mode,onboarding_completed,community_safety_agreed")
@@ -104,11 +107,19 @@ test("Transition-Aged Youth completes a self-owned governed Scholar Record journ
     .select("scholar_id,section_ids,exchange_approval_id,provenance")
     .eq("scholar_id", user.id).maybeSingle();
   if (projection.error) throw projection.error;
+  expect(projection.data?.exchange_approval_id).toBeTruthy();
   expect(projection.data?.scholar_id).toBe(user.id);
   expect(projection.data?.section_ids).toEqual(expect.arrayContaining(["identity", "goals", "support"]));
   expect((projection.data?.provenance as string[] | undefined)?.length).toBeGreaterThan(0);
 
-  await context.tracing.stop({ path: artifacts + "/transition-youth-trace.zip" });
+  for (const table of ["support_relationships", "support_invitations"]) {
+    const linked = await admin.from(table)
+      .select("id", { count: "exact", head: true })
+      .eq("scholar_id", user.id);
+    if (linked.error) throw new Error("Could not verify " + table);
+    expect(linked.count, table).toBe(0);
+  }
+
   await writeFile(artifacts + "/transition-youth-acceptance.json", JSON.stringify({
     schemaVersion: 1,
     journeyId: "TRANSITION-YOUTH-ONBOARDING-TO-OS",
@@ -117,7 +128,7 @@ test("Transition-Aged Youth completes a self-owned governed Scholar Record journ
       { dimension: "CANONICAL_RECORD", passed: true, detail: "Transition-Aged Youth persisted through the owner-scoped Scholar Record rather than a parallel learner record." },
       { dimension: "AUTHORITY", passed: true, detail: "Anonymous mutation was denied and PBOS required a role-matched TRANSITION_YOUTH identity." },
       { dimension: "PBOS_INTEGRATION", passed: true, detail: "Role-specific signed PBOS approvals produced provenance-bearing support projection evidence." },
-      { dimension: "LEAST_PRIVILEGE", passed: true, detail: "Completion created no caregiver, mentor, educator, employer, institution, or partner access." },
+      { dimension: "LEAST_PRIVILEGE", passed: true, detail: "The synthetic learner had no support relationships or support invitations after completion." },
       { dimension: "OS_DESTINATION", passed: true, detail: "Completion routed to the distinct Transition-Aged Youth OS." }
     ]
   }, null, 2));

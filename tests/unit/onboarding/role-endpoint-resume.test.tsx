@@ -1,3 +1,4 @@
+import { PLAYBOOK_ROLES, PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -16,10 +17,9 @@ vi.mock("@/lib/supabaseClient", () => ({
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
-it.each([
-  ["other", "community-partner", "/community-partner-os"],
-  ["transition-youth", "transition-youth", "/transition-youth-os"],
-] as const)("resumes %s at the correct endpoint and rejects a mismatched dashboard", async (role, slug, destination) => {
+it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects a mismatched dashboard", async role => {
+  const slug = role === "other" ? "community-partner" : role;
+  const destination = PLAYBOOK_ROLES[role].osRoute;
   params.set("first", "1");
   params.set("role", role);
   const finalStep = getOnboardingSteps(role).length - 1;
@@ -40,7 +40,7 @@ it.each([
     return chain;
   });
   const submit = vi.fn()
-    .mockResolvedValueOnce({ ok: true, json: async () => ({ destination: "/dashboard" }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ destination: role === "scholar" ? "/family-os" : "/dashboard" }) })
     .mockResolvedValueOnce({ ok: true, json: async () => ({ destination }) });
   vi.stubGlobal("fetch", submit);
   const finish = () => screen.getByRole("button", { name: "Finish + Create Profile" });
@@ -63,4 +63,4 @@ it.each([
     expect(url).toBe(`/api/pbos/onboarding/${slug}`);
     expect(options.method).toBe("POST");
   }
-});
+}, 10_000);
