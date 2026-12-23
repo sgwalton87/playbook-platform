@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 trap 'echo "T01 stopped at line $LINENO"' ERR
+python3 -I "$GITHUB_WORKSPACE/harness/scripts/qa/t01_release.py" preflight
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$GITHUB_EVENT_NAME" = push
 test "$GITHUB_REF" = refs/heads/qa/combined-559-dec22
@@ -11,6 +12,7 @@ test "$(git -C candidate rev-parse HEAD^{tree})" = 82db52354792dcf19cb9c0730df01
 test "$(git -C previous rev-parse HEAD^{tree})" = f2b60b72ed57b879fc17d4f1f23f56b08a9311a2
 printf 'Frozen %s rollback %s\n' "$CANDIDATE" "$PREVIOUS"
 for path in candidate previous; do
+  test "$(git -C "$path" rev-parse HEAD:lib/supabase/publicConfig.ts)" = cb54b1e6a671774b285dddf0b2a436d0cad09798
   test -z "$(git -C "$path" status --porcelain)"
   test "$(find "$path" -maxdepth 1 -name '.env*' ! -name .env.example | wc -l)" = 0
 done
@@ -93,7 +95,9 @@ test -n "$dev"
 sudo iptables -I DOCKER-USER 1 -o "$dev" -m conntrack --ctstate NEW -j REJECT
 sudo iptables -C DOCKER-USER -o "$dev" -m conntrack --ctstate NEW -j REJECT
 if test -n "$(ip -6 route show default)"; then sudo ip6tables -I FORWARD 1 -m conntrack --ctstate NEW -j REJECT; fi
-test "$(supabase status -o env 2>/dev/null | sed -n 's/^API_URL="\([^"]*\)"$/\1/p')" = http://127.0.0.1:54321
+api="$(supabase status -o env 2>/dev/null | sed -n 's/^API_URL="\([^"]*\)"$/\1/p')"
+test "$api" = http://127.0.0.1:54321
+printf "%s\n" "$api" > "$RUNNER_TEMP/t01-target"
 anon=$(supabase status -o env 2>/dev/null | sed -n 's/^ANON_KEY="\([^"]*\)"$/\1/p')
 test "${#anon}" -gt 10
 echo "::add-mask::$anon"
@@ -173,9 +177,17 @@ for path in previous candidate; do
   grep -rlF --include='*.js' 'http://127.0.0.1:54321' .next/static > /dev/null
   changes=$(isolated git status --porcelain)
   test -z "$changes"
+  # Resolve the reviewed configuration with the same confined environment as the build.
+  isolated node --experimental-strip-types --input-type=module -e '
+    import {getPlaybookPublicSupabaseConfig} from "./lib/supabase/publicConfig.ts";
+    const result = getPlaybookPublicSupabaseConfig();
+    if (result.usingCanonicalFallback !== false || result.url !== "http://127.0.0.1:54321" ||
+        result.publishableKey !== process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) process.exit(1);
+    console.log(result.url);
+  ' >> "$RUNNER_TEMP/t01-target"
   pin_build "$path"
   echo "$path build $(cat "$RUNNER_TEMP/$path.hash")"
-  sha256sum "$log" | cut -d' ' -f1
+  sha256sum "$log" | cut -d' ' -f1 | tee "$RUNNER_TEMP/$path.loghash"
 done
 test "$(cat "$RUNNER_TEMP/previous.hash")" != "$(cat "$RUNNER_TEMP/candidate.hash")"
 function serve() {
@@ -197,6 +209,7 @@ function serve() {
   sudo pkill -TERM -u "$uid" -f 'next-server|node_modules/next/dist/bin/next start'
   wait "$worker" || true
   if curl -s --max-time 3 http://127.0.0.1:3000/api/deployment >/dev/null; then exit 1; fi
+  printf "%s\n" "$sha" >> "$RUNNER_TEMP/t01-restores"
   echo "PASS served $path $sha with login and anonymous export denial"
 }
 serve previous

@@ -2,7 +2,7 @@ name: T01 isolated source and rollback
 on:
   push:
     branches: [qa/combined-559-dec22]
-    paths: [.github/workflows/t01-isolated.yml, scripts/qa/t01-isolated.sh]
+    paths: [.github/workflows/t01-isolated.yml, scripts/qa/t01-isolated.sh, scripts/qa/t01_release.py]
 permissions:
   contents: read
 concurrency:
@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
+      T01_APPROVED_TARGET_SHA256: ${{ vars.T01_APPROVED_TARGET_SHA256 }}
       CANDIDATE: a66c3467ca1e346f2d0b27d6be4ed0a660c98ef1
       PREVIOUS: 3ebc445c31099b0d49c293896135c7d86c2a983b
       SUPABASE_TELEMETRY_DISABLED: '1'
@@ -50,11 +51,16 @@ jobs:
             names=$(docker ps -a --format '{{.Names}}')
             ! grep -q "t01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}$" <<< "$names" || exit 1
           fi
-      - name: Preserve redacted pre-start guard evidence
+      - name: Bind verified builds after successful cleanup
+        if: success()
+        run: python3 -I harness/scripts/qa/t01_release.py collect
+      - name: Preserve redacted isolation evidence
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: t01-guards-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/t01-denials.json
+          name: t01-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/t01-denials.json
+            ${{ runner.temp }}/t01-release.json
           if-no-files-found: error
           retention-days: 7
