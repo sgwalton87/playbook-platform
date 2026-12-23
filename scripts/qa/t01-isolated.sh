@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 trap 'echo "T01 stopped at line $LINENO"' ERR
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$GITHUB_EVENT_NAME" = push
@@ -96,8 +96,34 @@ function isolated() {
     NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
     VERCEL_GIT_COMMIT_SHA="$sha" "$@"
 }
+# The runner owns the archive. The application account receives only a stream.
 function digest_build() {
-  find .next/static .next/server -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
+  test -s .next/BUILD_ID && test -d .next/static && test -d .next/server || return 1
+  find .next -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
+}
+
+function pin_build() {
+  local slot=$1 archive="$RUNNER_TEMP/$1.tar"
+  test ! -e "$archive" || return 1
+  digest_build > "$RUNNER_TEMP/$slot.hash" || return 1
+  isolated tar -cf - .next > "$archive" || return 1
+  sha256sum "$archive" > "$archive.sha256" || return 1
+  chmod 400 "$archive" "$archive.sha256" "$RUNNER_TEMP/$slot.hash"
+}
+
+function restore_build() {
+  local slot=$1 archive="$RUNNER_TEMP/$1.tar" before expected saved
+  echo "Checking archived $slot before restore"
+  sha256sum -c --status "$archive.sha256" || return 1
+  expected=$(cat "$RUNNER_TEMP/$slot.hash") || return 1
+  test -n "$expected" || return 1
+  before=$(digest_build) || before=unreadable
+  if test "$before" != "$expected"; then echo "$slot working copy differs from saved build"; fi
+  saved=$(isolated mktemp -d .t01-used.XXXXXXXX) || return 1
+  isolated mv .next "$saved/runtime" || return 1
+  isolated tar -xf - < "$archive" || return 1
+  test "$(digest_build)" = "$expected" || return 1
+  echo "Verified restored $slot $expected"
 }
 for path in previous candidate; do
   sha="$CANDIDATE"
@@ -112,7 +138,7 @@ for path in previous candidate; do
   grep -rlF --include='*.js' 'http://127.0.0.1:54321' .next/static > /dev/null
   changes=$(isolated git status --porcelain)
   test -z "$changes"
-  digest_build > "$RUNNER_TEMP/$path.hash"
+  pin_build "$path"
   echo "$path build $(cat "$RUNNER_TEMP/$path.hash")"
   sha256sum "$log" | cut -d' ' -f1
 done
@@ -122,7 +148,7 @@ function serve() {
   sha="$CANDIDATE"
   if test "$path" = previous; then sha="$PREVIOUS"; fi
   cd "$work/$path"
-  test "$(digest_build)" = "$(cat "$RUNNER_TEMP/$path.hash")"
+  restore_build "$path"
   isolated node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/$path-server.log" 2>&1 &
   local worker=$!
   for i in {1..55}; do
