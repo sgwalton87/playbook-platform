@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import styles from "@/components/playbook-record/SavedAchievements.module.css";
 
@@ -15,6 +15,7 @@ export default function IssuerPage(){
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [reload,setReload]=useState(0);
+  const sessionRevision=useRef(0);
   function refresh(){
     setQueue(null);
     setConfirm("");
@@ -38,12 +39,17 @@ export default function IssuerPage(){
       }
     }
     void load();
-    window.addEventListener("focus",refresh);
-    document.addEventListener("visibilitychange",refresh);
+    function recheckAccount(){
+      sessionRevision.current++;
+      setMessage("");
+      refresh();
+    }
+    window.addEventListener("focus",recheckAccount);
+    document.addEventListener("visibilitychange",recheckAccount);
     return ()=>{
       controller.abort();
-      window.removeEventListener("focus",refresh);
-      document.removeEventListener("visibilitychange",refresh);
+      window.removeEventListener("focus",recheckAccount);
+      document.removeEventListener("visibilitychange",recheckAccount);
     };
   },[reload]);
   useEffect(()=>{
@@ -69,13 +75,18 @@ export default function IssuerPage(){
       refresh();
       return;
     }
+    const revision=sessionRevision.current;
     setBusy(true);
     try{
       const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","x-record-owner":queue.owner},
         body:JSON.stringify({id:item.id,approve:!item.issued,confirm:true})});
-      if(!response.ok || !(await response.json()).recorded)throw new Error();
+      if(!response.ok || (await response.json())?.recorded!==true)throw new Error();
+      if(revision!==sessionRevision.current)return;
       setMessage(item.issued?"Verification withdrawn.":"Verification recorded.");
-    }catch{setMessage("Decision could not be confirmed. Check the refreshed assignments.");}
+    }catch{
+      if(revision===sessionRevision.current)
+        setMessage("Decision could not be confirmed. Check the refreshed assignments.");
+    }
     finally{setBusy(false);refresh();}
   }
   return <main style={{maxWidth:760,margin:"auto",padding:16}}>

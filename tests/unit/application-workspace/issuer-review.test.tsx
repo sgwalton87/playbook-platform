@@ -1,6 +1,6 @@
 import React from "react";
 import {afterEach,expect,it,vi} from "vitest";
-import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
 import Page from "@/app/record/issuer/page";
 import {GET,POST} from "@/app/api/record/issuer/route";
 const session=vi.hoisted(()=>vi.fn());
@@ -21,6 +21,8 @@ it("returns only assigned fields and refuses a changed account, forged input and
   expect((await send("issuer",{owner:"other"})).status).toBe(400);
   expect((await send("issuer",{id:crypto.randomUUID()})).status).toBe(409);
   expect(rpc).not.toHaveBeenCalledWith("decide_record_evidence",expect.anything());
+  rpc.mockResolvedValueOnce({data:[{scope_id:id,issued:false}]})
+    .mockResolvedValueOnce({data:crypto.randomUUID()});
   expect((await send("issuer")).status).toBe(200);
   expect(rpc).toHaveBeenCalledWith("decide_record_evidence",{scope_id:id,approve:true});
 });
@@ -38,4 +40,57 @@ it.each([true,false])("confirms changes before sending a decision, issued=%s",as
   fireEvent.click(screen.getByText(issued?"Confirm withdrawal":"Confirm verification"));
   await screen.findByText("No current assignments.");
   expect(JSON.parse(read.mock.calls[1][1].body)).toEqual({id,confirm:true,approve:!issued});
+});
+
+it.each([true,false])("requires a claim ID for both issuer operations, approve=%s",async approve=>{
+  const rpc=vi.fn();
+  session.mockResolvedValue({user:{id:"issuer"},supabase:{rpc}});
+  async function submit(value:unknown){
+    rpc.mockResolvedValueOnce({data:[{scope_id:id,issued:!approve}]})
+      .mockResolvedValueOnce({data:value});
+    return POST(new Request(endpoint,{method:"POST",
+      headers:{"x-record-owner":"issuer","Content-Type":"application/json"},
+      body:JSON.stringify({confirm:true,id,approve})}));
+  }
+  for (const invalid of [null,[],[{scope_id:id}],true,"missing",{recorded:true}]){
+    const response=await submit(invalid);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({});
+  }
+  const response=await submit(crypto.randomUUID());
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({recorded:true});
+});
+
+const pendingQueue={owner:"issuer",items:[{id,title:"Exhibit",achievement:"Art",issued:false,expiresAt:"2099-01-01"}]};
+it("rejects a text acknowledgment without resending the decision",async()=>{
+  const read=vi.fn().mockResolvedValueOnce(Response.json(pendingQueue))
+    .mockResolvedValueOnce(Response.json({recorded:"false"}))
+    .mockResolvedValueOnce(Response.json(pendingQueue));
+  vi.stubGlobal("fetch",read);
+  render(<Page/>);
+  fireEvent.click(await screen.findByText("Review evidence"));
+  fireEvent.click(screen.getByText("Confirm verification"));
+  await screen.findByText(/Decision could not be confirmed/);
+  await screen.findByText("Review evidence");
+  expect(screen.queryByText("Verification recorded.")).toBeNull();
+  expect(read.mock.calls.filter(([,init])=>init.method==="POST")).toHaveLength(1);
+});
+
+it("does not show a previous account's delayed receipt after refocus",async()=>{
+  let release!: (response:Response)=>void;
+  const pending=new Promise<Response>(resolve=>{release=resolve;});
+  const read=vi.fn().mockImplementation(async (_path,init)=>{
+    if(init.method==="POST")return pending;
+    return Response.json({owner:"second",items:[]});
+  }).mockResolvedValueOnce(Response.json(pendingQueue));
+  vi.stubGlobal("fetch",read);
+  render(<Page/>);
+  fireEvent.click(await screen.findByText("Review evidence"));
+  fireEvent.click(screen.getByText("Confirm verification"));
+  fireEvent.focus(window);
+  await screen.findByText("No current assignments.");
+  await act(async()=>{release(Response.json({recorded:true}));await pending;});
+  expect(screen.queryByText("Verification recorded.")).toBeNull();
+  expect(read.mock.calls.filter(([,init])=>init.method==="POST")).toHaveLength(1);
 });

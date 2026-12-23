@@ -29,6 +29,7 @@ export async function POST(request:Request){
   if(!current.data.some(row=>row.scope_id===body.id && row.issued===!body.approve))return reply(409);
   const {data,error}=await supabase.rpc("decide_record_evidence",{scope_id:body.id,approve:body.approve});
   if(error?.code==="42501")return reply(403);
-  if(error || !data)return reply(409);
+  // The decision RPC returns the claim UUID for issuance and withdrawal.
+  if(error || typeof data!=="string" || !uuid.test(data))return reply(409);
   return reply(200,{recorded:true});
 }
