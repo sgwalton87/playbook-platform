@@ -70,7 +70,10 @@ export default function NILMediaKitPage() {
   const [feedbackAt,setFeedbackAt] = useState("compose");
   const [message, setMessage] = useState("");
 
-  async function loadWorkspace(userId: string) {
+  const [pending, setPending] = useState<{id: string | null} | null>(null);
+  const [newLink, setNewLink] = useState("");
+
+  async function loadWorkspace(userId: string, pin?: string) {
     const [sharesResult, profileResult, athleteResult, mediaResult] = await Promise.all([
       supabase
         .from("portfolio_shares")
@@ -103,15 +106,17 @@ export default function NILMediaKitPage() {
     const socials = [profile?.nil_instagram || profile?.instagram, profile?.nil_tiktok || profile?.tiktok, profile?.nil_twitter || profile?.twitter].filter(Boolean);
     const now = Date.now();
     const classifiedShares = ((sharesResult.data || []) as Array<Omit<ShareRow, "expiredByTime" | "viewable">>).map((share) => {
-      const expiredByTime = Boolean(share.expires_at && new Date(share.expires_at).getTime() <= now);
+      const expiredByTime = share.expires_at !== null && !(Date.parse(share.expires_at) > now);
       return { ...share, expiredByTime, viewable: share.status === "active" && !expiredByTime };
     });
 
+    const index = classifiedShares.findIndex(row => row.share_id === pin);
+    if (index > 0) classifiedShares.unshift(...classifiedShares.splice(index, 1));
+
     // A delayed list response cannot reopen a link the owner already revoked.
     setShares(current => {
-      const revoked = new Set(current.filter(row => row.status === "revoked").map(row => row.share_id));
-      return classifiedShares.map(row => revoked.has(row.share_id)
-        ? { ...row, status: "revoked" as const, viewable: false } : row);
+      const local = new Map(current.filter(row => ["revoked", "revoking", "unconfirmed"].includes(row.status)).map(row => [row.share_id, row] as const));
+      return classifiedShares.map(row => local.get(row.share_id) ?? row);
     });
     setSource({
       displayName: profile?.full_name?.trim() || profile?.username?.trim() || "Scholar",
@@ -124,6 +129,7 @@ export default function NILMediaKitPage() {
       graduationYear: athlete?.graduation_year || null,
       highlightFilm: Boolean(athlete?.highlight_url),
     });
+    return classifiedShares;
   }
 
   useEffect(() => {
@@ -148,8 +154,41 @@ export default function NILMediaKitPage() {
     return () => { active = false; };
   }, [router]);
 
+  async function checkSavedLinks(id: string | null) {
+    setFeedbackAt("compose");
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const session = await supabase.auth.getUser();
+      if (session.error || session.data.user?.id !== ownerId) {
+        setError("Your sign-in changed. Reload this page before sharing.");
+        return;
+      }
+      const rows = await loadWorkspace(ownerId, id ?? undefined);
+      const match = rows.find(row => row.share_id === id && row.target_use === "nil");
+      if (id && !match) {
+        setError("Your new link hasn’t appeared yet. Check saved links again before sharing.");
+        return;
+      }
+      setPending(null);
+      if (!match) {
+        setMessage("Check the saved links below before creating another. We couldn’t identify a new link.");
+      } else if (!match.viewable || shares.some(row => row.share_id === id && !row.viewable)) {
+        setError("This link is no longer active. Review your saved links below.");
+      } else {
+        setNewLink(match.share_id);
+        setMessage("Your link is ready. Preview it below, then choose Copy link.");
+      }
+    } catch {
+      setError("We couldn’t refresh your links. Check saved links again without creating another.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function createShare() {
-    if (!ownerId || saving) return;
+    if (!ownerId || saving || pending) return;
     setFeedbackAt("compose");
     setMessage("");
     if (!Object.values(packet).some(Boolean)) {
@@ -158,7 +197,8 @@ export default function NILMediaKitPage() {
     }
     setSaving(true);
     setError("");
-    let created = false;
+    setNewLink("");
+    let submitted = false;
     try {
       const session = await supabase.auth.getUser();
       if (session.error || session.data.user?.id !== ownerId) {
@@ -166,22 +206,22 @@ export default function NILMediaKitPage() {
         return;
       }
       const expiresAt = expiry === "never" ? null : new Date(Date.now()+Number(expiry)*86400000).toISOString();
+      submitted = true;
       const {data,error:problem} = await supabase.rpc("create_nil_media_kit_share", {
         requested_packet:packet, requested_expires_at:expiresAt,
       });
-      if (problem) {
-        setError("code" in problem && problem.code==="42501" ? "Sign in and complete your learner profile before sharing." :
-          "We couldn’t create your link. Check your saved links below before trying again.");
+      if (problem && "code" in problem && problem.code === "42501") {
+        setError("Sign in and complete your learner profile before sharing.");
         return;
       }
       const id = Array.isArray(data) && data[0]?.share_id;
-      if (!id) throw new Error();
-      created = true;
-      await loadWorkspace(ownerId);
-      setMessage("Your link is ready. Preview it below, then choose Copy link.");
+      if (problem || typeof id !== "string" || !id) throw new Error();
+      setPending({id});
+      await checkSavedLinks(id);
     } catch {
-      setError(created ? "Link created. Reload to see it before creating another." :
-        "We couldn’t confirm whether your link was created. Reload and check your links first.");
+      if (submitted) setPending({id:null});
+      setError(submitted ? "We couldn’t confirm creation. Check saved links before creating another." :
+        "We couldn’t check your sign-in. Try again.");
     } finally {
       setSaving(false);
     }
@@ -223,7 +263,7 @@ export default function NILMediaKitPage() {
     setMessage("");
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/portfolio/${shareId}`);
-      setMessage("Share URL copied.");
+      setMessage("Link copied.");
     } catch {
       setError("The browser could not copy the share URL. Open the share and copy the address from your browser.");
     }
@@ -232,7 +272,7 @@ export default function NILMediaKitPage() {
   if (loading) return <PlaybookPage><div style={loadingState}>Connecting your NIL media-kit workspace…</div></PlaybookPage>;
 
   const feedback = error ? <div role="alert" style={errorState}>{error}</div> : message ? <div role="status" style={successState}>{message}</div> : null;
-  const uncertain = shares.some(share => share.status === "unconfirmed" || share.status === "revoking");
+  const uncertain = Boolean(pending) || shares.some(share => share.status === "unconfirmed" || share.status === "revoking");
   const activeShares = shares.filter((share) => share.viewable);
 
   return (
@@ -294,23 +334,24 @@ export default function NILMediaKitPage() {
             </label>
 
             <p id="link-audience" style={muted}>Anyone with this link can open it without signing in. Blocking an account leaves the link active. Choose Revoke to stop access through that link.</p>
-            <button type="button" aria-describedby="link-audience" disabled={saving} onClick={() => void createShare()} style={primaryButton}>{saving ? "Creating link…" : "Create NIL media kit share"}</button>
+            <button type="button" aria-describedby="link-audience" disabled={saving} onClick={() => void (pending ? checkSavedLinks(pending.id) : createShare())} style={primaryButton}>{pending ? (saving ? "Checking links…" : "Check saved links") : saving ? "Saving…" : "Create NIL media kit share"}</button>
             {feedbackAt==="compose" && feedback}
           </section>
 
           <section style={panel} aria-labelledby="shares-heading">
             {feedbackAt==="links" && feedback}
             <h2 id="shares-heading" style={sectionTitle}>Your media kit links</h2>
-            {shares.length === 0 ? (
+            {pending && !shares.length ? <p role="status">Checking whether your link was saved.</p> : shares.length === 0 ? (
               <div style={emptyState}><strong>No media-kit shares yet.</strong><p style={muted}>Create a link above to preview or send your kit.</p></div>
             ) : (
               <div style={shareList}>{shares.map((share) => (
                 <article key={share.share_id} style={shareCard}>
+                  {share.share_id === newLink && share.viewable && <strong>New link</strong>}
                   <div style={shareHeader}><span style={statusBadge(share.viewable ? "active" : share.status)}>{share.viewable ? "Active" : share.expiredByTime && share.status === "active" ? "Expired" : formatLabel(share.status)}</span><small>{formatDate(share.created_at)}</small></div>
                   <p style={shareId}>…{share.share_id.slice(-12)}</p>
                   <p style={muted}>{share.expires_at ? `Expires ${formatDate(share.expires_at)}` : "No scheduled expiry"}</p>
                   <div style={shareActions}>
-                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy URL</button> : null}
+                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy link</button> : null}
                     {share.viewable ? <a href={`/portfolio/${share.share_id}`} target="_blank" rel="noreferrer" style={secondaryLink}>Preview</a> : null}
                     {share.viewable ? <button type="button" disabled={saving} onClick={() => void revokeShare(share.share_id)} style={dangerButton}>Revoke</button> : null}
                   </div>

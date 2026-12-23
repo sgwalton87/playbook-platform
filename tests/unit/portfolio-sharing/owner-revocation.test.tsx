@@ -32,7 +32,7 @@ async function start() {
 }
 
 function hidden() {
-  expect(screen.queryByRole("button", { name: "Copy URL" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Preview" })).toBeNull();
 }
 
@@ -76,4 +76,47 @@ it("keeps confirmed links withdrawn even when the list still says active", async
   expect(screen.getByText("Revoked")).toBeTruthy();
   expect(rpc).toHaveBeenCalledWith("revoke_portfolio_share", { requested_share_id: share.share_id });
   hidden();
+});
+
+async function createKit() {
+  render(<NILMediaKitPage />);
+  const button = await screen.findByRole("button", { name: "Create NIL media kit share" });
+  await act(async () => { fireEvent.click(button); });
+}
+
+it.each(["stale", "offline"])("checks %s results without publishing twice", async reason => {
+  const current = { ...share, share_id: "b".repeat(64) };
+  list.mockResolvedValueOnce({ data: [share] });
+  if (reason === "offline") list.mockRejectedValueOnce(new Error("private detail"));
+  else list.mockResolvedValueOnce({ data: [share] });
+  rpc.mockResolvedValueOnce({ data: [current] });
+  await createKit();
+  expect(screen.queryByText(/your link is ready/i)).toBeNull();
+  expect(screen.queryByText(/private detail/)).toBeNull();
+  list.mockResolvedValueOnce({ data: [share, current] });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Check saved links" })); });
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/your link is ready/i)).toBeTruthy();
+  expect(screen.getAllByRole("link", {name:"Preview"})[0].getAttribute("href")).toBe("/portfolio/"+current.share_id);
+  expect(screen.getAllByRole("button", {name:"Copy link"})).toHaveLength(2);
+});
+
+it.each(["expired", "revoked"])("never promotes %s links", async reason => {
+  const row = reason === "expired" ? {...share, expires_at:"2001-01-01T00:00:00Z"} : {...share, status:reason};
+  list.mockResolvedValueOnce({data:[]}).mockResolvedValueOnce({data:[row]});
+  rpc.mockResolvedValueOnce({data:[share]});
+  await createKit();
+  expect(screen.queryByText(/your link is ready/i)).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/no longer active/);
+  hidden();
+});
+
+it("checks the list after a lost response and never guesses which link was created", async () => {
+  list.mockResolvedValueOnce({data:[]}).mockResolvedValueOnce({data:[share]});
+  rpc.mockRejectedValueOnce(new Error("private detail"));
+  await createKit();
+  await act(async () => { fireEvent.click(screen.getByRole("button",{name:"Check saved links"})); });
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/your link is ready/i)).toBeNull();
+  expect(screen.getByRole("link",{name:"Preview"})).toBeTruthy();
 });
