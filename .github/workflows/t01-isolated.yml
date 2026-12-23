@@ -1,0 +1,52 @@
+name: T01 isolated source and rollback
+on:
+  push:
+    branches: [qa/combined-559-dec22]
+    paths: [.github/workflows/t01-isolated.yml, scripts/qa/t01-isolated.sh]
+permissions:
+  contents: read
+concurrency:
+  group: playbook-t01-disposable
+  cancel-in-progress: false
+jobs:
+  isolation:
+    if: github.repository == 'sgwalton87/playbook-platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CANDIDATE: a66c3467ca1e346f2d0b27d6be4ed0a660c98ef1
+      PREVIOUS: 3ebc445c31099b0d49c293896135c7d86c2a983b
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.PREVIOUS }}
+          persist-credentials: false
+          path: previous
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v2
+        with:
+          version: latest
+      - name: Verify checkout, isolate services and rehearse rollback
+        run: bash harness/scripts/qa/t01-isolated.sh
+      - name: Destroy disposable services
+        if: always()
+        run: |
+          set -eu
+          if test -f "$RUNNER_TEMP/t01-stack/supabase/config.toml"; then
+            cd "$RUNNER_TEMP/t01-stack"
+            supabase stop --no-backup > "$RUNNER_TEMP/t01-stop.log" 2>&1
+            names=$(docker ps -a --format '{{.Names}}')
+            ! grep -q "t01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}$" <<< "$names" || exit 1
+          fi

@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+set -euo pipefail
+trap 'echo "T01 stopped at line $LINENO"' ERR
+test "$RUNNER_ENVIRONMENT" = github-hosted
+test "$GITHUB_EVENT_NAME" = push
+test "$GITHUB_REF" = refs/heads/qa/combined-559-dec22
+test "$GITHUB_RUN_ATTEMPT" = 1
+test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE"
+test "$(git -C previous rev-parse HEAD)" = "$PREVIOUS"
+test "$(git -C candidate rev-parse HEAD^{tree})" = 82db52354792dcf19cb9c0730df019c1172116f1
+test "$(git -C previous rev-parse HEAD^{tree})" = f2b60b72ed57b879fc17d4f1f23f56b08a9311a2
+printf 'Frozen %s rollback %s\n' "$CANDIDATE" "$PREVIOUS"
+for path in candidate previous; do
+  test -z "$(git -C "$path" status --porcelain)"
+  test "$(find "$path" -maxdepth 1 -name '.env*' ! -name .env.example | wc -l)" = 0
+done
+test "$(git -C candidate rev-parse HEAD:supabase/migrations)" = 498ce8b083afd5287b3ef69a10b51c00573c3002
+node --input-type=module <<'NODE'
+import assert from 'node:assert/strict';
+import {assertLocalSyntheticAuthTarget as guard} from './candidate/tests/acceptance/helpers/assertLocalSyntheticAuthTarget.mjs';
+const local={PLAYWRIGHT_BASE_URL:'http://127.0.0.1:3000', NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54321', PBOS_ALLOW_SYNTHETIC_AUTH_WRITE:'YES'};
+guard(local);
+for(const k of Object.keys(local)) assert.throws(()=>guard({...local,[k]:undefined}));
+for(const k of ['PLAYWRIGHT_BASE_URL','NEXT_PUBLIC_SUPABASE_URL']){
+ for (const v of ['https://example.invalid','https://app.playbookseriesinc.org','http://localhost.invalid']) assert.throws(()=>guard({...local,[k]:v}));
+}
+console.log('PASS nine dry denials before startup, no target contacted');
+NODE
+stack="$RUNNER_TEMP/t01-stack"
+mkdir -p "$stack/supabase"
+cp -R candidate/supabase/{config.toml,migrations} "$stack/supabase/"
+project="t01-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+sed -i "s/^project_id = .*/project_id = \"$project\"/" "$stack/supabase/config.toml"
+cd "$stack"
+python3 - <<'PY'
+import tomllib, pathlib
+c=tomllib.loads(pathlib.Path('supabase/config.toml').read_text())
+assert c['api']['port']==54321 and c['db']['port']==54322
+assert c['auth']['site_url']=='http://127.0.0.1:3000'
+assert 'smtp' not in c['auth']['email'] and c['auth']['email']['enable_confirmations']
+assert c['local_smtp']['port']==54324 and c['local_smtp']['enabled']
+assert c['storage']['enabled'] and c['auth']['enabled']
+assert len(list(pathlib.Path('supabase/migrations').glob('*.sql')))==230
+PY
+node "$GITHUB_WORKSPACE/candidate/scripts/pbos/prepare-local-supabase-migrations.mjs" > "$RUNNER_TEMP/normalize.log"
+find supabase/migrations -name '*.sql' -print0 | sort -z | xargs -0 sha256sum | sha256sum
+for fw in iptables ip6tables; do
+  sudo "$fw" -I OUTPUT 1 ! -o lo -p tcp -m multiport --dports 25,465,587,2525 -j REJECT
+done
+sudo iptables -I DOCKER-USER 1 -p tcp -m multiport --dports 25,465,587,2525 -j REJECT
+supabase start > "$RUNNER_TEMP/start.log" 2>&1 || {
+  grep -oE 'SQLSTATE [0-9A-Z]{5}|Applying migration [a-z0-9_]+\.sql|failed to pull|not healthy' "$RUNNER_TEMP/start.log" | tail -3
+  exit 1
+}
+# Deny new connections from the stack to the outside. Allow local replies.
+dev=$(ip -4 route show default | awk 'NR==1{print $5}')
+test -n "$dev"
+sudo iptables -I DOCKER-USER 1 -o "$dev" -m conntrack --ctstate NEW -j REJECT
+sudo iptables -C DOCKER-USER -o "$dev" -m conntrack --ctstate NEW -j REJECT
+if test -n "$(ip -6 route show default)"; then sudo ip6tables -I FORWARD 1 -m conntrack --ctstate NEW -j REJECT; fi
+test "$(supabase status -o env 2>/dev/null | sed -n 's/^API_URL="\([^"]*\)"$/\1/p')" = http://127.0.0.1:54321
+anon=$(supabase status -o env 2>/dev/null | sed -n 's/^ANON_KEY="\([^"]*\)"$/\1/p')
+test "${#anon}" -gt 10
+echo "::add-mask::$anon"
+function empty_stack() {
+  test "$(docker exec "supabase_db_$project" psql -U postgres -d postgres -Atc 'select count(*) from auth.users')" = 0
+  curl -fsS --max-time 8 http://127.0.0.1:54324/api/v1/messages | jq -e '.total==0' >/dev/null
+  curl -fsS --max-time 8 -H "apikey: $anon" http://127.0.0.1:54321/auth/v1/health >/dev/null
+  test "$(docker inspect -f '{{.State.Running}}' "supabase_storage_$project")" = true
+}
+empty_stack
+echo 'PASS isolated Auth, database, storage and empty mail sink'
+cd "$GITHUB_WORKSPACE"
+sudo useradd --create-home --shell /bin/bash t01app
+uid=$(id -u t01app)
+for fw in iptables ip6tables; do
+  sudo "$fw" -I OUTPUT 1 -m owner --uid-owner "$uid" ! -o lo -j REJECT
+  sudo "$fw" -C OUTPUT -m owner --uid-owner "$uid" ! -o lo -j REJECT
+done
+# Dependencies are fetched with lifecycle scripts disabled. Only the confined
+# account runs application code. Never pass through runner credentials.
+work=$(mktemp -d /tmp/t01-app.XXXXXX)
+sudo chown t01app "$work"
+sudo chmod 755 "$work"
+for path in previous candidate; do
+  (cd "$path" && npm ci --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/$path-install.log" 2>&1)
+  sudo mv "$path" "$work/$path"
+  sudo chown -R t01app "$work/$path"
+done
+cd "$work"
+nodebin=$(command -v node)
+# Node from setup-node lives outside the workspace on the hosted image.
+app_path="$(dirname "$nodebin"):/usr/local/bin:/usr/bin:/bin"
+function isolated() {
+  sudo -u t01app env -i PATH="$app_path" HOME=/home/t01app CI=1 NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
+    VERCEL_GIT_COMMIT_SHA="$sha" "$@"
+}
+function digest_build() {
+  find .next/static .next/server -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
+}
+for path in previous candidate; do
+  sha="$CANDIDATE"
+  if test "$path" = previous; then sha="$PREVIOUS"; fi
+  cd "$work/$path"
+  echo "Preparing $path at $sha"
+  isolated npm run postinstall > "$RUNNER_TEMP/$path-post.log" 2>&1
+  log="$RUNNER_TEMP/$path-build.log"
+  isolated npm run build > "$log" 2>&1 || { grep -Eo 'Type error|Failed to compile|Build error occurred|Module not found' "$log" | tail -3; exit 1; }
+  test -s .next/BUILD_ID
+  if grep -Eiq 'canonical Playbook OS public project configuration|Playbook Supabase public environment variables are missing' "$log"; then exit 1; fi
+  grep -rlF --include='*.js' 'http://127.0.0.1:54321' .next/static > /dev/null
+  changes=$(isolated git status --porcelain)
+  test -z "$changes"
+  digest_build > "$RUNNER_TEMP/$path.hash"
+  echo "$path build $(cat "$RUNNER_TEMP/$path.hash")"
+  sha256sum "$log" | cut -d' ' -f1
+done
+test "$(cat "$RUNNER_TEMP/previous.hash")" != "$(cat "$RUNNER_TEMP/candidate.hash")"
+function serve() {
+  local path="$1"
+  sha="$CANDIDATE"
+  if test "$path" = previous; then sha="$PREVIOUS"; fi
+  cd "$work/$path"
+  test "$(digest_build)" = "$(cat "$RUNNER_TEMP/$path.hash")"
+  isolated node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/$path-server.log" 2>&1 &
+  local worker=$!
+  for i in {1..55}; do
+    kill -0 "$worker"
+    if curl --max-time 3 -fs http://127.0.0.1:3000/api/deployment > "$RUNNER_TEMP/rev"; then break; fi
+    sleep 1
+  done
+  jq -e --arg sha "$sha" '.commit==$sha' "$RUNNER_TEMP/rev" >/dev/null
+  test "$(curl -sS -o /dev/null --max-time 20 -w '%{http_code}' http://127.0.0.1:3000/login)" = 200
+  test "$(curl -sS -o /dev/null --max-time 20 -w '%{http_code}' http://127.0.0.1:3000/api/record/export)" = 401
+  sudo pkill -TERM -u "$uid" -f 'next-server|node_modules/next/dist/bin/next start'
+  wait "$worker" || true
+  if curl -s --max-time 3 http://127.0.0.1:3000/api/deployment >/dev/null; then exit 1; fi
+  echo "PASS served $path $sha with login and anonymous export denial"
+}
+serve previous
+serve candidate
+serve previous
+serve candidate
+empty_stack
+echo 'PASS application rollback and return on fixed disposable schema. No accounts or messages.'
