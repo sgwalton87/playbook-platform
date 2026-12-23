@@ -29,6 +29,55 @@ def fingerprint(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+# Exact offline predicates from scripts/qa/launch/registry.py blob
+# 21c6971a32bc290b02a71dfeb8c41479dda1bedb. Update only with its parity test.
+VALIDATOR_SHA256 = "b251ce0cd414b78e69c5525cd917816b997554da92957cd61da635b7cee749f1"
+TARGET_DENIALS = ('unapproved_target', 'missing_config', 'production_identity')
+
+
+def check_target_denials(receipt):
+    """Index redacted dry-run evidence only. No target is contacted."""
+    count = receipt.get('negative_checks')
+    checks = receipt.get('target_denials')
+    if (type(count) is not int or not isinstance(checks, dict) or count != len(checks)
+            or not set(TARGET_DENIALS).issubset(checks)):
+        raise ValueError('missing target denial evidence')
+    seen = set()
+    for check in checks.values():
+        if not isinstance(check, dict) or set(check) != {'denied', 'writes', 'before', 'after', 'proof'}:
+            raise ValueError('invalid target denial evidence')
+        if (check['denied'] is not True or type(check['writes']) is not int or check['writes'] != 0
+                or check['before'] != check['after']
+                or any(not isinstance(v, str) or not re.fullmatch('[0-9a-f]{64}', v)
+                       for v in (check['before'], check['proof']))
+                or check['proof'] in seen):
+            raise ValueError('unverified target denial')
+        seen.add(check['proof'])
+
+
+def check_build_isolation(identity, receipt, scope):
+    """T01 review only. Never retain raw logs, provider URLs or public keys."""
+    log = scope.get('build_log')
+    if not isinstance(log, bytes) or not log.strip():
+        raise ValueError('missing build log')
+    expected = identity.get('build_log_sha256')
+    if hashlib.sha256(log).hexdigest() != expected or receipt.get('build_log_sha256') != expected:
+        raise ValueError('unbound build log')
+    # A completed Next build can still embed the default public project.
+    normalized = b' '.join(re.sub(rb'\x1b\[[0-9;]*m', b'', log).lower().split())
+    if (b'using the canonical playbook os public project configuration' in normalized or
+            b'playbook supabase public environment variables are missing' in normalized or
+            receipt.get('using_canonical_fallback') is not False):
+        raise ValueError('public configuration fallback or missing attestation')
+    # Compare the independently approved target fingerprint with the observed
+    # browser configuration. A clean log alone cannot establish isolation.
+    target = identity.get('approved_target_sha256')
+    if (not isinstance(target, str) or not re.fullmatch('[a-f0-9]{64}', target) or
+            receipt.get('resolved_target_sha256') != target or
+            scope.get('approved_target_sha256') != target):
+        raise ValueError('unbound isolated target')
+
+
 def preflight(env):
     require(env["CANDIDATE"] == CANDIDATE and env["PREVIOUS"] == PREVIOUS, "revision")
     require(env["RUNNER_ENVIRONMENT"] == TARGET["runner"], "runner")
@@ -81,6 +130,26 @@ def collect(env, folder):
                    resolved_target_sha256=digest(dict(TARGET,api=target[-1])),
                    using_canonical_fallback=False, guards_sha256=fingerprint(guard_file),
                    rollback=builds["previous"], **builds["candidate"])
+    # Validate before runner cleanup of temporary files. Keep raw bytes in memory.
+    check_target_denials(guard)
+    for slot, revision in (("candidate", CANDIDATE), ("previous", PREVIOUS)):
+        expected = dict(sha=revision, environment=TARGET["environment"],
+                        artifact=(folder / (slot+".tar.sha256")).read_text().split()[0],
+                        build_log_sha256=(folder / (slot+".loghash")).read_text().strip(),
+                        approved_target_sha256=env["T01_APPROVED_TARGET_SHA256"])
+        require(expected["artifact"] == builds[slot]["artifact"], "artifact identity")
+        check_build_isolation(expected, dict(builds[slot],
+            resolved_target_sha256=receipt["resolved_target_sha256"],
+            using_canonical_fallback=receipt["using_canonical_fallback"]), {
+                "build_log": (folder / (slot+"-build.log")).read_bytes(),
+                "approved_target_sha256": env["T01_APPROVED_TARGET_SHA256"],
+            })
+    # This is evidence for review, never a release verdict.
+    receipt["registry_checks"] = dict(validator_sha256=VALIDATOR_SHA256,
+        log_slots=["previous", "candidate"], denial_count=guard["negative_checks"])
+    receipt["artifact_identity_sha256"] = digest({key:receipt[key] for key in (
+        "sha","artifact","build_sha256","build_log_sha256","environment",
+        "approved_target_sha256","harness","run_id","attempt")})
     return dict(receipt, evidence_hash=digest(receipt))
 
 

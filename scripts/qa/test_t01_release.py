@@ -44,6 +44,39 @@ class ReleaseTest(unittest.TestCase):
         for private in (API,"fictional","private log",str(self.root)):
             self.assertNotIn(private,json.dumps(receipt))
 
+    def test_registry_source_pin(self):
+        from t01_release import VALIDATOR_SHA256
+        import hashlib
+        source = Path(__file__).with_name("t01_release.py").read_text()
+        checks = source[source.index("TARGET_DENIALS ="):source.index("def preflight(")].strip()
+        self.assertEqual(hashlib.sha256(checks.encode()).hexdigest(),VALIDATOR_SHA256)
+
+    def test_blank_logs_are_rejected_even_with_matching_digest(self):
+        for slot in ("previous","candidate"):
+            log = slot+"-build.log"
+            original = (self.root/log).read_text()
+            self.put(log,"   ")
+            self.put(slot+".loghash",fingerprint(self.root/log))
+            with self.subTest(slot=slot), self.assertRaisesRegex(ValueError,"missing build log"):
+                collect(self.env,self.root)
+            self.put(log,original)
+            self.put(slot+".loghash",fingerprint(self.root/log))
+
+    def test_unexpected_guard_fields(self):
+        self.guard["target_denials"]["missing_config"]["extra"]=True
+        self.put("t01-denials.json",json.dumps(self.guard))
+        with self.assertRaisesRegex(ValueError,"invalid target denial"):
+            collect(self.env,self.root)
+
+    def test_artifact_identity_binding(self):
+        before=collect(self.env,self.root)
+        self.assertEqual(before["registry_checks"]["denial_count"],9)
+        self.assertEqual(set(before["registry_checks"]["log_slots"]),{"candidate","previous"})
+        self.put("candidate.tar","new synthetic build")
+        self.put("candidate.tar.sha256",fingerprint(self.root/"candidate.tar"))
+        after=collect(self.env,self.root)
+        self.assertNotEqual(before["artifact_identity_sha256"],after["artifact_identity_sha256"])
+
     def test_approval(self):
         for field,value in [("T01_APPROVED_TARGET_SHA256",""),("T01_APPROVED_TARGET_SHA256","0"*64),
                             ("RUNNER_ENVIRONMENT","other"),("CANDIDATE",PREVIOUS),
