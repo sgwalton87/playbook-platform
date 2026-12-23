@@ -15,7 +15,7 @@ export function ownerQuery(id, activities) {
   ) select json_build_object(
     'summary',(select summary from active),
     'achievements',${rows("select id,title,category,description,created_at from public.achievements where record_id in (select id from active) and deleted_at is null")},
-    'activities',${activities ? rows("select id,activity_name,total_hours from public.student_activities where student_id='"+id+"'") : "'[]'::json"},
+    'activities',${activities ? rows("select id,activity_name,total_hours,to_jsonb(a)->>'volunteer_hours' as volunteer_hours from public.student_activities a where student_id='"+id+"'") : "'[]'::json"},
     'requirements',${rows("select id,subject,years_completed,years_required from public.ag_progress where "+filter)},
     'credentials',${rows("select id,credential_name,issued_at,course_slug from public.learning_credentials where revoked_at is null and "+filter)},
     'badges',${rows("select id,badge_name from public.achievement_badges b where (b.badge_key <> 'course-complete' or exists (select 1 from public.learning_credentials c where c.user_id=b.user_id and c.course_slug=b.source_id and c.revoked_at is null)) and "+filter)}
@@ -37,7 +37,7 @@ export function reconcile(path, data, source) {
   };
   if (path === "record/export") {
     assert.ok(source.summary === data.summary, "Record summary mismatch");
-    mappings.activities = r => ({name:label(r.activity_name),hours:number(r.total_hours)});
+    mappings.activities = r => ({name:label(r.activity_name),hours:number(r.total_hours ?? r.volunteer_hours)});
     mappings.achievements = r => ({title:r.title,category:r.category,description:r.description,savedAt:r.created_at});
   }
   for (const [name, project] of Object.entries(mappings)) {
