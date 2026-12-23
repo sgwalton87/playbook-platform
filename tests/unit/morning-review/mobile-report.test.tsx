@@ -65,3 +65,15 @@ it("offers a single retry and prepares only the replacement report", async () =>
   expect(await screen.findByText("Open PDF")).toBeTruthy();
   expect(create).toHaveBeenCalledTimes(1);
 });
+
+it("shows a useful fallback instead of announcing a ready PDF when local links fail", async () => {
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL(): never { throw new Error("unavailable"); }
+  });
+  render(<MorningReview report={report} now={report.checkedAt} commit={null}/>);
+  fireEvent.click(screen.getByRole("button", { name: "Prepare summary PDF" }));
+  const notice = await screen.findByText(/File unavailable in this browser/);
+  expect(notice.hidden).toBe(false);
+  expect(screen.getByText(/PDF ready/).hidden).toBe(true);
+  expect(screen.queryByRole("link", {name:"Open PDF"})).toBeNull();
+});

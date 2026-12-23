@@ -34,14 +34,24 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
   const allowed=()=>requireLearnerAuthority(supabase,owner,{requireOnboarding:true}).catch(()=>null);
   if(!await allowed()) return fail(403);
 
-  async function read(table:string,fields:string,key:string,id:string) {
+  async function read(table:string,fields:string,key:string,id:string):Promise<Record<string,unknown>[]> {
     const rows:Record<string,unknown>[]=[];
     let cursor="";
     for(;;) {
       let query=supabase.from(table).select(fields).eq(key,id).order("id").limit(100);
       if(table==="achievements") query=query.is("deleted_at",null);
       if(cursor) query=query.gt("id",cursor);
-      const {data,error}=await query;
+      const result=await query;
+      // Pre-upgrade installations expose total_hours only. Never hide other source errors.
+      if (table==="student_activities" && fields.endsWith(",volunteer_hours") &&
+          result.error?.code==="42703" && result.error.message.includes("volunteer_hours")) {
+        return read(table,"id,activity_name,total_hours",key,id);
+      }
+      const {data,error}=result;
+      if (table === "student_activities" && !cursor && error?.code === "PGRST205") {
+        const absent = await supabase.rpc("record_activity_store_absent");
+        if (!absent.error && absent.data === true) return [];
+      }
       if(error || !data) throw new Error("Source unavailable");
       const batch:unknown[]=data;
       for(const row of batch) {
@@ -83,7 +93,7 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
     }
     const [achievements,activities,agProgress,certificates,badges]=await Promise.all([
       record ? read("achievements","id,title,category,description,created_at","record_id",record.id) : [],
-      read("student_activities","id,activity_name,total_hours","student_id",owner),
+      read("student_activities","id,activity_name,total_hours,volunteer_hours","student_id",owner),
       read("ag_progress","id,subject,years_completed,years_required","user_id",owner),
       read("learning_credentials","id,credential_name,issued_at,course_slug","user_id",owner),
       read("achievement_badges","id,badge_name","user_id",owner),

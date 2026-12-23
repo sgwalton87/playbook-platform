@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export function ReportFile({ file, label, className }: {
   file: File; label: string; className?: string;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
   const preview = useRef<HTMLAnchorElement>(null);
+  const ready = useRef<HTMLParagraphElement>(null);
+  const unavailable = useRef<HTMLParagraphElement>(null);
   const isPdf = file.type === "application/pdf";
   const [message, setMessage] = useState("");
   const shareable = useMemo(() => {
@@ -15,10 +17,13 @@ export function ReportFile({ file, label, className }: {
     } catch { return false; }
   }, [file]);
 
-  useEffect(() => {
+  // Attach both links before the browser can announce that the PDF is ready.
+  useLayoutEffect(() => {
     const anchor = link.current;
     if (!anchor) return;
     const open = preview.current;
+    const status = ready.current;
+    const fallback = unavailable.current;
     try {
       const url = URL.createObjectURL(file);
       anchor.href = url;
@@ -29,9 +34,13 @@ export function ReportFile({ file, label, className }: {
         URL.revokeObjectURL(url);
       };
     } catch {
+      if (status) status.hidden = true;
+      if (fallback) fallback.hidden = false;
       anchor.hidden = true;
       if (open) open.hidden = true;
       return () => {
+        if (status) status.hidden = false;
+        if (fallback) fallback.hidden = true;
         anchor.hidden = false;
         if (open) open.hidden = false;
       };
@@ -51,10 +60,11 @@ export function ReportFile({ file, label, className }: {
 
   return <div style={{ marginBlock: 12 }}>
     {isPdf && <>
-      <p role="status">PDF ready. {shareable ? "Open it here or use the share sheet to save it to Files." : "Open or download your copy."}</p>
+      <p ref={ready} role="status">PDF ready. {shareable ? "Open it here or use the share sheet to save it to Files." : "Open or download your copy."}</p>
       <a ref={preview} target="_blank" rel="noopener noreferrer"
         style={{display:"inline-block",padding:"12px 16px",borderRadius:10,background:"#075d56",color:"white"}}>Open PDF</a>{" "}
     </>}
+    <p ref={unavailable} hidden role="alert">{shareable ? "Preview unavailable. Use the share button to save your file." : "File unavailable in this browser. Open the report in Safari and try again."}</p>
     {shareable && <button type="button" onClick={share}>Share or save to Files</button>}{" "}
     <a ref={link} download={file.name} className={className}
       onClick={() => setMessage("Check Downloads for " + file.name + ". If nothing opens, try Safari.")}>{label}</a>

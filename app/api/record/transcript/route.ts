@@ -21,15 +21,20 @@ export async function POST(request:Request) {
   const authorized = () => requireLearnerAuthority(supabase,user.id,{requireOnboarding:true}).catch(() => null);
   if (!await authorized()) return fail(403);
   try {
-    const [profile, progress, credentials, activities] = await Promise.all([
+    const [profile, progress, credentials, sourceActivities] = await Promise.all([
       supabase.from("profiles").select("*").eq("id",user.id).single(),
       supabase.from("ag_progress").select("*").eq("user_id",user.id).order("updated_at",{ascending:false}),
       supabase.from("learning_credentials").select("credential_name,course_slug,issued_at").eq("user_id",user.id),
       supabase.from("student_activities").select("*").eq("student_id",user.id),
     ]);
+    let activities = sourceActivities.error ? null : sourceActivities.data;
+    if (sourceActivities.error?.code === "PGRST205") {
+      const absent = await supabase.rpc("record_activity_store_absent");
+      if (!absent.error && absent.data === true) activities = [];
+    }
     if (profile.error || !profile.data || progress.error || !progress.data ||
-        credentials.error || !credentials.data || activities.error || !activities.data) return fail(503);
-    const record = buildScholarRecord({profile:profile.data, agProgress:progress.data, activities:activities.data});
+        credentials.error || !credentials.data || !activities) return fail(503);
+    const record = buildScholarRecord({profile:profile.data, agProgress:progress.data, activities});
     const bytes = await transcriptPdf(record, credentials.data);
     if (!await authorized()) return fail(403);
     return new Response(new Uint8Array(bytes),{headers:{

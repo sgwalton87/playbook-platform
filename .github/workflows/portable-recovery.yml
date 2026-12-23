@@ -1,0 +1,85 @@
+name: M01 and M09 isolated session checks
+on:
+  push:
+    branches: ['qa/portable-recovery-385b1650']
+permissions:
+  contents: read
+jobs:
+  two-learners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      NEXT_PUBLIC_HCAPTCHA_SITE_KEY: '10000000-ffff-ffff-ffff-000000000001'
+      NEXT_TELEMETRY_DISABLED: '1'
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v2
+        with:
+          version: latest
+      - name: Prepare runner
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils postgresql-client
+          which pdftotext psql
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check redacted receipt handling and synthetic export reconciliation
+        run: |
+          python3 -B -m unittest scripts.qa.launch.test_provider scripts.qa.launch.test_disposition
+          node_modules/.bin/vitest run --maxWorkers=1 scripts/audits/portable-scope.test.mjs scripts/audits/export-reconciliation.test.mjs
+      - name: Replay migrations on disposable Supabase
+        run: |
+          node scripts/pbos/prepare-local-supabase-migrations.mjs
+          supabase start > /tmp/m16-start.log 2>&1 || { grep -iE 'error|failed' /tmp/m16-start.log | tail -6; exit 1; }
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/learning_credential_visibility.sql
+      - name: Two Auth sessions and live record exports
+        run: |
+          supabase status -o env > /tmp/m16.env
+          source /tmp/m16.env
+          test "$API_URL" = http://127.0.0.1:54321
+          test -n "$ANON_KEY" && test -n "$SERVICE_ROLE_KEY"
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          node_modules/.bin/next dev --webpack --hostname 127.0.0.1 > /tmp/m16-next.log 2>&1 &
+          for i in {1..60}; do if curl -s -o /dev/null http://127.0.0.1:3000/api/record/export; then break; fi; sleep 1; done
+          M16_ADMIN="$SERVICE_ROLE_KEY" node scripts/portable-recovery.mjs || { grep -E 'Error:|GET /api/record|POST /api/record' /tmp/m16-next.log | tail -12; exit 1; }
+      - name: Test isolated storage disposition and incomplete receipts
+        if: success() || failure()
+        run: |
+          source /tmp/m16.env
+          test "$API_URL" = http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" M16_ADMIN="$SERVICE_ROLE_KEY" node scripts/isolated-disposition.mjs
+          node_modules/.bin/vitest run scripts/audits/erasure-reconciliation.test.mjs
+      - name: Desktop and phone idle-session lock
+        if: success() || failure()
+        run: |
+          set -eu
+          source /tmp/m16.env
+          test "$API_URL" = http://127.0.0.1:54321
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          export PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 PBOS_ALLOW_SYNTHETIC_AUTH_WRITE=YES
+          export PBOS_ACCEPTANCE_EMAIL=timeout-qa@example.com PBOS_ACCEPTANCE_COMMIT="$GITHUB_SHA"
+          export PBOS_ACCEPTANCE_PASSWORD="$(openssl rand -hex 24)T!7" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          echo "::add-mask::$PBOS_ACCEPTANCE_PASSWORD"
+          node_modules/.bin/playwright install chromium
+          curl -s -o /dev/null "$PLAYWRIGHT_BASE_URL/login"
+          node_modules/.bin/playwright test tests/acceptance/pbos-session-timeout.spec.ts tests/acceptance/private-portability.spec.ts --project=chromium --trace off --reporter=line
+      - name: Self-hosted Auth provider and rollback
+        if: success() || failure()
+        run: |
+          set -eu
+          source /tmp/m16.env
+          test "$API_URL" = http://127.0.0.1:54321
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" M16_ADMIN="$SERVICE_ROLE_KEY"
+          python3 scripts/isolated-auth.py
+      - name: Private record regression tests
+        if: success() || failure()
+        run: |
+          node_modules/.bin/vitest run --maxWorkers=2 tests/unit/application-workspace/portable-record.test.ts tests/unit/application-workspace/transcript-pdf.test.ts tests/unit/auth
+          node_modules/.bin/eslint app/api/record/export/route.ts app/api/record/transcript/route.ts
+      - name: Destroy isolated instance
+        if: always()
+        run: supabase stop --no-backup

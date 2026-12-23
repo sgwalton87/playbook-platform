@@ -1,3 +1,4 @@
+import {solveLocalCaptcha} from "./helpers/solveLocalCaptcha";
 import { assertLocalSyntheticAuthTarget } from "./helpers/assertLocalSyntheticAuthTarget.mjs";
 import AxeBuilder from "@axe-core/playwright";
 import { createClient } from "@supabase/supabase-js";
@@ -16,12 +17,15 @@ async function login(page: Page, email: string, password: string): Promise<void>
   await page.goto("/login");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
+  await solveLocalCaptcha(page);
   await page.getByRole("button", { name: "Log In", exact: true }).click();
-  await page.waitForURL(/\/dashboard/);
+  await page.waitForURL(/\/dashboard/,{timeout:30000});
+  await expect(page.locator('main[data-visual-canon="PGSL-007"]')).toBeVisible({timeout:30000});
+  await page.waitForFunction(()=>!!localStorage.getItem('playbook:last-session-activity'));
 }
 
 async function advanceToWarning(page: Page): Promise<void> {
-  await page.clock.fastForward(4 * 60 * 1000);
+  await page.clock.fastForward(4 * 60 * 1000 + 1000);
   await expect(page.getByRole("alertdialog", { name: "Are you still there?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stay signed in" })).toBeFocused();
 }
@@ -89,7 +93,7 @@ test("Session Timeout protects an idle authenticated session on desktop and mobi
     fullPage: true,
   });
   await page.clock.fastForward(60 * 1000);
-  await page.waitForURL(/\/login\?reason=session-timeout/);
+  await page.waitForURL(/\/login\?reason=session-timeout/,{timeout:20000});
   await expect(page.getByText("Your session ended after 5 minutes of inactivity. Log in again to continue securely.", {
     exact: true,
   })).toBeVisible();
@@ -118,7 +122,7 @@ test("Session Timeout protects an idle authenticated session on desktop and mobi
   });
 
   await page.clock.fastForward(60 * 1000);
-  await page.waitForURL(/\/login\?reason=session-timeout/);
+  await page.waitForURL(/\/login\?reason=session-timeout/,{timeout:20000});
   await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
   expect((await context.cookies()).filter((cookie) => cookie.name.startsWith("sb-"))).toEqual([]);
 

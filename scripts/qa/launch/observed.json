@@ -1,0 +1,15 @@
+{
+  "plan": "free",
+  "statuses": [
+    "ACTIVE_HEALTHY",
+    "ACTIVE_HEALTHY"
+  ],
+  "revision": "4121ebdd561829129e4b5d3b8736511affe162b8",
+  "isolation": null,
+  "recovery": null,
+  "revocation": null,
+  "backups": null,
+  "processors": null,
+  "breach_screen": null,
+  "additional_cost_cents": 0
+}
