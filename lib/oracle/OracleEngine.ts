@@ -9,6 +9,24 @@ export function askOracle(input: {
   trustScore?: number;
 }): OracleAnswer {
   const type = classifyOracleQuery(input.question);
+  if (type === "records") {
+    return {
+      query: input.question, type,
+      answer: "Open your Digital Scholar Record™ to review achievements and verification status. This answer hasn’t checked your private entries.",
+      evidence: [], nextActions: ["Review my Digital Scholar Record"],
+    };
+  }
+  if (type === "trust") {
+    const score = input.trustScore;
+    const known = typeof score === "number" && Number.isFinite(score) && score >= 0 && score <= 100;
+    return {
+      query: input.question, type,
+      answer: known ? `Current trust signal is ${score}%. Check the evidence for each achievement separately.`
+        : "No trust score is available. Check the verification status beside each achievement.",
+      evidence: known ? ["Trust score supplied to this view"] : [],
+      nextActions: ["Review my Digital Scholar Record"],
+    };
+  }
   const courses = input.courses || [];
 
   const academic = buildAcademicIntelligenceReport(courses);
@@ -37,16 +55,6 @@ export function askOracle(input: {
       answer: `Academic readiness is ${academic.score}%. A-G progress is ${academic.agProgress}% and graduation progress is ${academic.graduationProgress}%.`,
       evidence: academic.strengths,
       nextActions: academic.nextActions,
-    };
-  }
-
-  if (type === "trust") {
-    return {
-      query: input.question,
-      type,
-      answer: `Current trust signal is ${input.trustScore || 40}%. Verification and evidence will strengthen the Playbook Record.`,
-      evidence: ["Trust Layer", "Evidence Packs", "Verified achievements"],
-      nextActions: ["Attach evidence", "Write reflection", "Request verification"],
     };
   }
 

@@ -11,15 +11,16 @@ export default function OracleConsole() {
 
   return (
     <main style={page}>
-      <p style={eyebrow}>Oracle Console</p>
+      <p style={eyebrow}>Ask Playbook · Demo learner</p>
       <h1 style={pageTitle}>Ask questions across the learner record.</h1>
 
       <section style={card}>
-        <input value={question} onChange={(e) => setQuestion(e.target.value)} style={input} />
-        <div style={answerBox}>
+        <label htmlFor="oracle-question">Ask about trust, records, courses or opportunities</label>
+        <input id="oracle-question" value={question} onChange={(e) => setQuestion(e.target.value)} style={input} />
+        <div style={answerBox} aria-live="polite">
           <strong>{answer.type}</strong>
           <p style={body}>{answer.answer}</p>
-          <div style={chips}>{answer.nextActions.map(action => <span key={action} style={chip}>{action}</span>)}</div>
+          {answer.type === "records" || answer.type === "trust" ? <a href="/record">Open my own Digital Scholar Record™</a> : <div style={chips}>{answer.nextActions.map(action => <span key={action} style={chip}>{action}</span>)}</div>}
         </div>
       </section>
     </main>

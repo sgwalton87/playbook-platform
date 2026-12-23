@@ -5,12 +5,13 @@ import { PLAYBOOK_ROLES, PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 
 describe("role dashboard guided experience contract", () => {
   const source = readFileSync(resolve(process.cwd(), "components/guided/RoleJourneyDashboard.tsx"), "utf8");
+  const steps = readFileSync(resolve(process.cwd(), "lib/tutorial/tutorialEngine.ts"), "utf8");
   const shell = readFileSync(resolve(process.cwd(), "components/shell/UnifiedAppShell.tsx"), "utf8");
   const css = readFileSync(resolve(process.cwd(), "styles/playbook-tokens.css"), "utf8");
   it("provides five distinct guided screens to all fifteen public roles", () => {
     expect(PUBLIC_ONBOARDING_ROLES).toHaveLength(15);
     for (const role of PUBLIC_ONBOARDING_ROLES) {
-      expect(source).toMatch(new RegExp('(?:^|\\n)\\s*' + (role.includes("-") ? '"' + role + '"' : role) + ':\\s*\\[', "m"));
+      expect(steps).toMatch(new RegExp('(?:^|\\n)\\s*' + (role.includes("-") ? '"' + role + '"' : role) + ':\\s*\\[', "m"));
       expect(PLAYBOOK_ROLES[role].osRoute).toMatch(/^\//);
     }
     expect(source).toContain('aria-label="Your five next plays"');

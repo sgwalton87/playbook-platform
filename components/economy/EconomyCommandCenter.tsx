@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { getRoleTour, getTourProgress, getContextualHelp } from "@/lib/guided-experience";
+import { getContextualHelp } from "@/lib/guided-experience";
 import { buildRewardPolicyDecision, shouldRewardMessage } from "@/lib/economy-integrity";
 import { getDemoStoreCatalog, buildRedemptionTransaction } from "@/lib/store-economy";
 import { buildBrandPartner, buildNILStoreCampaign, evaluateCampaignReadiness } from "@/lib/brand-partners";
@@ -17,8 +17,6 @@ import {
 } from "@/components/ui";
 
 export default function EconomyCommandCenter() {
-  const tour = getRoleTour("scholar_athlete");
-  const tourProgress = getTourProgress({ role: "scholar_athlete", completedStepIds: ["dashboard", "messages"] });
 
   const policy = buildRewardPolicyDecision({
     scholarId: "scholar-record",
@@ -63,15 +61,14 @@ export default function EconomyCommandCenter() {
       <p><Link href="/store">See my actual rewards</Link></p>
 
       <PlaybookMetrics>
-        <PlaybookMetric label="Tour Progress" value={`${tourProgress}%`} />
         <PlaybookMetric label="Reward Policy" value={policy.allowed ? "Allowed" : "Blocked"} />
         <PlaybookMetric label="Store Items" value={String(products.length)} />
         <PlaybookMetric label="Campaign Ready" value={campaignReadiness.ready ? "Yes" : "No"} />
       </PlaybookMetrics>
 
       <PlaybookGrid>
-        <PlaybookCard eyebrow="Guided Experience" title="Scholar-Athlete Tour">
-          {tour.map((step) => <p key={step.id} style={body}>✓ {step.title}</p>)}
+        <PlaybookCard eyebrow="Guided Experience" title="Your dashboard tour">
+          <a href="/tutorial">See my saved progress and continue →</a>
           <PlaybookPill>{getContextualHelp("/scholar-athlete-os")}</PlaybookPill>
         </PlaybookCard>
 

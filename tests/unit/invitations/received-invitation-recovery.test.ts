@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 const file=(p:string)=>readFileSync(resolve(process.cwd(),p),"utf8");
 describe("Parent/Guardian invitation recovery",()=>{
  it("Family Step 2 opens the actionable inbox rather than routing back to Family OS",()=>{
-  const source=file("components/guided/RoleJourneyDashboard.tsx");
+  const source=file("lib/tutorial/tutorialEngine.ts");
   expect(source).toContain('"/invitations/received","Review invitations"');
   expect(source).not.toContain('"/family-os","Review access"');
  });

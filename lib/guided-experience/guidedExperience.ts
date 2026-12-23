@@ -37,7 +37,7 @@ export function getRoleTour(role: GuidedRole) {
 
 export function getTourProgress(input: { completedStepIds: string[]; role: GuidedRole }) {
   const steps = getRoleTour(input.role);
-  return Math.round((input.completedStepIds.length / steps.length) * 100);
+  return Math.round((steps.filter(step => input.completedStepIds.includes(step.id)).length / steps.length) * 100);
 }
 
 export function getContextualHelp(pathname: string) {

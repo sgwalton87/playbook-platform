@@ -16,7 +16,7 @@ export function buildLivingScholarExperience(input: {
 } = {}) {
   const name = input.name || "Scholar";
   const courses = input.courses || livingScholarDemoCourses;
-  const trustScore = input.trustScore || 78;
+  const trustScore = input.trustScore ?? 78;
 
   const dna = buildAcademicDNA(courses);
   const compass = buildCompassReport({ courses, trustScore });

@@ -10,7 +10,7 @@ export function generateDemoLearner(input: {
     name: input.name || "Scholar",
     gradeLevel: input.gradeLevel || 10,
     pathway,
-    trustScore: input.trustScore || 78,
+    trustScore: input.trustScore ?? 78,
     courses: [
       { name: "Biology", subject: "science", credits: 10, grade: "A", completed: true },
       { name: "Algebra II", subject: "math", credits: 10, grade: "B", completed: true },
