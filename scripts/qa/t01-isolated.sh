@@ -20,10 +20,45 @@ import assert from 'node:assert/strict';
 import {assertLocalSyntheticAuthTarget as guard} from './candidate/tests/acceptance/helpers/assertLocalSyntheticAuthTarget.mjs';
 const local={PLAYWRIGHT_BASE_URL:'http://127.0.0.1:3000', NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54321', PBOS_ALLOW_SYNTHETIC_AUTH_WRITE:'YES'};
 guard(local);
-for(const k of Object.keys(local)) assert.throws(()=>guard({...local,[k]:undefined}));
-for(const k of ['PLAYWRIGHT_BASE_URL','NEXT_PUBLIC_SUPABASE_URL']){
- for (const v of ['https://example.invalid','https://app.playbookseriesinc.org','http://localhost.invalid']) assert.throws(()=>guard({...local,[k]:v}));
+import {createHash} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
+const {CANDIDATE, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, RUNNER_TEMP} = process.env;
+for (const sha of [CANDIDATE,GITHUB_SHA]) assert.match(sha,/^[a-f0-9]{40}$/);
+assert.match(GITHUB_RUN_ID,/^[1-9][0-9]*$/);
+assert.equal(GITHUB_RUN_ATTEMPT,'1');
+const identity={candidate:CANDIDATE,harness:GITHUB_SHA,run:GITHUB_RUN_ID,attempt:1};
+const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const target_denials = {};
+// Only measure this dry-run fixture. No credentials, network or database access.
+function denial(name, overrides) {
+  const input={...local,...overrides};
+  const journal=[];
+  const snapshot=()=>hash([identity,name,input,journal]);
+  const before=snapshot();
+  assert.throws(()=>{
+    guard(input);
+    journal.push('would-write');
+  }, {message:'Synthetic auth writes require explicit approval and localhost application/database targets.'});
+  const after=snapshot();
+  assert.equal(before,after);
+  assert.equal(journal.length,0);
+  target_denials[name]={denied:true,writes:journal.length,before,after,proof:hash([identity,name,before,after,'denied'])};
 }
+const app='PLAYWRIGHT_BASE_URL', db='NEXT_PUBLIC_SUPABASE_URL';
+denial('missing_config',{[db]:undefined});
+denial('missing_application',{[app]:undefined});
+denial('missing_permission',{PBOS_ALLOW_SYNTHETIC_AUTH_WRITE:undefined});
+for (const key of [app,db]) {
+  const suffix=key===app?'':'_database';
+  denial('unapproved_target'+suffix,{[key]:'https://example.invalid'});
+  denial('production_identity'+suffix,{[key]:'https://app.playbookseriesinc.org'});
+  denial('invalid_localhost'+suffix,{[key]:'http://localhost.invalid'});
+}
+const negative_checks=Object.keys(target_denials).length;
+assert.equal(negative_checks,9);
+writeFileSync(RUNNER_TEMP+'/t01-denials.json',JSON.stringify({
+  ...identity,scope:'pre-start synthetic guard only',negative_checks,target_denials
+}),{flag:'wx',mode:0o600});
 console.log('PASS nine dry denials before startup, no target contacted');
 NODE
 stack="$RUNNER_TEMP/t01-stack"
