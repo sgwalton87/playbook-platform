@@ -8,3 +8,13 @@ The Auth exercise uses the runner's self-hosted Auth image, enables breach check
 On a fresh database the export routes require both a missing-table response and database confirmation before omitting the optional activities source. A permission error, stale schema cache or unavailable confirmation still blocks export. Apply migrations before routes. Revert routes before removing the presence check.
 
 The privacy owner authorized #513 for isolated testing only. The storage exercise uses a random private bucket and simulated records for access, content, shares, processors, backups and identity. It checks readback and peer preservation, rejects missing receipts and models a restore with an in-memory suppression list. It cannot verify external processor deletion, backup expiry or durable restore suppression. Use no real identities or files. The #513 reconciliation code is pinned to 71a4574e636cefa47b0847c54471f706bf6fc169.
+
+## How to interpret the two-learner checks
+
+Playbook Engineering · December 22, 2026
+
+The [isolated workflow](../../.github/workflows/portable-recovery.yml) runs on the designated QA branch. Before recovery changes the second learner's sessions, the [logout check](../../scripts/audits/global-logout.mjs) calls the same global logout helper as the application. It requires two owner sessions before logout and zero afterward, one peer session throughout, both identities and profiles retained, and a successful peer identity read. Anonymous export denial is checked separately. No session identifiers are collected. This checks provider state on the disposable stack only.
+
+The [export check](../../scripts/audits/portable-scope.mjs) checks the Record and learning JSON shapes and matches the exact badge IDs and names to the owner's fixture rows. Matching a learner name alone cannot establish completeness. Other source collections still require inventory-level reconciliation. The storage simulation does not attest to managed backup expiry or processor action.
+
+The focused Vitest checks use fictional data and a simulated Auth callback. Only a successful two-learner workflow run at the reviewed revision can establish the disposable provider result. Neither result grants production or privacy approval.
