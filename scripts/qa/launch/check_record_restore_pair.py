@@ -1,0 +1,189 @@
+"""Read-only T03 recovery receipt companion. It never dispatches or accepts a gate.
+
+Supply the immutable candidate SHA, its explicitly reviewed branch, the
+independent authorization review ID on PR #559, then fresh and legacy run IDs.
+The independently reviewed workflow contract must be the original 69-step T02
+workflow plus exactly the two opt-in historical recovery steps. All evidence is
+bound to the candidate, reviewed before dispatch, and still HOLD.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import re
+import subprocess
+from datetime import datetime, timezone
+
+import check_db_pair as pair
+
+BRANCH = "dot/t03-recovery-dec24"
+REVIEWER = "PlaybookNoReply"
+REVIEWER_ID = 359396399
+PR_NUMBER = 559
+SEED = "Seed historical T03 Record and relationship identifiers before legacy upgrade or after fresh replay"
+RESTORE = "Restore historical T03 Record and relationship snapshot in separate disposable database"
+INPUT_BLOCK = b"""      historical_record_restore:
+        description: Verify synthetic historical Record and private relationship backup restore
+        type: boolean
+        default: false
+"""
+SEED_BLOCK = (f"      - name: {SEED}\n"
+              "        if: github.event_name == 'workflow_dispatch' && inputs.historical_record_restore == true\n"
+              "        run: bash scripts/qa/launch/isolated/record-relationship-hosted.sh seed\n").encode()
+RESTORE_BLOCK = (f"      - name: {RESTORE}\n"
+                 "        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.historical_record_restore == true }}\n"
+                 "        run: bash scripts/qa/launch/isolated/record-relationship-hosted.sh restore\n").encode()
+ANCHORS = (
+    (INPUT_BLOCK, b"      legacy_activities:\n"),
+    (SEED_BLOCK, b"      - name: Upgrade the disposable production-code baseline with four existing patches\n"),
+    (RESTORE_BLOCK, b"      - name: Stop isolated local Supabase\n"),
+)
+MARKER = re.compile(
+    r"\S+Z T03 historical Record and support restore scope passed: "
+    r"candidate=([0-9a-f]{40}) pre_mutation_source=([0-9a-f]{64}) "
+    r"post_mutation_source=([0-9a-f]{64}) restored_target=([0-9a-f]{64})"
+)
+
+
+def original_workflow(source):
+    """Remove only the exact, correctly positioned additions for the old contract."""
+    old = source
+    for block, anchor in ANCHORS:
+        if old.count(block) != 1 or old.count(block + anchor) != 1:
+            raise ValueError("Unexpected T03 workflow placement or condition")
+        old = old.replace(block + anchor, anchor, 1)
+    return old
+
+
+def contract(source):
+    """Recognize only the reviewed T02 contract plus these exact added blocks.
+
+    Keep the existing 458ef1f3/C74 policy untouched; any other workflow edit
+    requires a new contract design and independent review, not a new digest.
+    """
+    base = pair.contract(original_workflow(source), pair.REVIEWED_HEAD)
+    expected = {}
+    for name, legacy_only in base.items():
+        if name == "Upgrade the disposable production-code baseline with four existing patches":
+            expected[SEED] = False
+        if name == "Stop isolated local Supabase":
+            expected[RESTORE] = False
+        expected[name] = legacy_only
+    if len(expected) != 71 or sum(expected.values()) != 4:
+        raise ValueError("Unexpected T03 workflow shape")
+    return expected
+
+
+def digest(source):
+    return hashlib.sha256(source).hexdigest()
+
+
+def approval_body(head, branch, workflow_digest):
+    """Exact affirmative statement for an independent review, not a self-approval."""
+    return (
+        "T03 historical recovery isolated dispatch authorization\n"
+        f"candidate={head}\n"
+        f"branch={branch}\n"
+        f"workflow_sha256={workflow_digest}\n"
+        "historical_record_restore=true\n"
+        "legacy_activities=false,true\n"
+        "I independently inspected this exact candidate and workflow and authorize one "
+        "fresh and one legacy disposable hosted dispatch only. No merge, release, "
+        "production or T03 acceptance is authorized."
+    )
+
+
+def timestamp(value):
+    time = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if time.tzinfo is None:
+        raise ValueError("Missing timestamp zone")
+    return time.astimezone(timezone.utc)
+
+
+def approval(review_id, head, branch, workflow_digest):
+    """Always re-read the independently authored GitHub review by immutable ID.
+
+    A review may be a COMMENTED review on #559: the explicit full candidate
+    and workflow digest in the affirmative body govern this isolated command,
+    not a merge approval for #559's different PR head.
+    """
+    review = pair.get(f"pulls/{PR_NUMBER}/reviews/{review_id}")
+    if (review["id"] != review_id or review["user"]["login"] != REVIEWER
+            or review["user"]["id"] != REVIEWER_ID
+            or review["state"] not in ("COMMENTED", "APPROVED")
+            or review["body"].strip() != approval_body(head, branch, workflow_digest)):
+        raise ValueError("No independently reviewed exact dispatch authorization")
+    timestamp(review["submitted_at"])
+    return review
+
+
+def restore_facts(log, head):
+    matches = [m for line in log.splitlines() if (m := MARKER.fullmatch(line))]
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous recovery marker")
+    candidate, pre, post, restored = matches[0].groups()
+    if candidate != head or pre == post or post != restored:
+        raise ValueError("Unbound or inconsistent recovery digests")
+    return dict(pre_mutation_source=pre, post_mutation_source=post, restored_target=restored)
+
+
+def collect(head, branch, review_id, fresh, legacy):
+    if (not pair.ci.SHA.fullmatch(head) or branch != BRANCH or fresh == legacy
+            or any(type(i) is not int or i < 1 for i in (review_id, fresh, legacy))):
+        raise ValueError("Expected pinned candidate, branch, review and two distinct dispatches")
+    data = pair.get(f"contents/{pair.WORKFLOW}?ref={head}")
+    source = base64.b64decode("".join(data["content"].split()), validate=True)
+    expected = contract(source)
+    fingerprint = digest(source)
+    decision = approval(review_id, head, branch, fingerprint)
+    a, jid1, one = pair.receipt(head, branch, fresh, expected, False)
+    b, jid2, two = pair.receipt(head, branch, legacy, expected, True)
+    if (jid1 == jid2 or a["workflow_id"] != b["workflow_id"]
+            or a["check_suite_id"] == b["check_suite_id"]):
+        raise ValueError("Reused or mismatched workflow evidence")
+    for run, jid, record, legacy_mode in ((a, jid1, one, False), (b, jid2, two, True)):
+        if (run["run_attempt"] != 1 or timestamp(decision["submitted_at"]) >= timestamp(run["created_at"])):
+            record["blockers"].append("dispatch-not-authorized-before-first-attempt")
+        for key in ("actor", "triggering_actor"):
+            if run[key]["login"] == REVIEWER or run[key]["id"] == REVIEWER_ID:
+                record["blockers"].append("reviewer-dispatched-own-approval")
+        # The exact contract requires historical_record_restore==true for
+        # both added steps. Coverage verified each succeeded and the distinct
+        # fresh/legacy condition outcomes; an input flag echoed in text alone
+        # cannot earn credit. Both cleanup steps must also succeed.
+        try:
+            record["digests"] = restore_facts(pair.ci.read(f"actions/jobs/{jid}/logs"), head)
+        except ValueError:
+            record["blockers"].append("missing-or-invalid-recovery-marker")
+        if not record["blockers"]:
+            record["historical_record_restore"] = True
+            record["legacy_activities"] = legacy_mode
+    if not timestamp(a["created_at"]) < timestamp(b["created_at"]):
+        two["blockers"].append("missing-or-reversed-dispatch-order")
+    keys = ("created_at", "id", "head_sha", "head_branch", "event", "path", "workflow_id", "check_suite_id",
+            "run_attempt", "status", "conclusion", "updated_at", "actor", "triggering_actor")
+    for run in (a, b):
+        latest = pair.get(f'actions/runs/{run["id"]}')
+        if any(latest[k] != run[k] for k in keys):
+            raise ValueError("Run changed during inspection")
+    if approval(review_id, head, branch, fingerprint) != decision:
+        raise ValueError("Independent review changed during inspection")
+    return dict(head=head, branch=branch, workflow_sha256=fingerprint,
+                authorization_review=f"https://github.com/{pair.ci.REPO}/pull/{PR_NUMBER}#pullrequestreview-{review_id}",
+                gate="HOLD", evidence_only=True, pair_complete=not (one["blockers"] or two["blockers"]),
+                fresh=one, legacy=two)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("head")
+    parser.add_argument("branch")
+    parser.add_argument("review_id", type=int)
+    parser.add_argument("fresh", type=int)
+    parser.add_argument("legacy", type=int)
+    try:
+        result = collect(**vars(parser.parse_args()))
+    except (KeyError, ValueError, TypeError, AttributeError, OSError, subprocess.SubprocessError) as exc:
+        result = dict(gate="HOLD", evidence_only=True, pair_complete=False, error=type(exc).__name__)
+    print(json.dumps(result, indent=2))
+    raise SystemExit(0 if result["pair_complete"] else 1)

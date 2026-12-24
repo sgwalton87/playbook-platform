@@ -1,0 +1,20 @@
+{
+  "gate": "HOLD",
+  "parent": "06b7176206f4b9fe24b522e2e7e314a6916a3617",
+  "scope": "synthetic offline receipt/authorization tests, no hosted execution",
+  "command": "python3 -B -m unittest test_ci test_db_pair test_record_restore_pair",
+  "passes": 60,
+  "failures": 0,
+  "verifiedDateUtc": "2026-12-24",
+  "workflow_sha256": "f8101ebadeb9449dc703842509e886ba22826d0130eab24acd169a73a8d5bc9d",
+  "notVerified": [
+    "independent exact dispatch authorization",
+    "fresh/legacy hosted recovery receipts",
+    "full candidate acceptance"
+  ],
+  "sha256": {
+    "scripts/qa/launch/check_record_restore_pair.py": "e922c26dd7193b2582c3948e0a7dd8004514fd994644bb6f9a18fef6f38da267",
+    "scripts/qa/launch/test_record_restore_pair.py": "a19295b0ac9a5063d45dff840abfb7e6ec149dfbd63ed67e5b6f768aa7dd805b",
+    "scripts/qa/launch/test_db_pair.py": "765a661c400b90220e228f5e30dadd4e306da033c1617718ba2313d9a90f57fa"
+  }
+}

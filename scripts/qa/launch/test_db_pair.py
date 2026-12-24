@@ -106,6 +106,12 @@ class PairTests(unittest.TestCase):
     def test_reviewed_candidate_contract(self):
         source = (Path(__file__).resolve().parents[3] / pair.WORKFLOW).read_bytes()
         candidate = "458ef1f357715bbda46d11549e49888b54ac6ce1"
+        if hashlib.sha256(source).hexdigest() != pair.REVIEWED_WORKFLOW:
+            # The successor's opt-in T03 steps must not change the legacy pin.
+            import check_record_restore_pair as restore
+            with self.assertRaises(ValueError):
+                pair.contract(source, candidate)
+            source = restore.original_workflow(source)
         steps = pair.contract(source, candidate)
         self.assertEqual((len(steps), sum(steps.values())), (69, 4))
         self.assertFalse(steps[pair.ci.CANARY])
