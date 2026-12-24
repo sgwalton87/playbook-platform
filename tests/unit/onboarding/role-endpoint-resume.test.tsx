@@ -1,7 +1,7 @@
 import { PLAYBOOK_ROLES, PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import StartPage from "@/app/start/page";
 import { getOnboardingSteps } from "@/lib/onboarding/engine";
 
@@ -42,11 +42,14 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
   });
   const receipt = "11111111-1111-4111-8111-111111111111";
   let saved = false;
+  let releaseRead!: () => void;
+  const pendingRead = new Promise<void>(resolve => { releaseRead = resolve; });
   rpc.mockImplementation(async (name, args) => {
     expect(name).toBe("onboarding_safety_choice");
     expect(args.expected_role).toBe(role);
     expect(args.expected_owner).toBe("fixture");
     expect(args.prior_receipt).toBe(args.choice === "read" || !saved ? null : receipt);
+    if (args.choice === "read") await pendingRead;
     if (args.choice === "accept") saved = true;
     return { error: null, data: {role, owner: "fixture", version: args.expected_version,
       at: saved ? "2026-12-24T00:00:00Z" : null, receipt: saved ? receipt : null,
@@ -59,6 +62,12 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
   const finish = () => screen.getByRole("button", { name: "Finish + Create Profile" });
   const consent = () => screen.findByRole("checkbox", { name: /I have read and agree/i });
   const first = render(<StartPage />);
+  await screen.findByText("Checking your saved choice…");
+  expect(first.container.querySelectorAll("datalist")).toHaveLength(0);
+  expect(screen.queryByRole("checkbox", { name: /I have read and agree/i })).toBeNull();
+  expect(finish()).toHaveProperty("disabled", true);
+  expect(submit).not.toHaveBeenCalled();
+  await act(async () => { releaseRead(); });
   const box = await consent();
   expect(box).toHaveProperty("checked", false);
   expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
@@ -83,3 +92,33 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
     expect(options.headers["X-Playbook-Safety-Receipt"]).toBe(receipt);
   }
 }, 10_000);
+
+it("mounts only the suggestions needed by each saved Scholar step", async () => {
+  params.set("first", "1");
+  params.set("role", "scholar");
+  const steps = getOnboardingSteps("scholar");
+  const start = steps.findIndex(step => step.fields.some(field => field.type === "activity-list"));
+  expect(start).toBeGreaterThan(1);
+  from.mockImplementation(() => {
+    const chain = {
+      select: () => chain, eq: () => chain,
+      in: async () => ({ data: [] }),
+      maybeSingle: async () => ({ data: {
+        id: "fixture", role: "scholar", profile_mode: "scholar",
+        onboarding_data: { onboarding_step_index: start },
+      }, error: null }),
+    };
+    return chain;
+  });
+  const { container } = render(<StartPage />);
+  await screen.findByRole("heading", { name: steps[start].title });
+  const lists = () => Array.from(container.querySelectorAll("datalist"), node => node.id).sort();
+  expect(lists()).toEqual(["activity-options"]);
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(lists()).toEqual(["career-options"]);
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(lists()).toEqual(["college-options", "district-options"]);
+  for (const field of container.querySelectorAll<HTMLInputElement>("input[list]")) {
+    expect(field.list?.options.length).toBeGreaterThan(0);
+  }
+});

@@ -500,21 +500,29 @@ function StartContent() {
         <h2 style={formTitle}>{step.title}</h2>
         <p style={formBody}>{step.body}</p>
 
-        <datalist id="college-options">
-          {collegeOptions.map((name) => <option key={name} value={name} />)}
-        </datalist>
+        {step.fields.some(field => field.type === "college" || field.type === "college-list") && (
+          <datalist id="college-options">
+            {collegeOptions.map((name) => <option key={name} value={name} />)}
+          </datalist>
+        )}
 
-        <datalist id="career-options">
-          {careerOptions.map((name) => <option key={name} value={name} />)}
-        </datalist>
+        {step.fields.some(field => field.type === "career") && (
+          <datalist id="career-options">
+            {careerOptions.map((name) => <option key={name} value={name} />)}
+          </datalist>
+        )}
 
-        <datalist id="district-options">
-          {CALIFORNIA_DISTRICTS.map((name) => <option key={name} value={name} />)}
-        </datalist>
+        {step.fields.some(field => field.type === "district") && (
+          <datalist id="district-options">
+            {CALIFORNIA_DISTRICTS.map((name) => <option key={name} value={name} />)}
+          </datalist>
+        )}
 
-        <datalist id="activity-options">
-          {ACTIVITY_OPTIONS.map((name) => <option key={name} value={name} />)}
-        </datalist>
+        {step.fields.some(field => field.type === "activity-list") && (
+          <datalist id="activity-options">
+            {ACTIVITY_OPTIONS.map((name) => <option key={name} value={name} />)}
+          </datalist>
+        )}
 
         <div style={fields}>
           {step.id === "identity" && (
