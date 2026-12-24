@@ -30,19 +30,24 @@ case "$mode" in
     exit "$rc"
   }
   trap cleanup EXIT
+  # The snapshot projection accepts the seeded state: receipt rows and
+  # invalidations may legitimately be absent before the public commands run.
+  pre_mutation_source="$(psql "$LOCAL_DATABASE_URL" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
+  [[ "$pre_mutation_source" =~ ^[0-9a-f]{64}$ ]]
   psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$files/record-relationship-exercise.sql"
   psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$files/record-relationship-check.sql"
-  before="$(psql "$LOCAL_DATABASE_URL" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
-  [[ "$before" =~ ^[0-9a-f]{64}$ ]]
+  post_mutation_source="$(psql "$LOCAL_DATABASE_URL" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
+  [[ "$post_mutation_source" =~ ^[0-9a-f]{64}$ ]]
+  test "$pre_mutation_source" != "$post_mutation_source"
   pg_dump --format=custom --file="$tmp/source.dump" "$LOCAL_DATABASE_URL"
   psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "create database $db template template0"
   created=1
   pg_restore --exit-on-error --single-transaction --dbname="$target" "$tmp/source.dump"
   psql "$target" -X -v ON_ERROR_STOP=1 -f "$files/record-relationship-check.sql"
-  after="$(psql "$target" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
-  [[ "$after" =~ ^[0-9a-f]{64}$ ]]
-  test "$before" = "$after"
-  printf 'T03 historical Record and support restore scope passed: candidate=%s before=%s after=%s\n' "$GITHUB_SHA" "$before" "$after"
+  restored_target="$(psql "$target" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
+  [[ "$restored_target" =~ ^[0-9a-f]{64}$ ]]
+  test "$post_mutation_source" = "$restored_target"
+  printf 'T03 historical Record and support restore scope passed: candidate=%s pre_mutation_source=%s post_mutation_source=%s restored_target=%s\n' "$GITHUB_SHA" "$pre_mutation_source" "$post_mutation_source" "$restored_target"
   ;;
  *) echo "Expected seed or restore" >&2; exit 2;;
 esac
