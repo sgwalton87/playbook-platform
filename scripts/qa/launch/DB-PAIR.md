@@ -58,3 +58,17 @@ and learner helpers are stubs. This does not prove populated historical upgrades
 credentials, private relationships, full Supabase grants/functions, hosted recovery
 or the frozen candidate. The fixture also appears in T19. Reconcile its fingerprint
 before a successor run. Do not overwrite the existing T03 hold or reuse old CI credit.
+
+## Same-title credential recovery · December 24, 2026
+
+From the repository root run `node scripts/qa/launch/isolated/credential-restore.mjs`.
+The [local result](credential-restore-evidence.json) compares loading three credentials
+before and after the visibility and résumé migrations. Each has the same title.
+Two owners share one course. Only one credential is withdrawn in the disposable
+fixture. Its physical row stays intact while that credential, badge and résumé
+proof disappear from owner reads. A new PGlite instance loads the backup and
+rechecks identities, row digests and both owners' access without an owner filter.
+
+Scope is limited to the learning schema through its badge policy, the visibility
+migration and the résumé view. Auth, profiles, reward inputs and store dependencies
+are stand-ins. This provides no hosted, full database or production certification.
