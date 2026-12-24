@@ -1,0 +1,32 @@
+{
+  "gate": "HOLD",
+  "parent": "9d3c85a7dfebbe6cb98e3257036bf80286cc090f",
+  "scope": "synthetic disposable PGlite actual SQL and Request handlers; simulated identity",
+  "command": "node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs",
+  "passed": 3,
+  "failed": 0,
+  "skipped": 0,
+  "verifiedDateUtc": "2026-12-24",
+  "status": "intake revisions unapproved, unverified and non-executable",
+  "notVerified": [
+    "full application build",
+    "browser",
+    "Founder-specific user journey",
+    "hosted schema",
+    "quote approval/authority provisioning",
+    "private counsel template",
+    "send/sign/invoice/payment/activation",
+    "independent review"
+  ],
+  "sha256": {
+    "app/admin/institutional-contracts/DraftRegister.tsx": "2fc59e21834d5d8b687a0db65cd96fa9279c7fae5b5d95078ea67649153c6b88",
+    "app/admin/institutional-contracts/quotes/QuoteRegister.tsx": "80cc7c9c82117742a028f76ea4f8a1c283886517b6c2c55e005d4673ba7e53a5",
+    "app/admin/institutional-contracts/quotes/page.tsx": "cdbc060bebe9b3e40c2a5911adc40cb8daa70d0dd23797c7288e52df6dbca538",
+    "app/api/institutional-contracts/quotes/route.ts": "76d48aa886334f7ff8bd245b4436a9dd6646789286d76be0a01c1018962a6b31",
+    "lib/institutional-contracts/quote-intake.mjs": "567b95af8f7aaa384fa968a41fff65e274eea4eea1e00de6c48b7f361d9c0f2a",
+    "lib/institutional-contracts/quote-intake.d.mts": "3082ec3d2b1359d3deb9d5fcdb7ad1974382b62076061d7bf19dc9577b77442b",
+    "scripts/qa/launch/isolated/institutional-quote-intake.mjs": "b0e1e321b705989185afc9a5832fec0ed9fda581ff936056339614875a7742b6",
+    "supabase/migrations/20261224200000_institutional_quote_intake.sql": "96a5e2b16aaf8f1f4d98f897735b0228445b302979b22de7edf7be1bfb3e2806",
+    "docs/releases/institutional-contract-drafts.md": "af4d8adbe88634dd05f9a2a30b6d037b07d2ae8013a34621889e539705b3bb10"
+  }
+}

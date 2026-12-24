@@ -1,0 +1,54 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {makeQuotePost} from '../../../../lib/institutional-contracts/quote-intake.mjs';
+import {makeDraftPost} from '../../../../lib/institutional-contracts/handler.mjs';
+const operator='00000000-0000-0000-0000-000000000011',other='00000000-0000-0000-0000-000000000012';
+const capability='b'.repeat(64);
+const text='Synthetic fixture only. Reference {{quote_id}} {{quote_version}} {{contract_id}} {{contract_version}} with {{customer_legal_name}}, {{customer_signer_name}}, {{provider_signer_name}}, {{payer_legal_name}} and {{contract_total}}.';
+const digest=createHash('sha256').update(text).digest('hex');
+const draft={templateVersion:'fixture-v1',customer:'Fictional org',customerSignerName:'Fictional signer',customerSignerTitle:'Officer',customerSignerEmail:'signer@example.invalid',customerSignerReviewRef:'review-a',providerSignerName:'Fictional provider',providerSignerTitle:'Officer',providerSignerReviewRef:'review-b',payerLegalName:'Fictional payer',payerContact:'payer@example.invalid',payerReviewRef:'review-c',currency:'USD',licenseCents:101,implementationCents:22,servicesCents:3,discountCents:4,taxCents:1};
+test('operator HTTP intake writes exact private versioned quote draft, never approved or executable',async()=>{
+ const db=new PGlite();
+ try{
+ await db.exec("create role anon;create role authenticated;create schema auth;create table public.profiles(id uuid primary key,role text,is_active boolean);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;");
+ for(const m of ['20261224190000_institutional_contract_drafts.sql','20261224200000_institutional_quote_intake.sql'])await db.exec(await readFile(new URL('../../../../supabase/migrations/'+m,import.meta.url),'utf8'));
+ await db.query("insert into public.profiles values($1,'admin',true),($2,'admin',true)",[operator,other]);
+ await db.query('insert into institutional_contracts.operators values($1)',[operator]);
+ await db.query("insert into institutional_contracts.gate(key_hash) values(sha256(convert_to($1,'UTF8')))",[capability]);
+ await db.query('insert into institutional_contracts.templates(version,body,digest) values($1,$2,$3)',['fixture-v1',text,digest]);
+ const setUser=async id=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated')};
+ const request=(body,path='quotes',origin='https://fixture.invalid')=>new Request('https://fixture.invalid/api/institutional-contracts/'+path,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)});
+ const env={INSTITUTIONAL_CONTRACT_DRAFTS:'enabled',INSTITUTIONAL_CONTRACT_DRAFTS_KEY:capability};
+ const privateResponse=(body,init)=>Response.json(body,{...init,headers:{'cache-control':'no-store'}});
+ const getClient=async()=>({auth:{getUser:async()=>({data:{user:{id:operator}},error:null})},rpc:async(name,{capability,op,p})=>{assert.ok(['institutional_quote_intake_command','institutional_contract_draft_command'].includes(name));return {data:(await db.query('select public.'+name+'($1,$2,$3) as result',[capability,op,p])).rows[0].result,error:null}}});
+ const post=makeQuotePost({getClient,privateResponse,env});
+ const save=(expectedVersion=0,d=draft,id='fixture-quote')=>request({action:'save',quoteId:id,expectedVersion,draft:d});
+ const load=(id='fixture-quote')=>request({action:'load',quoteId:id});
+ await setUser(other);assert.equal((await post(save())).status,403);assert.equal((await post(load())).status,403);
+ await setUser(operator);assert.equal((await makeQuotePost({getClient,privateResponse,env:{}})(save())).status,403);
+ assert.equal((await post(request({action:'load',quoteId:'fixture-quote'},'quotes','https://other.invalid'))).status,403);
+ assert.deepEqual(await (await post(load())).json(),{quoteId:'fixture-quote',quoteVersion:0,status:'not_started'});
+ for(const bad of [{...draft,currency:'EUR'},{...draft,licenseCents:0.5},{...draft,discountCents:999},{...draft,customerSignerReviewRef:''},{...draft,payerContact:'SIGNER@example.invalid'},{...draft,templateVersion:'absent'},{...draft,approved:true},{...draft,customerSignerVerified:true}])assert.equal((await post(save(0,bad))).status,403);
+ const first=await post(save());assert.equal(first.status,200);const r=await first.json();assert.equal(r.quoteVersion,1);assert.equal(r.templateDigest,digest);assert.equal(r.totalCents,123);
+ assert.equal((await post(save())).status,403);assert.equal((await post(save(2))).status,403);
+ const second=await post(save(1,{...draft,licenseCents:102}));assert.equal(second.status,200);assert.equal((await second.json()).quoteVersion,2);
+ assert.equal((await post(save(1))).status,403);
+ const loaded=await (await post(load())).json();assert.equal(loaded.quoteVersion,2);assert.equal(loaded.draft.licenseCents,102);assert.equal(loaded.totalCents,124);
+ const separate=await post(save(0,draft,'another-quote'));assert.equal(separate.status,200);assert.equal((await separate.json()).quoteVersion,1);
+ const render=makeDraftPost({getClient,privateResponse,env});
+ for(const version of [1,2])assert.equal((await render(request({quoteId:'fixture-quote',quoteVersion:version},''))).status,403);
+ assert.equal((await post(request({action:'approve',quoteId:'fixture-quote'}))).status,403);
+ await assert.rejects(()=>db.query('select * from institutional_contracts.quotes'));
+ await db.exec('reset role');
+ const rows=(await db.query("select * from institutional_contracts.quotes where quote_id='fixture-quote' order by quote_version")).rows;
+ assert.equal(rows.length,2);for(const q of rows){assert.equal(q.approved,false);assert.equal(q.current_revision,false);assert.equal(q.snapshot.current,false);assert.equal(q.snapshot.signer.verified,false);assert.equal(q.snapshot.provider_signer.verified,false);assert.equal(q.snapshot.payer.verified,false);assert.equal(q.snapshot.template_digest,digest)}
+ assert.equal(rows[0].snapshot.intake.licenseCents,101);assert.equal((await db.query('select count(*)::int n from institutional_contracts.drafts')).rows[0].n,0);
+ await db.query("update institutional_contracts.quotes set approved=true,current_revision=true where quote_id='fixture-quote' and quote_version=2");
+ await setUser(operator);assert.equal((await post(save(2))).status,403);assert.equal((await post(load())).status,403);
+ await db.exec('reset role');await db.exec("update public.profiles set role='scholar' where id='"+operator+"'");await setUser(operator);assert.equal((await post(save(0,draft,'blocked'))).status,403);
+ await db.exec('reset role');await db.exec("update public.profiles set role='admin',is_active=false where id='"+operator+"'");await setUser(operator);assert.equal((await post(save(0,draft,'blocked'))).status,403);
+ }finally{await db.close()}
+});

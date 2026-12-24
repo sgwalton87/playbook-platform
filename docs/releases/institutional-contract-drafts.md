@@ -6,9 +6,8 @@ The server uses a separate capability digest + explicit operator allowlist +
 current active founder/admin profile. No defaults or seed data exist.
 Only an independently authorized database operator may provision an approved
 quote snapshot with verified institution signer and separate payer. Do not use
-the workshop contact or BILL customer as signer authority. No web route can
-approve, create, revise, execute or send an actual quote or agreement.
-The quote snapshot schema and immutable template are exercised with synthetic fixture content only; authoritative private template provisioning, operator provisioning and approved quote ingestion UI remain to be built and reviewed. The draft command locks the exact current quote while creating a
+the workshop contact or BILL customer as signer authority. No web route can approve, execute or send a quote or agreement. Internal quote draft intake at /admin/institutional-contracts/quotes creates a new immutable revision using exact expected latest version. Every revision is unapproved, non-current for execution, and holds unverified proposed authority references. The separate contract command rejects these drafts. Existing approved/current revisions are not edited or superseded by draft intake. No external action or qualification is inferred from a manual reference.
+The quote snapshot schema and immutable template are exercised with synthetic fixture content only; authoritative private template provisioning, operator provisioning and independent quote approval and verified authority integration remain to be built and reviewed. The draft command locks the exact current quote while creating a
 single immutable draft with digest; repeat requests return the same draft,
 changed/superseded quote or altered terms fail closed. No external scheduling,
 tokens, email, signatures, invoice or payment actions exist.
@@ -21,7 +20,7 @@ general admin UI pending role/authority review. No durable PDF or browser proof
 is claimed. A future clean partner copy requires counsel approval and separate
 versioning; draft never becomes executable.
 
-Standalone synthetic integration: node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs
+Standalone synthetic integration: node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs
 (PGlite disposable DB, real SQL function and HTTP Request handler, simulated
 authenticated identity, no provider or network). Full application build,
 browser usability, production-schema compatibility, hosted signatory proof and
