@@ -1,6 +1,6 @@
 "use client";
 import GalleryPicker from "@/components/feed/GalleryPicker";
-import { canPublishPublicStory } from "@/lib/feed/publication";
+import { canPublishPublicStory, reviewFeedConsent, shareableOwnStories, withdrawFeedConsent } from "@/lib/feed/publication";
 import { LEARNER_ROLES } from "@/lib/auth/learner-authority";
 import { ReportStoryControl } from "@/components/feed/ReportStoryControl";
 import RecordAccomplishmentStories from "@/components/feed/RecordAccomplishmentStories";
@@ -68,6 +68,7 @@ type FeedPost = {
   mediaUrl: string | null;
   mediaType: string | null;
   visibility: TimelineVisibility;
+  shareable: boolean;
   createdAt: string;
   category: Category;
   likes: number;
@@ -128,7 +129,8 @@ async function hydrateFeedRows(page: RawFeedPost[], viewerId: string, ownIdentit
   const rows = readableStories(page, viewerId);
   if (rows.length === 0) return [] as FeedPost[];
   const postIds = rows.map((post) => post.id);
-  const [reactionResult, commentResult] = await Promise.all([
+  const [ownPublic, reactionResult, commentResult] = await Promise.all([
+    shareableOwnStories(rows.filter(p => p.user_id === viewerId && p.visibility === "public").map(p => p.id)),
     supabase.from("feed_post_reactions").select("id,post_id,user_id,reaction").in("post_id", postIds),
     supabase.from("feed_post_comments").select("id,post_id,user_id,body,created_at").in("post_id", postIds).order("created_at", { ascending: true }),
   ]);
@@ -181,6 +183,7 @@ async function hydrateFeedRows(page: RawFeedPost[], viewerId: string, ownIdentit
       mediaUrl: video ? post.media_url : null,
       mediaType: post.media_type || (post.image_url ? "image" : null),
       visibility: post.visibility,
+      shareable: post.user_id !== viewerId || ownPublic.has(post.id),
       createdAt: post.created_at,
       category: categoryFromPostType(post.post_type),
       likes: reaction.count,
@@ -206,6 +209,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   const [userId, setUserId] = useState<string | null>(null);
   const [userIdentity, setUserIdentity] = useState<PublicIdentity | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [reviewedDecision, setReviewedDecision] = useState<string | null>(null);
   const [publicAllowed, setPublicAllowed] = useState(false);
   const [writerProfile, setWriterProfile] = useState(false);
   const [gallery, setGallery] = useState<string[]>([]);
@@ -233,6 +237,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
 
   const load = useCallback(async () => {
     const ticket = ++generation.current;
+    setReviewedDecision(null);
     setError("");
     setLoading(true);
     const { data: authData } = await supabase.auth.getUser();
@@ -307,6 +312,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
 
   const clearRows = useCallback(() => {
     generation.current++;
+    setReviewedDecision(null);
     nextCursor.current = null;
     setRecordListEpoch(current => current + 1);
     setPosts([]);
@@ -364,6 +370,40 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     setPendingPreview(null);
     setPendingMediaKind(null);
     if (fileRef.current) fileRef.current.value = "";
+  }
+
+  async function manageConsent(decision: string | null) {
+    if (!userId || loading || busy) return;
+    const ticket = generation.current;
+    const current = () => ticket === generation.current && !document.hidden;
+    setBusy("consent");
+    setError("");
+    setMessage(decision ? "Withdrawing Feed consent…" : "Checking Feed consent…");
+    try {
+      if (!decision) {
+        const id = await reviewFeedConsent(userId, current);
+        if (!current()) return;
+        setReviewedDecision(id);
+        setMessage(id ? "Review the effect before you withdraw." : "No Feed consent was found for this session. Sign in again if you expected one.");
+        return;
+      }
+      await withdrawFeedConsent(userId, decision, current);
+      if (!current()) return;
+      setMessage("Feed consent withdrawn. Stories covered by it are hidden from other Feed readers. You can still see your own stories.");
+    } catch {
+      if (current()) {
+        setMessage("");
+        setError(decision ? "Withdrawal was not confirmed. Check your account and review Feed consent again." : "Could not check Feed consent. Check your account and try again.");
+      }
+    } finally {
+      if (decision && current()) {
+        setReviewedDecision(null);
+        setPublicAllowed(false);
+        setVisibility("private");
+        clearPendingMedia();
+      }
+      setBusy(null);
+    }
   }
 
   function changeVisibility(next: TimelineVisibility) {
@@ -469,7 +509,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   }
 
   async function sharePost(post: FeedPost) {
-    if (post.visibility !== "public") return;
+    if (post.visibility !== "public" || !post.shareable || (post.userId === userId && !publicAllowed)) return;
     const busyKey = `share:${post.id}`;
     setBusy(busyKey); setError("");
     const url = `${window.location.origin}/story/${post.id}`;
@@ -595,6 +635,14 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
       <div role="status" aria-live="polite" style={status}>{loading ? "Loading…" : message}</div>
       {error && <div role="alert" style={alert}>{error} <button onClick={() => void load()}>Retry</button></div>}
 
+      {userId && !loading && <section aria-label="Public Feed consent">
+        {reviewedDecision ? <>
+          <p id="feed-withdrawal-impact" style={copy}>Withdraw consent for public Feed posts and gallery stories? Other Feed readers will lose access to stories covered by this permission. Your timeline keeps them. This cannot recall copies people already saved.</p>
+          <button type="button" style={secondaryButton} disabled={!!busy} onClick={() => { setReviewedDecision(null); setMessage("Feed consent unchanged."); }}>Keep my settings</button>
+          <button type="button" style={primaryButton} disabled={!!busy} aria-describedby="feed-withdrawal-impact" onClick={() => void manageConsent(reviewedDecision)}>Withdraw Feed consent</button>
+        </> : <button type="button" style={secondaryButton} disabled={!!busy} onClick={() => void manageConsent(null)}>Manage public Feed consent</button>}
+      </section>}
+
       <section style={tabRow} aria-label="Feed views">
         <button onClick={() => setTab("feed")} aria-pressed={tab === "feed"} style={tab === "feed" ? activeTab : tabButton}>Feed</button>
         <button onClick={() => setTab("gallery")} aria-pressed={tab === "gallery"} style={tab === "gallery" ? activeTab : tabButton}>Gallery</button>
@@ -637,7 +685,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
           {!loading && !hasMore && visible.length === 0 ? <PlaybookCard eyebrow="Feed" title="No stories in this category yet"><p style={copy}>Choose another category or publish the first story here.</p></PlaybookCard> :
             <PlaybookGrid min={330}>
               {visible.map((post) => (
-                <PlaybookCard key={post.id} eyebrow={`${post.category} · ${post.role}${post.visibility === "private" ? " · Only me" : ""}`} title={post.title || post.author}>
+                <PlaybookCard key={post.id} eyebrow={`${post.category} · ${post.role}${post.visibility === "private" ? " · Only me" : post.userId === userId && (!publicAllowed || !post.shareable) ? " · Sharing unavailable" : ""}`} title={post.title || post.author}>
                   <div style={authorRow}>
                     <div style={avatar}>{post.avatarUrl ? <Image unoptimized width={48} height={48} src={post.avatarUrl} alt="" style={avatarImage} /> : post.author.slice(0, 1).toUpperCase()}</div>
                     <div><strong style={{ color: "#0F172A" }}>{post.author}</strong>{post.username && <div><Link href={`/u/${post.username}`} style={profileLink}>@{post.username}</Link></div>}<small style={meta}>{new Date(post.createdAt).toLocaleString()}</small></div>
@@ -663,7 +711,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
                   <div style={actions}>
                     <button disabled={busy === post.id} onClick={() => void toggleLike(post)} style={post.liked ? likedButton : secondaryButton}>{post.liked ? "♥" : "♡"} {post.likes}</button>
                     <PlaybookPill>{post.comments.length} comments</PlaybookPill>
-                    {post.visibility === "public" && <button disabled={busy === `share:${post.id}`} onClick={() => void sharePost(post)} style={secondaryButton}>{busy === `share:${post.id}` ? "Sharing…" : "Share"}</button>}
+                    {post.shareable && (post.userId !== userId || publicAllowed) && post.visibility === "public" && <button disabled={busy === `share:${post.id}`} onClick={() => void sharePost(post)} style={secondaryButton}>{busy === `share:${post.id}` ? "Sharing…" : "Share"}</button>}
                     {post.userId === userId && editingPost !== post.id && <button onClick={() => beginPostEdit(post)} disabled={busy !== null} style={textButton}>Edit post</button>}
                     {post.userId === userId && <button onClick={() => void deletePost(post)} disabled={busy === `delete:${post.id}`} style={dangerButton}>{busy === `delete:${post.id}` ? "Deleting…" : "Delete post"}</button>}
                   </div>

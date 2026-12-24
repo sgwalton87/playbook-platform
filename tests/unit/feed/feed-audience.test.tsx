@@ -263,3 +263,61 @@ it("fails closed on an unavailable decision without losing the private composer"
   expect(screen.getByRole("button",{name:"Save only for me"})).toBeTruthy();
   expect(screen.queryByRole("option",{name:"Public"})).toBeNull();
 });
+
+const decisionId = "00000000-0000-4000-8000-000000000007";
+async function openConsent(result: unknown = true) {
+  fake.rpc.mockImplementation(async name => {
+    if (name === "feed_consent_for_withdrawal") return { data: decisionId };
+    if (name === "withdraw_feed_consent") return { data: result };
+    return { data: name === "get_feed_page" ? mixed : name === "can_publish_feed_publicly" ? publicAllowed : [] };
+  });
+  render(<Feed />);
+  fireEvent.click(await screen.findByRole("button", { name: "Manage public Feed consent" }));
+  return screen.findByRole("button", { name: "Withdraw Feed consent" });
+}
+it("explains withdrawal, supports cancel and only withdraws the permission reviewed",async () => {
+  await openConsent();
+  expect(screen.getByText(/cannot recall copies/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Keep my settings"}));
+  expect(fake.rpc.mock.calls.some(([name]) => name === "withdraw_feed_consent")).toBe(false);
+  fireEvent.change(screen.getByPlaceholderText(/Share progress/), {target:{value:"Unsent text"}});
+  fireEvent.change(screen.getByLabelText("Story visibility"), {target:{value:"public"}});
+  fireEvent.click(screen.getByRole("button",{name:"Manage public Feed consent"}));
+  fireEvent.click(await screen.findByRole("button",{name:"Withdraw Feed consent"}));
+  await screen.findByText(/Feed consent withdrawn/);
+  expect(fake.rpc).toHaveBeenCalledWith("withdraw_feed_consent",{expected_owner:"owner",expected_decision:decisionId});
+  expect(screen.getByDisplayValue("Unsent text")).toBeTruthy();
+  expect(screen.queryByRole("option",{name:"Public"})).toBeNull();
+  expect(screen.getByRole("button",{name:"Save only for me"})).toBeTruthy();
+});
+it("does not withdraw after account change",async () => {
+  const confirm = await openConsent();
+  fake.auth.getUser.mockResolvedValue({data:{user:{id:"other"}}});
+  fireEvent.click(confirm);
+  await screen.findByText(/Withdrawal was not confirmed/);
+  expect(fake.rpc.mock.calls.some(([name]) => name === "withdraw_feed_consent")).toBe(false);
+});
+it.each([false,"true",null])("does not claim success for an invalid withdrawal response %s",async result => {
+  fireEvent.click(await openConsent(result));
+  await screen.findByText(/Withdrawal was not confirmed/);
+  expect(screen.queryByText(/Feed consent withdrawn/)).toBeNull();
+  expect(screen.queryByRole("option",{name:"Public"})).toBeNull();
+});
+it("allows withdrawal after publishing eligibility has ended",async () => {
+  publicAllowed = false;
+  fireEvent.click(await openConsent());
+  await screen.findByText(/Feed consent withdrawn/);
+});
+it("offers Share for current stories but not withdrawn history after renewal", async () => {
+  const mine = [row("Old story","public","owner"),row("Current story","public","owner")];
+  fake.rpc.mockImplementation(async name => {
+    if (name === "get_feed_page") return {data:mine};
+    if (name === "my_shareable_feed_stories") return {data:["Current story"]};
+    return {data:name === "can_publish_feed_publicly" ? true : []};
+  });
+  render(<Feed/>);
+  await screen.findByText("Old story");
+  expect(screen.getByText("Current story")).toBeTruthy();
+  expect(screen.getAllByRole("button",{name:"Share"})).toHaveLength(1);
+  expect(screen.getByText(/Sharing unavailable/)).toBeTruthy();
+});

@@ -2,7 +2,26 @@
 import { readFileSync } from "node:fs";
 import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+
+import { reviewFeedConsent, withdrawFeedConsent } from "@/lib/feed/publication";
+
+// A synthetic transport forwards only the two named calls to the actual SQL
+// functions. No hosted auth, PostgREST or network request participates.
+vi.mock("@/lib/supabaseClient", () => ({ supabase: {
+  auth: { getUser: async () => ({data:{user:{id:owner}}}) },
+  async rpc(name: string, args: Record<string,string>) {
+    const statement = name === "feed_consent_for_withdrawal"
+      ? "select public.feed_consent_for_withdrawal(expected_owner => $1) as result"
+      : name === "withdraw_feed_consent"
+        ? "select public.withdraw_feed_consent(expected_owner => $1,expected_decision => $2) as result" : null;
+    if (!statement) throw new Error("Unexpected RPC");
+    const values = [args.expected_owner];
+    if (name === "withdraw_feed_consent") values.push(args.expected_decision);
+    const response = await db.query<{result:unknown}>(statement,values);
+    return {data:response.rows[0].result,error:null};
+  },
+} }));
 
 const db = new PGlite();
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -26,6 +45,7 @@ beforeAll(async () => {
     revoke all on function private.current_user_is_onboarded_learner() from public, anon;
     grant execute on function private.current_user_is_onboarded_learner() to authenticated;
     create table public.feed_posts(id uuid primary key default gen_random_uuid(), user_id uuid, visibility text, moderation_state text default 'visible');
+    alter table public.feed_posts add column created_at timestamptz default now();
     create table storage.objects(bucket_id text, name text);
     create table storage.buckets(id text, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     create function storage.foldername(text) returns text[] language sql as $$ select string_to_array($1,'/') $$;
@@ -40,6 +60,7 @@ beforeAll(async () => {
     create policy avatar_insert on storage.objects for insert to authenticated with check (bucket_id='avatars');
     create policy permissive_legacy_insert on storage.objects for insert to anon with check (true);
   `);
+  await db.exec(sql("202608170093_feed_infinite_scroll"));
   const createPost = sql("202608170087_feed_create_post_authority");
   await db.exec(createPost.slice(createPost.indexOf("create policy feed_posts_insert_owner"), createPost.indexOf("-- Explicit table grants")));
   await db.exec(sql("20261216214000_feed_withdrawal"));
@@ -47,6 +68,7 @@ beforeAll(async () => {
   await db.exec(sql("20261215202000_learner_role_convergence"));
   await db.exec(sql("20261223191500_feed_write_session"));
   await db.exec(sql("20261223192100_feed_public_authority"));
+  await db.exec(sql("20261223201500_feed_consent_withdrawal"));
   await db.query("insert into public.profiles values ($1,true,true),($2,true,true)", [owner, other]);
   await db.query("insert into auth.sessions values ($1,$2,null)", [session,owner]);
   await grantPublic("adult","scholar");
@@ -218,4 +240,88 @@ it.each(["scholar","scholar-athlete","transition-youth"])("applies adult and min
   await login(session);
   await post("public");
   expect(await publicCount()).toBe(1);
+});
+
+async function consent(actor = owner) {
+  return (await db.query<{id:string|null}>("select public.feed_consent_for_withdrawal($1) as id",[actor])).rows[0].id;
+}
+async function withdraw(id:string, actor = owner) {
+  return (await db.query<{ok:boolean}>("select public.withdraw_feed_consent($1,$2) as ok",[actor,id])).rows[0].ok;
+}
+it("only a current owner session can withdraw the reviewed decision, even after losing publishing eligibility",async () => {
+  await revokePublic();
+  await db.exec("update public.profiles set role='scholar',profile_mode=null,is_active=true");
+  await grantPublic("adult","scholar");
+  await login(session);
+  const decision = await consent();
+  if (!decision) throw new Error("Missing synthetic decision");
+  await post("public");
+  expect(await publicCount()).toBe(1);
+  await denied(consent());
+  await denied(withdraw(decision));
+  await login(null);
+  expect(await consent()).toBeNull();
+  expect(await withdraw(decision)).toBe(false);
+  await db.exec("reset role");
+  await db.query("insert into auth.sessions values ($1,$1,null)",[other]);
+  await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:other,session_id:other})]);
+  await db.exec("set role authenticated");
+  expect(await consent()).toBeNull();
+  expect(await withdraw(decision)).toBe(false);
+  expect(await withdraw(decision,other)).toBe(false);
+  await login(session);
+  expect(await withdraw(decision,other)).toBe(false);
+  expect(await publicCount()).toBe(1);
+  await login(session);
+  expect(await withdraw(decision)).toBe(true);
+  expect(await withdraw(decision)).toBe(false);
+  expect(await consent()).toBeNull();
+  expect(await allowed()).toBe(false);
+  await denied(post("public"));
+  await denied(upload("story-images"));
+  await post("private");
+  expect(await publicCount()).toBe(0);
+  await db.exec("reset role");
+  await grantPublic("adult","scholar");
+  expect(await publicCount()).toBe(0);
+  await login(session);
+  expect(await withdraw(decision)).toBe(false);
+  expect(await allowed()).toBe(true);
+  await db.exec("reset role; update public.profiles set is_active=false");
+  await login(session);
+  const renewed = await consent();
+  if (!renewed || renewed === decision) throw new Error("Expected fresh decision");
+  expect(await withdraw(renewed)).toBe(true);
+});
+
+it("connects the Feed client calls to SQL and removes the story on the next anonymous page", async () => {
+  await revokePublic();
+  await db.exec("update public.profiles set is_active=true,role='scholar',profile_mode=null");
+  await grantPublic("adult","scholar");
+  await login(session);
+  await post("public");
+  const page = async () => {
+    await db.exec("reset role; set role anon");
+    return (await db.query<{id:string}>("select id from public.get_feed_page(null,null,20)")).rows;
+  };
+  const publicPage = await page();
+  expect(publicPage).toHaveLength(1);
+  const links = async () => (await db.query<{ids:string[]}>("select public.my_shareable_feed_stories($1) as ids",[[publicPage[0].id]])).rows[0].ids;
+  await denied(links());
+  await login(session);
+  expect(await links()).toEqual([publicPage[0].id]);
+  const id = await reviewFeedConsent(owner, () => true);
+  if (!id) throw new Error("Missing review");
+  await expect(withdrawFeedConsent(owner,id,() => false)).rejects.toThrow(/account changed/);
+  expect(await allowed()).toBe(true);
+  await withdrawFeedConsent(owner,id,() => true);
+  expect(await reviewFeedConsent(owner, () => true)).toBeNull();
+  await expect(withdrawFeedConsent(owner,id,() => true)).rejects.toThrow(/not confirmed/);
+  expect(await links()).toEqual([]);
+  expect(await page()).toHaveLength(0);
+  await db.exec("reset role");
+  await grantPublic("adult","scholar");
+  await login(session);
+  expect(await allowed()).toBe(true);
+  expect(await links()).toEqual([]);
 });
