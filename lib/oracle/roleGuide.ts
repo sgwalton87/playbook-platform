@@ -42,8 +42,23 @@ export function findGuidance(guide: Guide, question: string) {
   const result = (answer: string, href: string, label: string) => ({
     answer, source: guide.paths.includes(href) ? { href, label } : dashboard,
   });
-  if (/\b(dsr|seal(ed)?|signature|verify|verification|accomplishments?|badges?)\b/.test(text)
-      || type === "records" || type === "trust") {
+  // A generic verification question is not permission to assume a record request.
+  const record = /\b(dsr|records?|seal(ed)?|signatures?|accomplishments?|achievements?|badges?)\b/.test(text);
+  const verification = /\b(verify|verified|verifying|verification)\b/.test(text);
+  if (!record && (/\btrust (score|level|rating|evidence)\b/.test(text) ||
+      (/\b(compass|recommendations?)\b/.test(text) && /\b(evidence|trust|score|reasoning)\b/.test(text)))) {
+    const explanation = "A measured zero is a score. A missing score means there isn’t enough information. I can’t see or confirm your score.";
+    return guide.learner && guide.paths.includes("/compass")
+      ? result(explanation + " In Compass, open “Why this recommendation?” to check the evidence.", "/compass", "Compass")
+      : { answer: explanation + " Return to your dashboard for the tools available to your role.", source: dashboard };
+  }
+  if (!record && verification && /\b(account|e-?mail|profile|identity|role|sign[ -]?in)\b/.test(text)) {
+    return {
+      answer: "I can’t verify your account or check its approval status. Return to your dashboard to review setup. Keep sign-in codes private.",
+      source: dashboard,
+    };
+  }
+  if (record) {
     if (!guide.learner) return {
       answer: "For a scholar’s record, ask them to share a copy. Supervisors should use their own invitation to review the assigned entry. I can’t check another person’s status.",
       source: dashboard,
@@ -69,6 +84,8 @@ export function findGuidance(guide: Guide, question: string) {
     if (guide.paths.includes("/academic-readiness"))
       return result("Review available planning tools in Academic Readiness. I haven’t checked any student’s grades.", "/academic-readiness", "Academic Readiness");
   }
+  if (verification || type === "trust")
+    return { answer: "Do you mean account verification, a trust score or a Digital Scholar Record™? Ask about one of these without adding personal details.", source: dashboard };
   if (/\b(messages?|inbox)\b/.test(text))
     return result("Open your inbox to review conversations. I haven’t read any messages.", "/messages", "Messages");
   return { answer: "I couldn’t match that question to a guide for your role. Try asking about messages or public news.", source: dashboard };

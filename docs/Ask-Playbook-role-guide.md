@@ -1,6 +1,6 @@
 # Ask Playbook with AI off
 
-Playbook Engineering and the knowledge and privacy owner maintain this guidance. Updated December 23, 2026.
+Playbook Engineering and the knowledge and privacy owner maintain this guidance. Updated December 24, 2026.
 
 ## Purpose
 
@@ -11,6 +11,10 @@ Help someone find the right tool without guessing their progress or looking up p
 The [guide](../lib/oracle/roleGuide.ts) uses fixed answers and [role navigation](../lib/navigation/roleNavigation.ts). The page rechecks the signed-in user and their own profile before answering. Active public accounts need completed onboarding and a canonical stored role. Only a stored operator role opens an operator guide. The [learner role list](../lib/auth/learner-authority.ts) limits the DSR shortcut. Each destination remains responsible for enforcing access.
 
 The page does not send the question to a service, put it in a URL, or save it in local storage. It clears guidance on account changes and when leaving the page. No document retrieval, model, personal scores, approval or posting permission is provided. A supervisor uses the invitation for their assigned entry. For an unrecognized question, the guide offers a route back to the role dashboard.
+
+## Verification questions
+
+The guide distinguishes account setup, recommendation evidence and Digital Scholar Record™ requests. If someone asks only how to verify, the guide asks which topic they mean. Account questions lead back to the current dashboard. A typed trust score is never treated as evidence. Only learners with Compass in their navigation get the Compass handoff for trust questions. See [Compass guidance](./ENGINEERING/COMPASS_GUIDANCE_EVIDENCE.md) for the distinction between a measured zero and missing information.
 
 ## Evidence and limits
 

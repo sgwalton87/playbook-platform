@@ -119,3 +119,37 @@ it("keeps missing grades, scholarship eligibility and unsupported requests uncer
   expect(findGuidance(guide, "scholarships").answer).toContain("can’t confirm");
   expect(findGuidance(guide, "What is my bank balance?").answer).toContain("couldn’t match");
 });
+
+it.each(homes)("separates trust evidence, account checks and DSR requests for %s", (role, home) => {
+  const guide = guideFor(profile(role))!;
+  const learner = ["scholar", "scholar-athlete", "transition-youth"].includes(role);
+  for (const prompt of ["Why is my trust score zero?", "Is my trust score missing?", "What evidence supports my Compass recommendation?"]) {
+    const result = findGuidance(guide, prompt);
+    expect(result.source.href).toBe(learner ? "/compass" : home);
+    expect(result.answer).toContain("zero");
+    expect(result.answer).toContain("missing");
+    expect(result.answer).not.toMatch(/%|seal|signature/i);
+  }
+  for (const prompt of ["How do I verify my email?", "Is my account verified?", "Check my role verification"]) {
+    const result = findGuidance(guide, prompt);
+    expect(result.source.href).toBe(home);
+    expect(result.answer).toContain("account");
+    expect(result.answer).not.toMatch(/seal|signature/i);
+  }
+  expect(findGuidance(guide, "How do I verify my scholarship achievement in my DSR?").source.href)
+    .toBe(learner ? "/record" : home);
+  expect(findGuidance(guide, "How do I verify?").answer).toMatch(/which|specify|mean/i);
+});
+
+it("uses the latest role for a trust question and never treats the typed value as a score", async () => {
+  render(<Home />);
+  const input = await screen.findByRole("textbox");
+  auth.profile.mockResolvedValue({ data: profile("family") });
+  fireEvent.change(input, { target: { value: "My trust score is 40%. Verify this." } });
+  fireEvent.click(screen.getByText("Find guidance"));
+  expect(await screen.findByText(/^Open /)).toHaveProperty("pathname", "/family-os");
+  expect(screen.getByText(/missing/i).textContent).toContain("zero");
+  expect(document.body.textContent).not.toMatch(/40%|Playbook seal/);
+  expect(document.querySelector('a[href="/compass"],a[href="/record"]')).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
