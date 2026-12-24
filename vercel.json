@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "dot/t03-recovery-dec24": false,
       "qa/combined-559-dec22": false,
       "qa/integrate-record-ci-4916": false,
       "qa/gallery-confirm-458ef1f3": false,

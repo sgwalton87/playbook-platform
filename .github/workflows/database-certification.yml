@@ -11,6 +11,10 @@ on:
       - "tests/unit/public-profile/**"
   workflow_dispatch:
     inputs:
+      historical_record_restore:
+        description: Verify synthetic historical Record and private relationship backup restore
+        type: boolean
+        default: false
       legacy_activities:
         description: Rehearse the December 20 legacy activity schema on disposable localhost
         type: boolean
@@ -114,6 +118,9 @@ jobs:
           done
           echo "Unable to provision PostgreSQL client." >&2
           exit 1
+      - name: Seed historical T03 Record and relationship identifiers before legacy upgrade or after fresh replay
+        if: github.event_name == 'workflow_dispatch' && inputs.historical_record_restore == true
+        run: bash scripts/qa/launch/isolated/record-relationship-hosted.sh seed
       - name: Upgrade the disposable production-code baseline with four existing patches
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
         run: |
@@ -429,6 +436,9 @@ jobs:
       - name: Certify governed Mentor validation commands
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/mentor_validation_command_preflight.sql
+      - name: Restore historical T03 Record and relationship snapshot in separate disposable database
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.historical_record_restore == true }}
+        run: bash scripts/qa/launch/isolated/record-relationship-hosted.sh restore
       - name: Stop isolated local Supabase
         if: always()
         run: supabase stop --no-backup
