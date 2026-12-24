@@ -3,14 +3,19 @@ import {cleanup, fireEvent, render, screen, within} from "@testing-library/react
 import {afterEach, expect, it, vi} from "vitest";
 import TranscriptPage from "@/app/transcript/page";
 
-const state=vi.hoisted(()=>({fail:"",activities:[] as Record<string, unknown>[],router:{replace:vi.fn()}}));
+const state=vi.hoisted(()=>({fail:"",activityLimit:100,failSecond:false,activities:[] as Record<string, unknown>[],router:{replace:vi.fn()}}));
 vi.mock("next/navigation",()=>({useRouter:()=>state.router,usePathname:()=>"/transcript"}));
 vi.mock("@/lib/supabaseClient",()=>({supabase:{
   auth:{getUser:async()=>({data:{user:{id:"owner"}}})},
   from(table:string) {
     const read=()=>table===state.fail ? {data:null,error:{message:"private failure"}} :
       {data:table==="profiles"?{id:"owner"}:table==="student_activities"?state.activities:[],error:null};
-    const q={select:()=>q,eq:()=>q,single:read,order:read,...read()};
+    const q={select:()=>q,eq:()=>q,single:read,order:()=>q,range:(start:number)=>{
+      const result=read();
+      if(table==="student_activities" && start && state.failSecond) return {data:null,error:{code:"partial"}};
+      if(!Array.isArray(result.data)) return result;
+      return {...result,data:result.data.slice(start,start+state.activityLimit),count:result.data.length};
+    },...read()};
     return q;
   }
 }}));
@@ -20,7 +25,7 @@ vi.mock("@react-pdf/renderer", () => ({
   Document:"article", Page:"section", View:"div", Text:({children}:React.PropsWithChildren) => <p>{children}</p>, Font:{register:vi.fn()},
   renderToBuffer:(doc:React.ReactElement) => doc,
 }));
-afterEach(()=>{state.fail="";state.activities=[];cleanup()});
+afterEach(()=>{state.fail="";state.activityLimit=100;state.failSecond=false;state.activities=[];cleanup()});
 it.each(["profiles","ag_progress","learning_credentials","student_activities"])("never prints a partial record when %s fails",async table=>{
   state.fail=table;
   render(<TranscriptPage/>);
@@ -67,4 +72,17 @@ it("keeps missing activity hours separate from a reported zero in the table and 
   expect(preview.getByText(/Hours pending.*Hours not reported/)).toBeTruthy();
   expect(preview.getByText(/Reported zero.*0 hours/)).toBeTruthy();
   expect(preview.getByText(/Legacy activity.*12\.5 hours/)).toBeTruthy();
+});
+
+it("shows later activity pages and refuses incomplete refreshes", async () => {
+  state.activityLimit=1;
+  state.activities=[{id:"a",activity_name:"First activity"},{id:"b",activity_name:"Later activity"}];
+  state.failSecond=true;
+  render(<TranscriptPage/>);
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Save or print")).toBeNull();
+  state.failSecond=false;
+  fireEvent.click(screen.getByText("Retry loading transcript"));
+  expect(await screen.findByText("Later activity")).toBeTruthy();
+  expect(screen.getByText("First activity")).toBeTruthy();
 });

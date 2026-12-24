@@ -1,3 +1,4 @@
+import { transcriptRows } from "@/lib/scholar/transcriptRows";
 import { requireUser } from "@/lib/supabase/server";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { buildScholarRecord } from "@/lib/scholar/record";
@@ -23,9 +24,12 @@ export async function POST(request:Request) {
   try {
     const [profile, progress, credentials, sourceActivities] = await Promise.all([
       supabase.from("profiles").select("*").eq("id",user.id).single(),
-      supabase.from("ag_progress").select("*").eq("user_id",user.id).order("updated_at",{ascending:false}),
-      supabase.from("learning_credentials").select("credential_name,course_slug,issued_at").eq("user_id",user.id),
-      supabase.from("student_activities").select("*").eq("student_id",user.id),
+      transcriptRows((first, last) => supabase.from("ag_progress").select("*", {count:"exact"}).eq("user_id",user.id).order("updated_at",{ascending:false})
+        .order("id").range(first, last)),
+      transcriptRows((first, last) => supabase.from("learning_credentials").select("id,credential_name,course_slug,issued_at", {count:"exact"}).eq("user_id",user.id)
+        .order("id").range(first, last)),
+      transcriptRows((first, last) => supabase.from("student_activities").select("*", {count:"exact"}).eq("student_id",user.id)
+        .order("id").range(first, last)),
     ]);
     let activities = sourceActivities.error ? null : sourceActivities.data;
     if (sourceActivities.error?.code === "PGRST205") {

@@ -1,4 +1,5 @@
 "use client";
+import { transcriptRows } from "@/lib/scholar/transcriptRows";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -33,11 +34,15 @@ export default function TranscriptPage() {
       if (attempt !== generation.current) return;
       if (error) throw new Error();
       if (!u.user) { router.replace("/login"); return; }
+      const learnerId = u.user.id;
       const results = await Promise.all([
         supabase.from("profiles").select("*").eq("id", u.user.id).single(),
-        supabase.from("ag_progress").select("*").eq("user_id", u.user.id).order("updated_at", { ascending: false }),
-        supabase.from("learning_credentials").select("id,course_slug,credential_name,issued_at,evidence").eq("user_id", u.user.id),
-        supabase.from("student_activities").select("*").eq("student_id", u.user.id),
+        transcriptRows((first, last) => supabase.from("ag_progress").select("*", {count:"exact"}).eq("user_id", learnerId).order("updated_at", { ascending: false })
+          .order("id").range(first, last)),
+        transcriptRows((first, last) => supabase.from("learning_credentials").select("id,course_slug,credential_name,issued_at,evidence", {count:"exact"}).eq("user_id", learnerId)
+          .order("id").range(first, last)),
+        transcriptRows((first, last) => supabase.from("student_activities").select("*", {count:"exact"}).eq("student_id", learnerId)
+          .order("id").range(first, last)),
       ]);
       if (attempt !== generation.current) return;
       if (results.some(result => result.error || result.data == null)) throw new Error();
