@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./RecordStart.module.css";
 import type { Entry } from "@/lib/playbook-record/supervisor-proof";
 type Item = {
@@ -55,10 +55,38 @@ export default function SealPanel({ owner }: { owner: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
+  const inFlight = useRef<object | null>(null);
+  useEffect(() => {
+    function leave() {
+      inFlight.current = null;
+      setBusy(false);
+      setItems([]);
+      setSources([]);
+      setMessage("Choose Check signatures to reload without sending an email.");
+    }
+    function visibility() {
+      if (document.hidden) leave();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) leave();
+    }
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      inFlight.current = null;
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, []);
   async function refresh(input?: object) {
-    if (inFlight.current) return;
-    inFlight.current = true;
+    if (inFlight.current || document.hidden) return;
+    const request = {};
+    inFlight.current = request;
+    // Discard old digests and form consent before requesting current status.
+    setItems([]);
+    setSources([]);
     setBusy(true);
     setMessage("");
     let confirmation = "";
@@ -66,6 +94,7 @@ export default function SealPanel({ owner }: { owner: string }) {
       if (input) {
         const matching = "action" in input;
         const result = await requestSeal({ owner, action: "invite", ...input });
+        if (inFlight.current !== request) return;
         if (matching ? result?.matched !== true : result?.sent !== true)
           throw new Error();
         confirmation = matching ? "Match found." : "Request sent.";
@@ -74,6 +103,7 @@ export default function SealPanel({ owner }: { owner: string }) {
         owner,
         action: "list",
       });
+      if (inFlight.current !== request) return;
       if (
         !Array.isArray(next) ||
         !Array.isArray(unassigned) ||
@@ -97,8 +127,7 @@ export default function SealPanel({ owner }: { owner: string }) {
               : "Add an activity or accomplishment first.",
       );
     } catch (error) {
-      setSources([]);
-      setItems([]);
+      if (inFlight.current !== request) return;
       const detail = error instanceof Error ? error.message : "";
       const recovery = "Choose Check signatures to reload without sending an email.";
       if (confirmation) {
@@ -120,8 +149,10 @@ export default function SealPanel({ owner }: { owner: string }) {
         setMessage(reason + recovery);
       }
     } finally {
-      inFlight.current = false;
-      setBusy(false);
+      if (inFlight.current === request) {
+        inFlight.current = null;
+        setBusy(false);
+      }
     }
   }
   const verified = items.filter((x) => x.status === "verified");

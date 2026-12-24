@@ -1,6 +1,18 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import Verify from "@/app/record/verify/page";
+
+const auth = vi.hoisted(() => ({
+  change: vi.fn(),
+  unsubscribe: vi.fn(),
+}));
+vi.mock("@/lib/supabaseClient", () => ({
+  supabase: { auth: { onAuthStateChange: (change: typeof auth.change) => {
+    auth.change = change;
+    change("INITIAL_SESSION", { user: { id: "original" } });
+    return { data: { subscription: { unsubscribe: auth.unsubscribe } } };
+  } } },
+}));
 
 const link = "#invite=" + "x".repeat(43);
 const api = vi.fn();
@@ -99,4 +111,61 @@ it("keeps raw errors off the review screen", async () => {
   start();
   await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Review unavailable"));
   expect(screen.queryByText(/internal details/)).toBeNull();
+});
+
+it.each(["SIGNED_OUT", "SIGNED_IN", "USER_UPDATED"])("clears the review and signature on %s", async (event) => {
+  api.mockResolvedValueOnce(Response.json(review));
+  await prepare();
+  act(() => auth.change(event, event === "SIGNED_OUT" ? null : { user: { id: "other" } }));
+  expect(screen.queryByText("Test Learner")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a same-account token refresh and removes the listener on exit", async () => {
+  api.mockResolvedValueOnce(Response.json(review));
+  await prepare();
+  act(() => auth.change("TOKEN_REFRESHED", { user: { id: "original" } }));
+  expect(screen.getByText("Reading club")).toBeTruthy();
+  auth.unsubscribe.mockClear();
+  cleanup();
+  expect(auth.unsubscribe).toHaveBeenCalledTimes(1);
+});
+
+it("does not revive a hidden review from history or reuse the signature", async () => {
+  api.mockResolvedValueOnce(Response.json(review)).mockResolvedValueOnce(Response.json(review));
+  await prepare();
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  expect(screen.queryByText("Reading club")).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText("Review entry"));
+  await screen.findByText("Reading club");
+  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("");
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+});
+
+it("drops the first response even when the same invitation is reopened", async () => {
+  let finish!: (response: Response) => void;
+  api.mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve; }))
+    .mockResolvedValueOnce(Response.json({ ...review, entry: { ...review.entry, title: "Current activity" } }));
+  start();
+  fireEvent(window, new Event("pagehide"));
+  fireEvent.click(screen.getByText("Review entry"));
+  await screen.findByText("Current activity");
+  await act(async () => finish(Response.json(review)));
+  expect(screen.queryByText("Reading club")).toBeNull();
+  expect(screen.getByText("Current activity")).toBeTruthy();
+});
+
+it("does not show a former signer's acknowledgment or resend after switching accounts", async () => {
+  let finish!: (response: Response) => void;
+  api.mockResolvedValueOnce(Response.json(review))
+    .mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve; }));
+  fireEvent.click(await prepare());
+  act(() => auth.change("SIGNED_OUT", null));
+  await act(async () => finish(Response.json({ recorded: true })));
+  expect(screen.queryByText(/has been recorded/)).toBeNull();
+  expect(screen.getByText(/before signing again/)).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(2);
 });

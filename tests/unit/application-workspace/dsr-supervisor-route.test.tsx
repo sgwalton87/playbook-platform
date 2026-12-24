@@ -7,6 +7,9 @@ import { prepareSupervisorEmail, type Assignment } from "@/lib/playbook-record/s
 const fake = vi.hoisted(() => ({
   auth: vi.fn(), exchange: vi.fn(), mail: vi.fn(), origin: "https://school.example.invalid",
 }));
+vi.mock("@/lib/supabaseClient", () => ({
+  supabase: { auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }) } },
+}));
 vi.mock("@/lib/supabase/server", () => ({ requireUser: fake.auth }));
 vi.mock("@/lib/auth/learner-authority", () => ({ requireLearnerAuthority: vi.fn() }));
 vi.mock("@/lib/playbook-record/seal-store", () => ({

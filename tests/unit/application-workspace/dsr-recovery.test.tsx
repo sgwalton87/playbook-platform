@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import SealPanel from "@/components/playbook-record/SealPanel";
 
@@ -99,4 +99,60 @@ it("includes only a verified digest and removes the seal form on a failed refres
   fireEvent.click(screen.getByText("Check signatures"));
   expect(await screen.findByText(/Status unavailable/)).toBeTruthy();
   expect(screen.queryByText("Seal and open my DSR")).toBeNull();
+});
+
+const signed = () => Response.json({
+  items: [{ ...ready, status: "verified", digest: "f".repeat(64) }], unassigned: [],
+});
+
+it("removes a previously verified entry immediately during a status check", async () => {
+  let finish!: (response: Response) => void;
+  api.mockResolvedValueOnce(signed()).mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+  open();
+  await screen.findByText("Seal and open my DSR");
+  fireEvent.click(screen.getByText("Check signatures"));
+  expect(screen.queryByText("Seal and open my DSR")).toBeNull();
+  expect(document.querySelector('input[name="include"]')).toBeNull();
+  finish(list());
+  expect(await screen.findByText("Needs verification")).toBeTruthy();
+});
+
+it("clears consent and signature forms on page exit and requires a fresh status check", async () => {
+  api.mockResolvedValueOnce(list()).mockResolvedValueOnce(list());
+  open();
+  await screen.findByText("Request signature");
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent(window, new Event("pagehide"));
+  expect(screen.queryByText("Reading club")).toBeNull();
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  fireEvent.click(screen.getByText("Check signatures"));
+  await screen.findByText("Request signature");
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  expect(actions()).toEqual(["list", "list"]);
+});
+
+it("ignores late verified results after the scholar has left", async () => {
+  let finish!: (response: Response) => void;
+  api.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+  open();
+  await waitFor(() => expect(actions()).toEqual(["list"]));
+  fireEvent(window, new Event("pagehide"));
+  await act(async () => finish(signed()));
+  expect(screen.queryByText("Seal and open my DSR")).toBeNull();
+  expect(screen.queryByText("Reading club")).toBeNull();
+});
+
+it("does not continue or resend an interrupted invite and offers a status check", async () => {
+  let finish!: (response: Response) => void;
+  api.mockResolvedValueOnce(list())
+    .mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(list({ ...ready, status: "pending" }));
+  await invite();
+  fireEvent(window, new Event("pagehide"));
+  await act(async () => finish(Response.json({ sent: true })));
+  expect(actions()).toEqual(["list", "invite"]);
+  expect(screen.getByText(/Check signatures to reload/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Check signatures"));
+  expect(await screen.findByText("Waiting for signature")).toBeTruthy();
+  expect(actions()).toEqual(["list", "invite", "list"]);
 });

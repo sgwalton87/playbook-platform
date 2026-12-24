@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { EntryCard, requestSeal } from "@/components/playbook-record/SealPanel";
+import { supabase } from "@/lib/supabaseClient";
 import type { Entry } from "@/lib/playbook-record/supervisor-proof";
 import styles from "@/components/playbook-record/RecordStart.module.css";
 type Review = { entry: Entry; signer: string; digest: string };
@@ -24,21 +25,55 @@ export default function Verify() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const pending = useRef(false);
+  const pending = useRef<{ signing: boolean } | null>(null);
   const invitation = useRef<string | null>(null);
   useEffect(() => {
-    function reset() {
+    let viewer: string | null | undefined;
+    function clearReview(changedLink = false) {
+      if (!changedLink && !invitation.current) return;
+      const interrupted = pending.current?.signing;
+      pending.current = null;
       invitation.current = null;
+      setBusy(false);
       setReview(undefined);
       setDone(false);
-      setMessage("Invitation changed. Review the new entry before signing.");
+      setMessage(interrupted
+        ? "We couldn’t confirm your decision. Check with the scholar before signing again."
+        : changedLink
+          ? "Invitation changed. Review the new entry before signing."
+          : "For privacy, review the entry again with your invited account.");
     }
-    window.addEventListener("hashchange", reset);
-    return () => window.removeEventListener("hashchange", reset);
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const next = session?.user.id ?? null;
+      if (event === "SIGNED_OUT" || event === "USER_UPDATED" ||
+          event === "PASSWORD_RECOVERY" || next !== viewer) clearReview();
+      viewer = next;
+    });
+    const changed = () => clearReview(true);
+    const leave = () => clearReview();
+    function visibility() {
+      if (document.hidden) leave();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) leave();
+    }
+    window.addEventListener("hashchange", changed);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      pending.current = null;
+      invitation.current = null;
+      data.subscription.unsubscribe();
+      window.removeEventListener("hashchange", changed);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, []);
 
   async function submit(form?: FormData) {
-    if (pending.current || done) return;
+    if (pending.current || done || document.hidden) return;
     const token = currentInvitation();
     if (!token || !/^[\w-]{43}$/.test(token) ||
         (form && (!review || invitation.current !== token))) {
@@ -51,7 +86,11 @@ export default function Verify() {
       setMessage("Choose a decision, type your name exactly as shown and confirm your authorization.");
       return;
     }
-    pending.current = true;
+    // The same link may be reopened before an older response arrives.
+    const request = { signing: Boolean(form) };
+    pending.current = request;
+    const current = () => pending.current === request && !document.hidden &&
+      invitation.current === token && currentInvitation() === token;
     invitation.current = token;
     setBusy(true);
     setMessage("");
@@ -59,7 +98,7 @@ export default function Verify() {
       if (!form) {
         const result = await requestSeal({ action: "open", token });
         if (!validReview(result)) throw new Error();
-        if (invitation.current === token && currentInvitation() === token) setReview(result);
+        if (current()) setReview(result);
         return;
       }
       const result = await requestSeal({
@@ -71,7 +110,7 @@ export default function Verify() {
         confirm: form.has("confirm"),
       });
       if (result?.recorded !== true) throw new Error();
-      if (invitation.current !== token || currentInvitation() !== token) return;
+      if (!current()) return;
       setReview(undefined);
       setDone(true);
       setMessage("Your decision has been recorded. You may close this page.");
@@ -82,7 +121,7 @@ export default function Verify() {
         setMessage("Your decision has been recorded. Close this page to clear the invitation.");
       }
     } catch (error) {
-      if (invitation.current !== token || currentInvitation() !== token) return;
+      if (!current()) return;
       setReview(undefined);
       const detail = error instanceof Error ? error.message : "";
       if (/^(Sign in with|Check the invited account)/.test(detail)) {
@@ -95,8 +134,10 @@ export default function Verify() {
           : "Review unavailable. Reopen your invitation or ask the scholar to check its status.");
       }
     } finally {
-      pending.current = false;
-      setBusy(false);
+      if (pending.current === request) {
+        pending.current = null;
+        setBusy(false);
+      }
     }
   }
   return (
