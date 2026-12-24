@@ -1,17 +1,20 @@
 // @vitest-environment node
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { requireUser } from "@/lib/supabase/server";
+import { GET, POST } from "@/app/api/record/summary/route";
+
+vi.mock("@/lib/supabase/server", () => ({requireUser:vi.fn()}));
 
 const sql = (name: string) => readFileSync("supabase/migrations/" + name + ".sql", "utf8");
-it("enforces owner access, records a single consented change and preserves claim withdrawals", async () => {
-  const db = new PGlite();
-  const [owner, other, mentor, record, key, achievement, claim] = [1,2,3,4,5,6,7].map(n => "00000000-0000-0000-0000-00000000000" + n);
-  const as = (actor: string) => db.exec("reset role; set test.uid='" + actor + "'; set test.session='" + actor + "'; set role authenticated;");
-  const correct = (text: string | null, consent = true, id = key, revision = "2020-01-01") =>
-    db.query("select public.correct_record_summary($1,$2,$3,$4,$5)", [record, revision, id, text, consent]);
-  const read = () => db.query("select summary from playbook_records");
-  try {
+const [owner, other, mentor, record, key, achievement, claim] = [1,2,3,4,5,6,7].map(n => "00000000-0000-0000-0000-00000000000" + n);
+async function signIn(db:PGlite, actor:string, session=actor) {
+  await db.exec("reset role");
+  await db.query("select set_config('test.uid',$1,false),set_config('test.session',$2,false)",[actor,session]);
+  await db.exec("set role authenticated");
+}
+async function setup(db:PGlite) {
     await db.exec(`create role anon; create role authenticated; create schema auth; create schema private;
       grant usage on schema auth,private to authenticated;
       create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
@@ -30,13 +33,115 @@ it("enforces owner access, records a single consented change and preserves claim
     await db.exec(sql("20261214210000_current_achievement_evidence").split("create policy no_self")[0]);
     await db.exec(sql("20261217015500_private_feed_session_revocation").split("-- Compose")[0]);
     await db.exec(sql("20261223170500_record_session_boundary"));
+    await db.exec(sql("20261223171000_record_summary_read"));
     await db.exec(`insert into playbook_records(id,profile_id,updated_at) values ('${record}','${owner}','2020-01-01');
       insert into achievements(id,record_id,title) values ('${achievement}','${record}','Reading');
       grant select,update on playbook_records to authenticated;
       grant select on achievements to authenticated;
       grant select,insert,update,delete on verifications to authenticated;`);
+}
+
+// Replace HTTP transport and identity lookup only. Exercise the application
+// handlers, learner check and SQL functions with the caller's database role.
+function recordClient(db: PGlite, actor: string) {
+  const client = {
+    from(table: string) {
+      expect(table).toBe("profiles");
+      return {select: () => ({eq: (field: string, id: string) => ({
+        maybeSingle: async () => {
+          expect([field,id]).toEqual(["id",actor]);
+          const rows = await db.query("select role,profile_mode,onboarding_completed from profiles where id=auth.uid() and id=$1", [id]);
+          return {data:rows.rows[0]};
+        },
+      })})};
+    },
+    async rpc(name: string, args: Record<string,unknown>) {
+      try {
+        if (name === "read_record_summary") {
+          const result = await db.query("select id,summary,updated_at::text from public.read_record_summary($1)",[args.expected_owner]);
+          return {data:result.rows};
+        }
+        expect(name).toBe("correct_record_summary");
+        const result = await db.query("select public.correct_record_summary($1,$2,$3,$4,$5)",
+          [args.target,args.revision,args.request_key,args.proposed,args.consent]);
+        return {data:result.rows};
+      } catch (error) {
+        if (!(error instanceof Error) || !("code" in error)) throw error;
+        return {error};
+      }
+    },
+  };
+  vi.mocked(requireUser).mockResolvedValue({user:{id:actor},supabase:client} as unknown as Awaited<ReturnType<typeof requireUser>>);
+  const request = (body?: object) => new Request("https://fixture.invalid/api/record/summary", {
+    headers:{"x-record-owner":actor,"Content-Type":"application/json"},
+    method:body?"POST":"GET",body:JSON.stringify(body),
+  });
+  return {read:()=>GET(request()), save:(body:object)=>POST(request(body))};
+}
+
+it("denies a stale tab, then saves once after a fresh session without exposing another learner's Record", async () => {
+  const db = new PGlite();
+  try {
+    await setup(db);
+    await db.exec("grant select (id,role,profile_mode,onboarding_completed) on profiles to authenticated");
+    await signIn(db, owner);
+    const page = recordClient(db,owner);
+    const first = await page.read();
+    expect(first.status).toBe(200);
+    const original = (await first.json()).record;
+    expect(original).toEqual({id:record,revision:expect.any(String),summary:null});
+    const change = {...original,summary:"Study ecology",consent:true,requestId:key};
+    await db.exec("reset role; update auth.sessions set not_after=now(); set role authenticated");
+    const denied = await page.read();
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({});
+    expect((await page.save(change)).status).toBe(403);
+    await db.exec("reset role");
+    expect((await db.query("select actor from private.record_summary_receipts")).rows).toEqual([]);
+    await db.query("insert into auth.sessions values ($1,$2,null)",[claim,owner]);
+    await signIn(db,owner,claim);
+    const fresh = recordClient(db,owner);
+    expect((await (await fresh.read()).json()).record).toEqual(original);
+    expect((await fresh.save(change)).status).toBe(200);
+    expect((await fresh.save(change)).status).toBe(200);
+    const saved = (await (await fresh.read()).json()).record;
+    expect(saved).toEqual({id:record,summary:change.summary,revision:expect.any(String)});
+    expect(saved.revision).not.toBe(original.revision);
+    expect((await fresh.save({...change,requestId:other,summary:"Stale"})).status).toBe(409);
+    expect((await fresh.save({...change,requestId:other,revision:saved.revision,reflection:"private"})).status).toBe(400);
+    await db.exec("reset role");
+    await db.query("insert into auth.sessions values ($1,$2,null)",[achievement,other]);
+    await signIn(db,other,achievement);
+    const peer = recordClient(db,other);
+    const empty = await peer.read();
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({record:null});
+    expect((await peer.save({...change,revision:saved.revision,requestId:other})).status).toBe(403);
+    await signIn(db,owner,claim);
+    expect((await (await recordClient(db,owner).read()).json()).record).toEqual(saved);
+    await db.exec("reset role");
+    expect((await db.query("select actor from private.record_summary_receipts")).rows).toEqual([{actor:owner}]);
+  } finally { vi.resetAllMocks(); await db.close(); }
+}, 30000);
+
+it("enforces owner access, records a single consented change and preserves claim withdrawals", async () => {
+  const db = new PGlite();
+  const as = (actor:string) => signIn(db,actor);
+  const correct = (text: string | null, consent = true, id = key, revision = "2020-01-01") =>
+    db.query("select public.correct_record_summary($1,$2,$3,$4,$5)", [record, revision, id, text, consent]);
+  const read = () => db.query("select summary from playbook_records");
+  try {
+    await setup(db);
+    const summary = (expected = owner) => db.query("select * from public.read_record_summary($1)", [expected]);
+    await db.exec("set role anon");
+    await expect(summary()).rejects.toMatchObject({code:"42501"});
+    await as(other);
+    expect((await summary(other)).rows).toEqual([]);
+    await as(mentor);
+    await expect(summary(mentor)).rejects.toMatchObject({code:"42501"});
     for (const actor of [other, mentor]) {
       await as(actor);
+      await expect(summary()).rejects.toMatchObject({code:"42501"});
       expect((await read()).rows).toEqual([]);
       expect((await db.query("update playbook_records set summary='wrong' returning id")).rows).toEqual([]);
       await expect(correct("wrong")).rejects.toThrow();
@@ -65,13 +170,16 @@ it("enforces owner access, records a single consented change and preserves claim
     ]) {
       await db.exec(deny);
       expect((await read()).rows,deny).toEqual([]);
+      await expect(summary()).rejects.toMatchObject({code:"42501"});
       await expect(correct("Denied")).rejects.toMatchObject({code:"42501"});
       await unchanged();
     }
     await db.exec("reset role; update profiles set is_active=true");
     await as(owner);
+    expect((await summary()).rows).toEqual([{id:record,summary:null,updated_at:expect.any(Date)}]);
     await correct("First");
     await correct("First");
+    expect((await summary()).rows).toEqual([{id:record,summary:"First",updated_at:expect.any(Date)}]);
     await expect(correct("Altered")).rejects.toThrow("Request conflict");
     await expect(correct("Stale", true, other)).rejects.toThrow("Revision conflict");
     expect((await read()).rows).toEqual([{ summary: "First" }]);

@@ -15,10 +15,9 @@ async function handle(request: Request, write: boolean) {
     return reply(403);
   }
   if (!write) {
-    const { data, error } = await supabase.from("playbook_records")
-      .select("id,summary,updated_at").eq("profile_id", user.id)
-      .eq("status", "active").is("deleted_at", null).limit(2);
-    if (error || !data) return reply(503);
+    const { data, error } = await supabase.rpc("read_record_summary", { expected_owner: user.id });
+    if (error?.code === "42501") return reply(403);
+    if (error || !Array.isArray(data)) return reply(503);
     try {
       await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
     } catch {
