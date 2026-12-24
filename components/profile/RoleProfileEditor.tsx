@@ -5,6 +5,7 @@ import { stableProfileSnapshot } from "@/lib/onboarding/stableSnapshot";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import MyAgreements from "@/components/profile/MyAgreements";
 import SportPositionField from "@/components/profile/SportPositionField";
 import AuthorizedAdminAccess from "@/components/profile/AuthorizedAdminAccess";
 import BrandPartnerLogoControl from "@/components/profile/BrandPartnerLogoControl";
@@ -51,7 +52,7 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
         .select("id,editor_revision,role,profile_mode,first_name,last_name,full_name,bio,onboarding_data")
         .eq("id", auth.user.id).single();
       if (!active) return;
-      if (error || !p) { setNotice("Your profile could not be loaded."); setPending(false); return; }
+      if (error || !p || p.id !== auth.user.id) { setNotice("Your profile could not be loaded."); setPending(false); return; }
       let canonical: PlaybookRole;
       try { canonical = requirePlaybookRole(p.profile_mode || p.role); }
       catch { setNotice("Your registered pathway needs verification. Please contact Playbook support."); setPending(false); return; }
@@ -182,6 +183,8 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
         <h1 style={{ marginBottom: 8, fontSize: "clamp(30px, 5vw, 48px)", lineHeight: 1.1 }}>{PLAYBOOK_ROLES[role].osLabel} · {mode === "athlete" ? "Athlete & Recruiting Profile" : "My Profile"}</h1>
         <p style={{ lineHeight: 1.6, marginBottom: 0 }}>Update the same information you entered during onboarding. Background answers stay private; public visibility is managed separately.</p>
       </header>
+      {mode === "standard" && <MyAgreements key={JSON.stringify([profile.id, role, profile.editor_revision])}
+        owner={profile.id} role={role} locked={dirty || saving} />}
       {mode === "standard" && role === "brand-partner" && (
         <aside aria-label="Company branding and partner sharing" style={{border:"2px solid #F97316",background:"#FFF7ED",borderRadius:16,padding:20,marginBottom:20,color:"#431407"}}>
           <h2 style={{margin:"0 0 8px",fontSize:22}}>Your company logo and partnership branding</h2>
