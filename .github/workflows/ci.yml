@@ -32,6 +32,11 @@ jobs:
         run: npm audit --audit-level=high
 
   validate:
+    # Use inert loopback values for this build only. See T02 isolation notes.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-inert-browser-fixture
+      NEXT_TELEMETRY_DISABLED: "1"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -48,8 +53,16 @@ jobs:
         run: npm run lint
       - name: PBOS Audit Control
         run: npm run pbos:audit
+      - name: Install Chromium for Compass withdrawal proof
+        run: npx --no-install playwright install --with-deps chromium
       - name: Test
-        run: npm test
+        env:
+          M19_BROWSER_PROOF: "1"
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/t02-vitest.json"
+          npm test -- --maxWorkers=2 --reporter=default --reporter=json --outputFile.json="$report"
+          node scripts/qa/verify-ci-report.mjs "$report"
       - name: Build
         run: npm run build
 
