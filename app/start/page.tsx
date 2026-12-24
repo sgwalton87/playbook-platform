@@ -22,6 +22,12 @@ export default function StartPage() {
   );
 }
 
+// A restored draft can still carry the index from the beginning of this session.
+// Compare the current navigation position as well as the answers.
+function draftKey(answers: Record<string, unknown>, position: number) {
+  return JSON.stringify({ ...answers, onboarding_step_index: position });
+}
+
 function StartContent() {
   const router = useRouter();
   const params = useSearchParams();
@@ -153,10 +159,11 @@ function StartContent() {
       const onboarding = safeProfile.onboarding_data || {};
       setProfile(safeProfile);
       const resume = Number(onboarding.onboarding_step_index);
-      setStepIndex(Number.isInteger(resume) && resume >= 0 && resume < steps.length ? resume : 0);
+      const position = Number.isInteger(resume) && resume >= 0 && resume < steps.length ? resume : 0;
+      setStepIndex(position);
 
       const initialForm = createInitialOnboardingData(safeProfile);
-      lastSavedFormRef.current = JSON.stringify(initialForm);
+      lastSavedFormRef.current = draftKey(initialForm, position);
       setForm(initialForm);
       onboardingLoadedRef.current = true;
     }
@@ -216,7 +223,7 @@ function StartContent() {
     update("avatar_url", data.publicUrl);
     try {
       await persist(false, { avatar_url: data.publicUrl });
-      lastSavedFormRef.current = JSON.stringify({ ...form, avatar_url: data.publicUrl });
+      lastSavedFormRef.current = draftKey({ ...form, avatar_url: data.publicUrl }, stepIndex);
       setAutosaveStatus("saved");
     } catch (saveError) {
       setAutosaveStatus("error");
@@ -243,7 +250,7 @@ function StartContent() {
       role,
       data: requiresSafety && prepareRoleRecord
         ? { ...nextForm, community_safety_agreed: true } : nextForm,
-      stepIndex: Number(nextForm.onboarding_step_index ?? stepIndex),
+      stepIndex: Number(override.onboarding_step_index ?? stepIndex),
       complete,
     });
 
@@ -285,7 +292,7 @@ function StartContent() {
   useEffect(() => {
     if (!onboardingLoadedRef.current || !user?.id || creating || created) return;
 
-    const serialized = JSON.stringify(form);
+    const serialized = draftKey(form, stepIndex);
     if (serialized === lastSavedFormRef.current) return;
 
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
@@ -343,12 +350,13 @@ function StartContent() {
           return;
         }
       }
+      const destinationStep = Math.min(stepIndex + 1, steps.length - 1);
       await persist(false, {
-        onboarding_step_index: Math.min(stepIndex + 1, steps.length - 1),
+        onboarding_step_index: destinationStep,
         ...(requiresSafety ? { community_safety_agreed: true } : {}),
       });
       draftSaved = true;
-      lastSavedFormRef.current = JSON.stringify(form);
+      lastSavedFormRef.current = draftKey(form, destinationStep);
       setAutosaveStatus("saved");
 
       // Supporter addresses remain private planning data. Invitations require a
@@ -386,7 +394,7 @@ function StartContent() {
         return;
       }
 
-      setStepIndex((i) => i + 1);
+      setStepIndex(destinationStep);
     } catch (error) {
       setCreating(false);
       setAutosaveStatus(draftSaved ? "saved" : "error");
@@ -543,7 +551,8 @@ function StartContent() {
 
         <div style={actions}>
           {stepIndex > 0 && (
-            <button style={secondary} disabled={saving} onClick={() => {
+            <button style={secondary} disabled={saving || creating || created} onClick={() => {
+              setAutosaveStatus("idle");
               setReview(null);
               setChecked(false);
               setStepIndex((i) => i - 1);

@@ -257,3 +257,68 @@ it.each([
   expect(from).not.toHaveBeenCalledWith("onboarding_options");
   expect(rpc.mock.calls.every(([, args]) => args.choice === "read")).toBe(true);
 });
+
+function resumeFixture(start: number) {
+  params.set("first", "1");
+  params.set("role", "scholar");
+  let saved = { onboarding_step_index: start, full_name: "Fixture Scholar" };
+  const upsert = vi.fn(async ({ onboarding_data }: { onboarding_data: typeof saved }) => {
+    saved = onboarding_data;
+    return { error: null };
+  });
+  from.mockImplementation(() => {
+    const chain = {
+      select: () => chain, eq: () => chain, upsert,
+      maybeSingle: async () => ({ data: {
+        id: "fixture", role: "scholar", profile_mode: "scholar", onboarding_data: saved,
+      }, error: null }),
+    };
+    return chain;
+  });
+  return { upsert, position: () => saved.onboarding_step_index };
+}
+
+it("remembers Back without requiring an answer change and resumes on the displayed step", async () => {
+  const steps = getOnboardingSteps("scholar");
+  const start = steps.findIndex(step => step.id === "scholar-activities");
+  const fixture = resumeFixture(start);
+  const first = render(<StartPage />);
+  await screen.findByRole("heading", { name: steps[start].title });
+  expect(fixture.upsert).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(fixture.position()).toBe(start - 1), { timeout: 2200 });
+  expect(fixture.upsert).toHaveBeenCalledTimes(1);
+  first.unmount();
+  render(<StartPage />);
+  await screen.findByRole("heading", { name: steps[start - 1].title });
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it("keeps both final saves on the agreement step when activation fails after navigation", async () => {
+  const steps = getOnboardingSteps("scholar");
+  const final = steps.length - 1;
+  const fixture = resumeFixture(final - 1);
+  const receipt = "11111111-1111-4111-8111-111111111111";
+  let accepted = false;
+  rpc.mockImplementation(async (_, args) => {
+    if (args.choice === "accept") accepted = true;
+    return { error: null, data: {
+      role: "scholar", owner: "fixture", version: args.expected_version,
+      at: accepted ? "2026-12-24T00:00:00Z" : null, receipt: accepted ? receipt : null,
+      decision: accepted ? "accept" : "review",
+    }};
+  });
+  const submit = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "Fixture unavailable" }) });
+  vi.stubGlobal("fetch", submit);
+  const first = render(<StartPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /Next Play/ }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /I have read and agree/i }));
+  fireEvent.click(screen.getByRole("button", { name: /Finish/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Fixture unavailable");
+  expect(fixture.upsert.mock.calls.map(([p]) => p.onboarding_data.onboarding_step_index)).toEqual([final, final, final]);
+  expect(router.replace).not.toHaveBeenCalled();
+  first.unmount();
+  render(<StartPage />);
+  expect(await screen.findByRole("checkbox", { name: /I have read and agree/i })).toHaveProperty("checked", true);
+  expect(submit).toHaveBeenCalledTimes(1);
+});
