@@ -36,7 +36,7 @@ beforeEach(() => {
     disconnect() { more = undefined; }
   });
   fake.auth.getUser.mockResolvedValue({data:{user:{id:"owner"}}});
-  fake.rpc.mockImplementation(async name => ({data:name === "get_feed_page" ? mixed : name === "can_publish_feed_publicly" ? publicAllowed : []}));
+  fake.rpc.mockImplementation(async name => ({data:name === "get_feed_page" ? mixed : name === "current_public_feed_ids" ? ["Public"] : name === "can_publish_feed_publicly" ? publicAllowed : []}));
   fake.from.mockImplementation(() => {
     const query = {
       select: () => query, eq: () => query, like: () => query, order: () => query,
@@ -320,4 +320,40 @@ it("offers Share for current stories but not withdrawn history after renewal", a
   expect(screen.getByText("Current story")).toBeTruthy();
   expect(screen.getAllByRole("button",{name:"Share"})).toHaveLength(1);
   expect(screen.getByText(/Sharing unavailable/)).toBeTruthy();
+});
+
+it("removes withdrawn public stories from open Feed and News pages while preserving private work",async()=>{
+  vi.useFakeTimers();
+  try {
+    const fakeRows=[row("Public","public"),row("Own draft","private","owner")];
+    let approved=true;
+    fake.rpc.mockImplementation(async name=>({data:name==="get_feed_page"?fakeRows:
+      name==="current_public_feed_ids"&&approved?["Public"]:[]}));
+    render(<><Feed/><PublicFeed/></>);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+    expect(screen.getAllByText("Public").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Own draft")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText(/Share progress/),{target:{value:"Still working"}});
+    approved=false;
+    await act(async()=>{await vi.advanceTimersByTimeAsync(25000);});
+    expect(screen.queryByText("Public")).toBeNull();
+    expect(screen.getByText("Own draft")).toBeTruthy();
+    expect(screen.getByDisplayValue("Still working")).toBeTruthy();
+  } finally {vi.useRealTimers();}
+});
+
+it("renders only the matching video route, never a legacy poster or another story URL",async()=>{
+  const id="00000000-0000-4000-8000-000000000002";
+  const url="/api/social/media/"+id;
+  const item={...row(id,"public"),media_type:"video",media_url:url,image_url:"https://example.invalid/legacy.jpg"};
+  fake.rpc.mockImplementation(async name=>({data:name==="get_feed_page"?[item]:name==="current_public_feed_ids"?[id]:[]}));
+  const view=render(<PublicFeed/>);
+  const video=await screen.findByLabelText("Published Playbook story video");
+  expect(video.getAttribute("src")).toBe(url);
+  expect(view.container.innerHTML).not.toContain("example.invalid");
+  view.unmount();
+  item.media_url=url+"-other";
+  render(<PublicFeed/>);
+  await screen.findByTestId("public-news-post");
+  expect(screen.queryByLabelText("Published Playbook story video")).toBeNull();
 });

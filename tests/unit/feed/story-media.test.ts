@@ -3,9 +3,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/social/media/[id]/route";
 
 vi.mock("server-only", () => ({}));
-const { row } = vi.hoisted(() => ({row: vi.fn()}));
+const { row, rpc } = vi.hoisted(() => ({row: vi.fn(), rpc: vi.fn()}));
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: async () => ({
+    rpc,
     from: () => ({select() {return this;}, eq() {return this;}, maybeSingle: row}),
   }),
 }));
@@ -27,6 +28,7 @@ it.each(["image","video"])("rechecks each %s read before accessing private stora
   row.mockResolvedValueOnce({data:{user_id:owner,media_type:kind,[kind==="video"?"media_url":"image_url"]:url}})
      .mockResolvedValueOnce({data:null})
      .mockResolvedValueOnce({error:{message:"offline"}});
+  rpc.mockResolvedValue({data:true});
   const first=await get("bytes=0-2");
   expect(first.status).toBe(206);
   expect(first.headers.get("cache-control")).toContain("no-store");
@@ -50,4 +52,49 @@ it("never reads storage for a mismatched object or invalid range", async () => {
   expect((await get()).status).toBe(404);
   expect((await get("bytes=1-2,4-6")).status).toBe(404);
   expect(storage).not.toHaveBeenCalled();
+});
+
+it.each([false,null,"true"])("refuses invalid public permission %s before storage",async data=>{
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.invalid");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY","synthetic");
+  const storage=vi.fn();
+  vi.stubGlobal("fetch",storage);
+  row.mockResolvedValue({data:{user_id:owner,media_type:"image",image_url:url}});
+  rpc.mockResolvedValue({data});
+  expect((await get()).status).toBe(404);
+  expect(rpc).toHaveBeenCalledWith("is_public_feed_story",{story_id:id,expected_author:owner});
+  expect(storage).not.toHaveBeenCalled();
+});
+
+it.each(["withdrawn","offline","aborted"])("cancels an unreleased range when access changes during storage lookup: %s",async reason=>{
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.invalid");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY","synthetic");
+  const controller=new AbortController();
+  const cancel=vi.fn();
+  row.mockResolvedValue({data:{user_id:owner,media_type:"image",image_url:url}});
+  rpc.mockResolvedValueOnce({data:true});
+  if(reason==="offline") rpc.mockRejectedValueOnce(new Error("offline"));
+  else rpc.mockResolvedValueOnce({data:reason==="aborted"});
+  vi.stubGlobal("fetch",async ()=>{
+    if(reason==="aborted") controller.abort();
+    return new Response(new ReadableStream({cancel}),{status:206,headers:{
+      "Content-Type":"image/png","Content-Range":"bytes 0-2/10",
+    }});
+  });
+  const response=await GET(new Request("https://example.invalid"+url,{
+    signal:controller.signal,headers:{range:"bytes=0-2"},
+  }),{params:Promise.resolve({id})});
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(response.status).toBe(404);
+  expect(response.headers.has("content-range")).toBe(false);
+  expect(await response.text()).toBe("");
+});
+
+it("does no work for an already abandoned request",async()=>{
+  const controller=new AbortController();
+  controller.abort();
+  const response=await GET(new Request("https://example.invalid"+url,{signal:controller.signal}),{params:Promise.resolve({id})});
+  expect(response.status).toBe(404);
+  expect(row).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
 });

@@ -1,5 +1,6 @@
 "use client";
 import { pageEnd, readableStories } from "@/lib/feed/audience";
+import { publicStoryIds, storyMediaPath, usePublicStoryRefresh } from "@/lib/feed/usePublicStoryRefresh";
 import { useFeedBoundary } from "@/lib/feed/useFeedBoundary";
 
 import Image from "next/image";
@@ -58,6 +59,8 @@ async function fetchPublicPage(cursor: FeedCursor | null) {
 }
 
 async function hydratePublicRows(rows: RawPublicPost[]) {
+  const current = await publicStoryIds(rows.map(post => post.id));
+  rows = rows.filter(post => current.has(post.id));
   const authors = new Map<string, { name: string; role: string }>();
   for (const requestedIds of chunkFeedIds(rows.map((post) => post.user_id))) {
     const identityResult = await supabase.rpc("get_public_member_identities", { requested_ids: requestedIds });
@@ -78,8 +81,8 @@ async function hydratePublicRows(rows: RawPublicPost[]) {
       id: post.id,
       title: post.title || null,
       body: post.body || "",
-      imageUrl: video ? null : (post.image_url || post.media_url || null),
-      mediaUrl: video ? post.media_url : null,
+      imageUrl: video ? null : (post.media_type === "image" ? storyMediaPath(post.id,post.image_url) : null),
+      mediaUrl: video ? storyMediaPath(post.id,post.media_url) : null,
       mediaType: post.media_type || (post.image_url ? "image" : null),
       createdAt: post.created_at,
       author: author.name,
@@ -136,6 +139,9 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     void loadFirstPage();
   }, [loadFirstPage]);
   useFeedBoundary(clearRows, reload, resetViewer);
+  usePublicStoryRefresh(posts.map(post => post.id), lost => {
+    setPosts(previous => previous.filter(post => !lost.has(post.id)));
+  });
 
   const loadMore = useCallback(async () => {
     if (!hasMore || loadingMore || !nextCursor.current) return;

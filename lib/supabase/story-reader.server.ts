@@ -12,7 +12,7 @@ const headers = {
 const deny = () => new Response(null, { status: 404, headers });
 
 export async function readVisibleStory(id: string, range: string | null, signal: AbortSignal) {
-  if (!uuid.test(id)) return deny();
+  if (signal.aborted || !uuid.test(id)) return deny();
   try {
     const db = await createServerSupabaseClient();
     // Use the viewer's RLS boundary even for byte ranges. Owner access to a
@@ -30,6 +30,18 @@ export async function readVisibleStory(id: string, range: string | null, signal:
     if (!base || !key) return deny();
     const bucket = video ? "story-videos" : "story-images";
     if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) return deny();
+    const stillPublic = async () => {
+      if (signal.aborted) return false;
+      try {
+        const result = await db.rpc("is_public_feed_story", {
+          story_id: id, expected_author: post.user_id,
+        });
+        return !signal.aborted && !result.error && result.data === true;
+      } catch {
+        return false;
+      }
+    };
+    if (!(await stillPublic())) return deny();
     // Fixed bucket and UUID components only. Never follow redirects with the
     // server credential and never return a reusable storage URL to the caller.
     const upstream = await fetch(new URL("/storage/v1/object/authenticated/" + bucket + "/" + post.user_id + "/feed/" + id, base), {
@@ -38,7 +50,9 @@ export async function readVisibleStory(id: string, range: string | null, signal:
     });
     const mime = upstream.headers.get("content-type")?.split(";")[0] ?? "";
     const allowed = video ? ["video/mp4","video/webm","video/quicktime"] : ["image/jpeg","image/png","image/webp"];
-    if (![200, 206].includes(upstream.status) || !allowed.includes(mime)) {
+    // A withdrawal or block can commit while Storage is preparing the response.
+    // Cancel unopened bytes on any failure before handing the stream to Next.
+    if (![200, 206].includes(upstream.status) || !allowed.includes(mime) || !(await stillPublic())) {
       await upstream.body?.cancel();
       return deny();
     }

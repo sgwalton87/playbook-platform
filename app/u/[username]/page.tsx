@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublicStoryRefresh } from "@/lib/feed/usePublicStoryRefresh";
 import { profileStories, type ProfileStory } from "@/lib/feed/profile-stories";
 import GalleryPicker from "@/components/feed/GalleryPicker";
 import { canPublishPublicStory, confirmPublicWriter } from "@/lib/feed/publication";
@@ -133,6 +134,11 @@ function ProfileView({username, markOwner, refresh}: {
   const [tab,setTab]=useState<"feed"|"gallery">("feed");
   const [uploading,setUploading]=useState(false);
 
+  usePublicStoryRefresh(posts.map(post=>post.id),lost=>{
+    setPosts(previous=>previous.filter(post=>!lost.has(post.id)));
+    if(lightbox && lost.has(lightbox.slice("/api/social/media/".length)))setLightbox(null);
+  });
+  const invalidateStories=useCallback(()=>{storyRequest.current++;},[]);
   const reloadStories=useCallback(async (id:string,viewer:string)=>{
     const ticket=++storyRequest.current;
     setLightbox(null);
@@ -192,8 +198,8 @@ function ProfileView({username, markOwner, refresh}: {
     })().catch(()=>{
       if(active){setProfile(null);setLoading(false);}
     });
-    return ()=>{active=false;storyRequest.current++;};
-  },[username,markOwner,reloadStories]);
+    return ()=>{active=false;invalidateStories();};
+  },[username,markOwner,reloadStories,invalidateStories]);
 
   useEffect(()=>{
     if(!profile?.id)return;

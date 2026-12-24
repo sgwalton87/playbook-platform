@@ -69,6 +69,7 @@ beforeAll(async () => {
   await db.exec(sql("20261223191500_feed_write_session"));
   await db.exec(sql("20261223192100_feed_public_authority"));
   await db.exec(sql("20261223201500_feed_consent_withdrawal"));
+  await db.exec(sql("20261223211700_public_story_read"));
   await db.query("insert into public.profiles values ($1,true,true),($2,true,true)", [owner, other]);
   await db.query("insert into auth.sessions values ($1,$2,null)", [session,owner]);
   await grantPublic("adult","scholar");
@@ -324,4 +325,41 @@ it("connects the Feed client calls to SQL and removes the story on the next anon
   await login(session);
   expect(await allowed()).toBe(true);
   expect(await links()).toEqual([]);
+});
+
+it("separates owner history from a public link for the owner, a peer and anonymous readers",async () => {
+  await revokePublic();
+  await db.exec("update public.profiles set is_active=true,role='scholar',profile_mode=null");
+  await grantPublic("adult","scholar");
+  await login(session);
+  const story = (await db.query<{id:string}>("insert into public.feed_posts(user_id,visibility) values ($1,'public') returning id",[owner])).rows[0].id;
+  const visible = async (author = owner) => (await db.query<{ok:boolean}>(
+    "select public.is_public_feed_story($1,$2) as ok",[story,author])).rows[0].ok;
+  const batch = async () => (await db.query<{ids:string[]}>("select public.current_public_feed_ids($1) as ids",[[story]])).rows[0].ids;
+  const decision = await consent();
+  if (!decision) throw new Error("Missing synthetic decision");
+  expect(await batch()).toEqual([story]);
+  expect(await visible()).toBe(true);
+  expect(await visible(other)).toBe(false);
+  await db.exec("reset role; set role anon");
+  expect(await visible()).toBe(true);
+  await db.exec("reset role; update public.feed_posts set moderation_state='hidden'; set role anon");
+  expect(await visible()).toBe(false);
+  await db.exec("reset role");
+  await db.query("update public.feed_posts set moderation_state='visible' where id=$1",[story]);
+  await db.query("insert into auth.sessions values ($1,$1,null) on conflict do nothing",[other]);
+  await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:other,session_id:other})]);
+  await db.exec("set role authenticated");
+  expect(await visible()).toBe(true);
+  await login(session);
+  expect(await withdraw(decision)).toBe(true);
+  expect((await db.query("select id from public.feed_posts where id=$1",[story])).rows).toHaveLength(1);
+  expect(await visible()).toBe(false);
+  expect(await batch()).toEqual([]);
+  await db.exec("reset role; set role anon");
+  expect(await visible()).toBe(false);
+  await db.exec("reset role");
+  await grantPublic("adult","scholar");
+  await login(session);
+  expect(await visible()).toBe(false);
 });

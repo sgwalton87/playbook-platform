@@ -5,6 +5,7 @@ import { LEARNER_ROLES } from "@/lib/auth/learner-authority";
 import { ReportStoryControl } from "@/components/feed/ReportStoryControl";
 import RecordAccomplishmentStories from "@/components/feed/RecordAccomplishmentStories";
 import { pageEnd, readableStories } from "@/lib/feed/audience";
+import { publicStoryIds, storyMediaPath, usePublicStoryRefresh } from "@/lib/feed/usePublicStoryRefresh";
 import { useFeedBoundary } from "@/lib/feed/useFeedBoundary";
 
 import { uploadStoryMedia } from "@/lib/supabase/story-upload";
@@ -179,8 +180,8 @@ async function hydrateFeedRows(page: RawFeedPost[], viewerId: string, ownIdentit
       role: label(identity?.role),
       title: post.title || null,
       body: post.body || "",
-      imageUrl: video ? null : (post.image_url || post.media_url || null),
-      mediaUrl: video ? post.media_url : null,
+      imageUrl: post.media_type === "image" ? storyMediaPath(post.id,post.image_url) : null,
+      mediaUrl: video ? storyMediaPath(post.id,post.media_url) : null,
       mediaType: post.media_type || (post.image_url ? "image" : null),
       visibility: post.visibility,
       shareable: post.user_id !== viewerId || ownPublic.has(post.id),
@@ -288,15 +289,16 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     nextCursor.current = pageEnd(rows);
     setHasMore(rows.length === FEED_PAGE_SIZE);
 
-    const prefix = `${user.id}/gallery`;
-    const galleryResult = await supabase.storage.from("photos").list(prefix, { limit: 100, sortBy: { column: "created_at", order: "desc" } });
-    const galleryPosts = await supabase.from("feed_posts").select("image_url")
+    const galleryPosts = await supabase.from("feed_posts").select("id,image_url")
       .eq("user_id", user.id).eq("visibility", "public").eq("moderation_state", "visible")
       .like("image_url", "/api/social/media/%").order("created_at",{ascending:false}).limit(100);
-    const legacy = (galleryResult.data || []).filter(file => file.name !== ".emptyFolderPlaceholder")
-      .map(file => supabase.storage.from("photos").getPublicUrl(`${prefix}/${file.name}`).data.publicUrl);
+    const photos = galleryPosts.error ? [] : (galleryPosts.data || []);
+    const current = await publicStoryIds(photos.map(row => row.id)).catch(() => new Set<string>());
     if (ticket !== generation.current || document.hidden) return;
-    setGallery([...(galleryPosts.data || []).map(row => row.image_url), ...legacy]);
+    setGallery(photos.flatMap(row => {
+      const path = storyMediaPath(row.id,row.image_url);
+      return path && current.has(row.id) ? [path] : [];
+    }));
 
     setMessage(hydrated.length ? "Your timeline is current." : "No visible stories on this page.");
     setLoading(false);
@@ -328,6 +330,14 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     });
   }, [load]);
   useFeedBoundary(clearRows, reload, resetViewer);
+  usePublicStoryRefresh([
+    ...posts.filter(post => post.visibility === "public" && post.shareable).map(post => post.id),
+    ...gallery.map(path => path.slice("/api/social/media/".length)),
+  ], lost => {
+    setPosts(previous => previous.filter(post => post.userId === userId || !lost.has(post.id))
+      .map(post => lost.has(post.id) ? {...post, shareable:false, imageUrl:null, mediaUrl:null} : post));
+    setGallery(previous => previous.filter(path => !lost.has(path.slice("/api/social/media/".length))));
+  });
 
   const loadMore = useCallback(async () => {
     if (!hasMore || loadingMore || !userId || !userIdentity || !nextCursor.current) return;
