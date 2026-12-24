@@ -1,0 +1,32 @@
+{
+  "gate": "HOLD",
+  "base": "3156ffe64a09d8cf75272eeb5df690091146593f",
+  "scope": "synthetic disposable PGlite, actual SQL and Request handler with simulated authenticated identity",
+  "command": "node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs",
+  "passed": 2,
+  "failed": 0,
+  "skipped": 0,
+  "recipientData": "synthetic only; no private template provisioned",
+  "notVerified": [
+    "full Next.js build",
+    "browser rendering or PDF",
+    "real-hosted schema",
+    "quote ingestion and operator provisioning",
+    "counsel approval",
+    "sending/signature/payment/activation",
+    "independent review"
+  ],
+  "sha256": {
+    "app/admin/institutional-contracts/DraftRegister.tsx": "8673d0a3d69959b3a11d87c69027e2ab86547d01bfed23166174c667533fc7ea",
+    "app/admin/institutional-contracts/page.tsx": "1a435b3606205306257428e062bf319665b0a1150e6af025f5ae0262756e37e5",
+    "app/api/institutional-contracts/route.ts": "f5d3a1d1c1245dc95ad8a9563e2224c688b770b5ab81123d307aaec9f957eb48",
+    "docs/releases/institutional-contract-drafts.md": "9d7d595feba439e1228983b26d97e4f3835a6dfe64ba3608687ec2a5f5fb7512",
+    "lib/institutional-contracts/draft.mjs": "d4f61974e56f8d58858cad3ac657a5f45324a3ac4e794b7d04e996a1c01a9c2e",
+    "lib/institutional-contracts/handler.d.mts": "d599ec142c89341bd826eeefffdac6144db09a75681730e64706efec8c222aae",
+    "lib/institutional-contracts/handler.mjs": "d472f258cf7d58f84f183aa14a1b5d2a1f132a9f7fc2d34dcf53d2b0b71e1b45",
+    "scripts/qa/launch/isolated/institutional-contract-draft.mjs": "ec8d4af9b2716c18fa30f40db98e756f6e9a6fc75d6cf055873bc154f9cc0ac5",
+    "supabase/migrations/20261224190000_institutional_contract_drafts.sql": "a16557f33010c519227092ceac23773f07add24d19007ca5fc8759eda0105559",
+    "vercel.json": "4e0749649a7bfe5f7f72c52531c62d68679cdf61a7d833ac8295b143b5f04268"
+  },
+  "verifiedDateUtc": "2026-12-24"
+}
