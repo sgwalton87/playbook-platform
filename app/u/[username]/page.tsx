@@ -1,5 +1,6 @@
 "use client";
 
+import { profileStories, type ProfileStory } from "@/lib/feed/profile-stories";
 import GalleryPicker from "@/components/feed/GalleryPicker";
 import { canPublishPublicStory, confirmPublicWriter } from "@/lib/feed/publication";
 import { uploadStoryMedia } from "@/lib/supabase/story-upload";
@@ -119,8 +120,9 @@ function ProfileView({username, markOwner, refresh}: {
   const [profile,setProfile]=useState<LegacyValue>(null);
   const [badges,setBadges]=useState<LegacyValue[]>([]);
   const [certificates,setCertificates]=useState<LegacyValue[]>([]);
-  const [posts,setPosts]=useState<LegacyValue[]>([]);
-  const [gallery,setGallery]=useState<string[]>([]);
+  const [posts,setPosts]=useState<ProfileStory[]>([]);
+  const gallery=posts.flatMap(post => post.image_url ? [post.image_url] : []);
+  const storyRequest=useRef(0);
   const [activities,setActivities]=useState<RawCommunityActivity[]>([]);
   const [newPost,setNewPost]=useState("");
   const [posting,setPosting]=useState(false);
@@ -130,6 +132,21 @@ function ProfileView({username, markOwner, refresh}: {
   const [pendingFile,setPendingFile]=useState<File|null>(null);
   const [tab,setTab]=useState<"feed"|"gallery">("feed");
   const [uploading,setUploading]=useState(false);
+
+  const reloadStories=useCallback(async (id:string,viewer:string)=>{
+    const ticket=++storyRequest.current;
+    setLightbox(null);
+    setPosts([]);
+    try {
+      const result=await supabase.from("feed_posts").select("*").eq("user_id",id)
+        .eq("visibility","public").eq("moderation_state","visible").order("created_at",{ascending:false}).limit(50);
+      if(result.error||ticket!==storyRequest.current)return;
+      const visible=await profileStories(result.data,id,viewer);
+      if(ticket===storyRequest.current)setPosts(visible);
+    } catch {
+      if(ticket===storyRequest.current)setPosts([]);
+    }
+  },[]);
 
   useEffect(()=>{
     let active=true;
@@ -145,10 +162,10 @@ function ProfileView({username, markOwner, refresh}: {
       if(!active)return;
       if(error||!profileData){setLoading(false);return;}
 
-      const[{data:certData},{data:badgeData},{data:feedData}]=await Promise.all([
+      const[{data:certData},{data:badgeData}]=await Promise.all([
         supabase.from("certificates").select("*").eq("user_id",profileData.id).order("issued_at",{ascending:false}),
         supabase.from("user_badges").select("id,awarded_at,badges(id,name,description,image_url)").eq("user_id",profileData.id).order("awarded_at",{ascending:false}),
-        supabase.from("feed_posts").select("*").eq("user_id",profileData.id).eq("visibility","public").order("created_at",{ascending:false}).limit(50),
+        reloadStories(profileData.id,authenticatedUserId),
       ]);
 
       const activityData=authenticatedUserId===profileData.id
@@ -168,31 +185,22 @@ function ProfileView({username, markOwner, refresh}: {
       setProfile(profileData);
       setCertificates(certData||[]);
       setBadges(combinedBadges);
-      setPosts(feedData||[]);
+
       setActivities((activityData||[]) as RawCommunityActivity[]);
 
-      const photoPostUrls=(feedData||[]).filter((p:LegacyValue)=>p.image_url).map((p:LegacyValue)=>p.image_url);
-      const galleryPrefix=`${profileData.id}/gallery`;
-      const{data:files}=await supabase.storage.from("photos").list(galleryPrefix,{limit:100,sortBy:{column:"created_at",order:"desc"}});
-      const storageUrls=(files||[])
-        .filter((f:LegacyValue)=>f.name!==".emptyFolderPlaceholder")
-        .map((f:LegacyValue)=>supabase.storage.from("photos").getPublicUrl(`${galleryPrefix}/${f.name}`).data.publicUrl);
-      setGallery([...photoPostUrls,...storageUrls]);
       setLoading(false);
     })().catch(()=>{
       if(active){setProfile(null);setLoading(false);}
     });
-    return ()=>{active=false;};
-  },[username,markOwner]);
+    return ()=>{active=false;storyRequest.current++;};
+  },[username,markOwner,reloadStories]);
 
   useEffect(()=>{
     if(!profile?.id)return;
     const channel=supabase.channel(`public-profile-${profile.id}`)
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"feed_posts",filter:`user_id=eq.${profile.id}`},(payload)=>{
+      .on("postgres_changes",{event:"*",schema:"public",table:"feed_posts",filter:`user_id=eq.${profile.id}`},()=>{
         if(viewerId!==profile.id)return refresh();
-        if(payload.new.visibility!=="public"&&viewerId!==profile.id)return;
-        setPosts(curr=>curr.some(p=>p.id===payload.new.id)?curr:[payload.new,...curr]);
-        if(payload.new.image_url)setGallery(prev=>[payload.new.image_url,...prev]);
+        void reloadStories(profile.id,viewerId);
       })
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"certificates",filter:`user_id=eq.${profile.id}`},(payload)=>{
         if(viewerId!==profile.id)return refresh();
@@ -200,7 +208,7 @@ function ProfileView({username, markOwner, refresh}: {
       })
       .subscribe();
     return()=>{supabase.removeChannel(channel);};
-  },[profile?.id,viewerId,refresh]);
+  },[profile?.id,viewerId,refresh,reloadStories]);
 
   const handleFileSelect=(e:React.ChangeEvent<HTMLInputElement>)=>{
     const f=e.target.files?.[0];if(!f)return;
@@ -223,10 +231,9 @@ function ProfileView({username, markOwner, refresh}: {
     } catch {
       setPosting(false);alert("Could not publish. Check your account and public sharing permission.");return;
     }
-    const{data,error}=await supabase.from("feed_posts").insert({id,user_id:viewerId,media_type:imageUrl?"image":null,post_type:"text",title:newPost.trim()?"Community Post":null,body:newPost.trim(),image_url:imageUrl,visibility:"public"}).select("*").single();
+    const{error}=await supabase.from("feed_posts").insert({id,user_id:viewerId,media_type:imageUrl?"image":null,post_type:"text",title:newPost.trim()?"Community Post":null,body:newPost.trim(),image_url:imageUrl,visibility:"public"});
     if(error){alert(error.message);setPosting(false);return;}
-    if(imageUrl)setGallery(prev=>[imageUrl!,...prev]);
-    if(data)setPosts(curr=>curr.some(p=>p.id===data.id)?curr:[data,...curr]);
+    await reloadStories(viewerId,viewerId);
     setNewPost("");setPendingPhoto(null);setPendingFile(null);
     if(postFileRef.current)postFileRef.current.value="";
     setPosting(false);
@@ -242,7 +249,7 @@ function ProfileView({username, markOwner, refresh}: {
       await confirmPublicWriter(viewerId);
       const {error}=await supabase.from("feed_posts").insert({id,user_id:viewerId,post_type:"photo",body:"",image_url:url,media_type:"image",visibility:"public"});
       if(error)throw error;
-      setGallery(prev=>prev.includes(url)?prev:[url,...prev]);
+      await reloadStories(viewerId,viewerId);
     } catch {
       alert("Gallery photo could not be published.");
     }

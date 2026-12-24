@@ -14,8 +14,11 @@ describe("public Scholar Record projection", () => {
   it("routes public profile reads through the bounded Scholar projection", () => {
     expect(publicProfile).toContain('rpc("get_public_scholar_profile"');
     expect(publicProfile).not.toContain('.from("profiles").select("*")');
-    expect(publicProfile).not.toContain('.storage.from("photos").list("gallery"');
-    expect(publicProfile).toContain('const galleryPrefix=`${profileData.id}/gallery`');
+    expect(publicProfile).not.toContain('.storage.from("photos")');
+    expect(publicProfile).not.toContain('getPublicUrl(');
+    expect(publicProfile).not.toContain('payload.new.image_url');
+    expect(publicProfile).toContain('profileStories(result.data,id,viewer)');
+    expect(publicProfile).toContain('.eq("visibility","public").eq("moderation_state","visible")');
   });
 
   it("keeps shared Feed identity enrichment off cross-user profile reads", () => {

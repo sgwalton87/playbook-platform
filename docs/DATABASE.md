@@ -541,3 +541,9 @@ Permissions engineering owns this [isolated migration](../supabase/migrations/20
 The existing binding policy excludes affected posts from new audience reads. Owner history remains visible to the owner. The caller-only **my_shareable_feed_stories** lookup checks up to 50 story IDs per page against the current binding before offering Share. The [database tests](../tests/unit/feed/feed-write-session.test.ts) call the client helpers through a synthetic transport into PostgreSQL. The [interface tests](../tests/unit/feed/feed-audience.test.tsx) use mocked services.
 
 This change covers Feed consent only. It cannot recall saved copies. Hosted transport, the approval issuer, public gallery projections, already-loaded pages, caches, media delivery and the legacy transition still need independent proof. Keep the shared schema unchanged.
+
+### Public profile gallery — December 23, 2026
+
+Community engineering owns the [public profile projection](../lib/feed/profile-stories.ts). The public profile derives gallery tiles from up to 50 author-matched, visible public Feed stories read with viewer permissions. Images must use the matching story media route. An owner preview additionally checks the current permission because an owner can read withdrawn history. Change notifications trigger a scoped reread. No public tile is built directly from a storage listing or change payload.
+
+[Projection checks](../tests/unit/public-profile/profile-stories.test.ts) cover wrong owners, private and hidden posts, obsolete URLs and missing permission evidence. Older unbound photos no longer appear on this surface. Storage objects are unchanged. Previously issued direct links, open-reader invalidation and hosted enforcement still require separate verification.
