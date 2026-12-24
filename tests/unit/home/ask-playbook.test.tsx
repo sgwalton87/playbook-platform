@@ -184,3 +184,25 @@ it.each(homes)("separates mentor messages, posts and opportunities for %s", (rol
   expect(findGuidance(guide, "How do I find a mentor opportunity?").source.href)
     .toBe(["admin", "founder"].includes(role) ? home : "/opportunities");
 });
+
+it.each(homes)("limits community safety help to the right profile for %s", (role, home) => {
+  const guide = guideFor(profile(role))!;
+  const operator = role === "admin" || role === "founder";
+  for (const prompt of ["Where is My Agreements?", "Where is my safety receipt?",
+    "How do I re-sign the community safety agreement?", "How do I withdraw my community safety acceptance?"]) {
+    const response = findGuidance(guide, prompt);
+    expect(response.source.href).toBe(operator ? home : "/profile");
+    if (operator) expect(response.answer).not.toContain("My Agreements");
+    else {
+      expect(response.answer).toContain("My Agreements");
+      expect(response.answer).toContain("Confirm withdrawal");
+      expect(response.answer).toContain("sharing permissions");
+    }
+  }
+  expect(findGuidance({ ...guide, paths: [] }, "My Agreements").source.href).toBe(home);
+  for (const prompt of ["How do I sign a partner contract?", "What about guardian consent?",
+    "Withdraw my DSR from public sharing", "Where is my payment receipt?"]) {
+    expect(findGuidance(guide, prompt).answer).not.toContain("My Agreements");
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});

@@ -45,6 +45,16 @@ export function findGuidance(guide: Guide, question: string) {
   // A generic verification question is not permission to assume a record request.
   const record = /\b(dsr|records?|seal(ed)?|signatures?|accomplishments?|achievements?|badges?)\b/.test(text);
   const verification = /\b(verify|verified|verifying|verification)\b/.test(text);
+  const safety = /\b(my agreements|safety (receipt|terms|agreement|acceptance)|community safety)\b/.test(text);
+  if (safety && !record && !/\b(guardian|parental|contracts?|licen[cs]es?|payments?)\b/.test(text)) {
+    if (guide.home === "/admin" || guide.home === "/founder" || !guide.paths.includes("/profile")) {
+      return { answer: "Return to your dashboard for the agreement tools available to your role.", source: dashboard };
+    }
+    return result("Open Profile → My Agreements to read the community safety terms and check for a receipt. " +
+      "To sign again, review the version, check the box and choose Accept this version. " +
+      "To withdraw, choose Withdraw acceptance, then Confirm withdrawal. " +
+      "Your earlier receipt stays on file. This does not change sharing permissions.", "/profile", "Profile");
+  }
   if (!record && (/\btrust (score|level|rating|evidence)\b/.test(text) ||
       (/\b(compass|recommendations?)\b/.test(text) && /\b(evidence|trust|score|reasoning)\b/.test(text)))) {
     const explanation = "A measured zero is a score. A missing score means there isn’t enough information. I can’t see or confirm your score.";

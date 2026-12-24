@@ -36,3 +36,7 @@ Redacted evidence fingerprints (SHA-256) for these local files, without host pat
 - Corrected browser logs `0ac2c62410c16743ee86999a95e900d32a9e258e1575e3028236329fbf1c07fa`
 - Pre-commit lint initially rejected synchronous loading state in the mount effect. Failed lint log `4cb3f35c39e45f5cfc8beb8567ac92b2b610829eb09759abefeecff49fc52ecb`
 - A focused lint check still rejected the initial check (log `06d3d2adcfbefb545ca1090ece1147ca99626e28770f11aa06b061fe127be9d7`). After scheduling the initial read behind the auth subscription and moving loading state to the request handler, focused lint and types passed. Both browser widths matched the prior result. Final 71-test report `21a438ae141b27300f46050c5c0768cddcc131f0e655b5e9d7a2028d3841c001`
+
+## Community safety guidance
+
+For active public roles that have finished onboarding, Ask Playbook points community safety receipt and re-signing questions to Profile → My Agreements. Withdrawal records a decline and leaves sharing permissions unchanged. Operators stay on their dashboards. The guide never reads or changes a receipt. Guardian approval, partner contracts and DSR visibility remain separate.
