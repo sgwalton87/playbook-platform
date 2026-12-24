@@ -160,3 +160,44 @@ it("does not confirm or automatically resend a report with a mismatched receipt"
   expect(submitted).toHaveBeenCalledTimes(1);
   expect(screen.getByLabelText(/Additional detail/)).toHaveProperty("value","Example concern");
 });
+
+async function selectGalleryPhoto() {
+  render(<Feed />);
+  await screen.findByText("Own draft");
+  fireEvent.click(screen.getByRole("button", {name:"Gallery"}));
+  const input = screen.getByLabelText("Choose a photo");
+  const file = new File(["synthetic"], "team.png", {type:"image/png"});
+  fireEvent.change(input, {target:{files:[file]}});
+  return file;
+}
+
+it("keeps a gallery choice local until explicit public confirmation and discards it on cancel", async () => {
+  const {uploadStoryMedia} = await import("@/lib/supabase/story-upload");
+  await selectGalleryPhoto();
+  expect(screen.getByText(/Anyone can see team.png/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name:"Cancel"}));
+  expect(screen.queryByText("Publish publicly")).toBeNull();
+  expect(uploadStoryMedia).not.toHaveBeenCalled();
+});
+
+it("rejects a changed account before sending gallery bytes", async () => {
+  const {uploadStoryMedia} = await import("@/lib/supabase/story-upload");
+  await selectGalleryPhoto();
+  fake.auth.getUser.mockResolvedValue({data:{user:{id:"other"}}});
+  fireEvent.click(screen.getByRole("button", {name:"Publish publicly"}));
+  await screen.findByText(/Your session changed/);
+  expect(uploadStoryMedia).not.toHaveBeenCalled();
+});
+
+it("uploads the selected file once after confirmation for the same viewer", async () => {
+  const {uploadStoryMedia} = await import("@/lib/supabase/story-upload");
+  const file = await selectGalleryPhoto();
+  const insert = vi.fn().mockResolvedValue({error:null});
+  fake.from.mockReturnValueOnce({insert});
+  vi.mocked(uploadStoryMedia).mockResolvedValue("https://example.invalid/team.png");
+  expect(uploadStoryMedia).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name:"Publish publicly"}));
+  await waitFor(() => expect(insert).toHaveBeenCalledWith(expect.objectContaining({user_id:"owner",visibility:"public"})));
+  expect(uploadStoryMedia).toHaveBeenCalledTimes(1);
+  expect(uploadStoryMedia).toHaveBeenCalledWith("owner", expect.any(String), file, "image");
+});

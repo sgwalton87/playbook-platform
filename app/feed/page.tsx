@@ -193,8 +193,33 @@ export default function FeedPage() {
   return <Timeline key={viewer} resetViewer={reset} />;
 }
 
+function GalleryPicker({disabled, publish}: {disabled: boolean; publish: (file: File) => Promise<void>}) {
+  const [photo, setPhoto] = useState<File | null>(null);
+  return (
+    <>
+      <label>Choose a photo
+        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={disabled} onChange={event => {
+          setPhoto(event.currentTarget.files?.[0] ?? null);
+          event.currentTarget.value = "";
+        }} />
+      </label>
+      {photo && <>
+        <p id="gallery-audience" style={{...copy, overflowWrap: "anywhere"}}>
+          Anyone can see {photo.name} in your gallery and the public Feed once you publish it.
+        </p>
+        <div style={composerControls}>
+          <button type="button" style={primaryButton} disabled={disabled} aria-describedby="gallery-audience"
+            onClick={() => { setPhoto(null); void publish(photo); }}>Publish publicly</button>
+          <button type="button" style={secondaryButton} onClick={() => setPhoto(null)}>Cancel</button>
+        </div>
+      </>}
+    </>
+  );
+}
+
 function Timeline({resetViewer}: {resetViewer: () => void}) {
   const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
   const nextCursor = useRef<FeedCursor | null>(null);
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -411,6 +436,11 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     if (!file || !userId) return;
     setBusy("gallery"); setError("");
     try {
+      const ticket = generation.current;
+      const viewer = await supabase.auth.getUser();
+      if (viewer.error || viewer.data.user?.id !== userId || ticket !== generation.current || document.hidden) {
+        throw new Error("Your session changed. Check your account before sharing a photo.");
+      }
       const id = crypto.randomUUID();
       const url = await uploadStoryMedia(userId, id, file, "image");
       const result = await supabase.from("feed_posts").insert({ id, user_id: userId, post_type: "community", body: "", image_url: url, media_type: "image", visibility: "public" });
@@ -567,7 +597,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
       {tab === "record" && userId ? <RecordAccomplishmentStories owner={userId} suspended={loading} listEpoch={recordListEpoch} /> : tab === "gallery" ? (
         <>
           <PlaybookCard eyebrow="Your public gallery" title="Photos you intentionally published">
-            <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy !== null} onChange={(event) => void uploadGallery(event.target.files?.[0])} />
+            {userId && <GalleryPicker key={userId} disabled={busy !== null || loading} publish={uploadGallery} />}
           </PlaybookCard>
           {gallery.length === 0 ? <PlaybookCard eyebrow="Gallery" title="No gallery photos yet"><p style={copy}>Upload the first photo you want visible in your public Playbook story.</p></PlaybookCard> :
             <div style={galleryGrid}>{gallery.map((src) => <div key={src} style={galleryTile}><Image unoptimized fill src={src} alt="Published Playbook gallery item" style={{ objectFit: "cover" }} /></div>)}</div>}

@@ -84,3 +84,9 @@ Image Posts are complete when:
 - existing production objects are preserved;
 - Feed image upload remains compatible;
 - CI, Database Certification, exact-head Vercel, production migration, and live verification are green.
+
+## Gallery publication confirmation
+
+Updated December 23, 2026. The [Feed gallery](../../app/feed/page.tsx) keeps the selected file in the current view. Choosing a file starts no upload. The user can cancel, change the selection, or choose **Publish publicly** after reading the audience notice. Before upload the page rechecks the signed-in account and refuses a changed account or invalidated view. The [synthetic gallery tests](../../tests/unit/feed/feed-audience.test.tsx) cover cancellation, account changes and confirmation.
+
+This prompt does not establish role, age or consent eligibility. Storage and database authorization, revocation, and cross-role testing remain required before release.
