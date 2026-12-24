@@ -132,7 +132,7 @@ it.each(["scholar", "scholar-athlete", "transition-youth"] as const)(
     const start = steps.findIndex(step => step.fields.some(field => field.type === "activity-list"));
     expect(start).toBeGreaterThan(0);
     const insert = vi.fn(async () => ({ error: null }));
-    const upsert = vi.fn(async (_payload: unknown) => ({ error: null }));
+    const upsert = vi.fn<(payload: unknown) => Promise<{ error: null }>>().mockResolvedValue({ error: null });
     from.mockImplementation((table: string) => {
       const chain = {
         select: () => chain, eq: () => chain,
@@ -166,3 +166,55 @@ it.each(["scholar", "scholar-athlete", "transition-youth"] as const)(
     expect(insert).not.toHaveBeenCalled();
   },
 );
+
+it("keeps custom academic and career answers in the Scholar profile across blur, autosave and return", async () => {
+  params.set("first", "1");
+  params.set("role", "scholar");
+  const start = getOnboardingSteps("scholar").findIndex(step => step.id === "scholar-academic");
+  expect(start).toBeGreaterThan(0);
+  let saved: Record<string, unknown> = { onboarding_step_index: start };
+  const insert = vi.fn(async () => ({ error: null }));
+  from.mockImplementation(() => {
+    const chain = {
+      select: () => chain, eq: () => chain,
+      in: async () => ({ data: [{ type: "college", value: "Another account's school" }] }),
+      maybeSingle: async () => ({ data: {
+        id: "fixture", role: "scholar", profile_mode: "scholar", onboarding_data: saved,
+      }, error: null }),
+      insert,
+      upsert: async (payload: { onboarding_data: Record<string, unknown> }) => {
+        saved = payload.onboarding_data;
+        return { error: null };
+      },
+    };
+    return chain;
+  });
+  const enter = (field: HTMLElement, value: string) => {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  };
+  const first = render(<StartPage />);
+  enter(await screen.findByLabelText("Dream school"), "Fixture College");
+  enter(screen.getByLabelText("California school district"), "Fixture District");
+  enter(screen.getByPlaceholderText("1. Start typing a college..."), "Fixture Institute");
+  await waitFor(() => expect(saved).toMatchObject({
+    school_district: "Fixture District", dream_school: "Fixture College", top_schools: ["Fixture Institute"],
+  }), { timeout: 3000 });
+  fireEvent.click(screen.getByRole("button", { name: /Next Play/ }));
+  enter(await screen.findByLabelText("Career interest"), "Fixture career");
+  fireEvent.click(screen.getByRole("button", { name: /Next Play/ }));
+  await screen.findByText("No activity entries added yet.");
+  expect(insert).not.toHaveBeenCalled();
+  first.unmount();
+  render(<StartPage />);
+  await screen.findByText("No activity entries added yet.");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByLabelText("Career interest")).toHaveProperty("value", "Fixture career");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByLabelText("Dream school")).toHaveProperty("value", "Fixture College");
+  expect(screen.getByLabelText("California school district")).toHaveProperty("value", "Fixture District");
+  const names = Array.from(document.querySelectorAll("#college-options option"), o => o.getAttribute("value"));
+  expect(names).toEqual(expect.arrayContaining(["Fixture College", "Fixture Institute", "UCLA"]));
+  expect(names).not.toContain("Another account's school");
+  expect(from).not.toHaveBeenCalledWith("onboarding_options");
+});

@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import SportPositionField from "@/components/profile/SportPositionField";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import { supabase } from "@/lib/supabaseClient";
-import { ALL_COLLEGE_OPTIONS, CAREER_OPTIONS, ACTIVITY_OPTIONS, CALIFORNIA_DISTRICTS, assertRoleOnboardingCompletionSupported, createInitialOnboardingData, getOnboardingCompletionDestination, getOnboardingCompletionEndpoint, getOnboardingSteps, mapOnboardingToProfilePayload, validateOnboardingStep } from "@/lib/onboarding";
+import { ALL_COLLEGE_OPTIONS, profileSuggestions, CAREER_OPTIONS, ACTIVITY_OPTIONS, CALIFORNIA_DISTRICTS, assertRoleOnboardingCompletionSupported, createInitialOnboardingData, getOnboardingCompletionDestination, getOnboardingCompletionEndpoint, getOnboardingSteps, mapOnboardingToProfilePayload, validateOnboardingStep } from "@/lib/onboarding";
 import { normalizeRole } from "@/lib/onboarding/pathwayMap";
 import { resolveOnboardingRoleBinding } from "@/lib/onboarding/roleBinding";
 import { PLAYBOOK_HERO_VISUALS } from "@/lib/brand-story";
@@ -29,9 +29,6 @@ function StartContent() {
   const [profile, setProfile] = useState<LegacyValue>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [form, setForm] = useState<Record<string, LegacyValue>>({});
-  const [customColleges, setCustomColleges] = useState<string[]>([]);
-  const [customCareers, setCustomCareers] = useState<string[]>([]);
-  const [, setCustomDistricts] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState(false);
@@ -91,14 +88,18 @@ function StartContent() {
     }
   }
 
+  const answers = profile?.onboarding_data;
   const collegeOptions = useMemo(
-    () => Array.from(new Set([...ALL_COLLEGE_OPTIONS, ...customColleges])).sort(),
-    [customColleges]
+    () => profileSuggestions(ALL_COLLEGE_OPTIONS, answers?.dream_school, answers?.top_schools),
+    [answers]
   );
-
   const careerOptions = useMemo(
-    () => Array.from(new Set([...CAREER_OPTIONS, ...customCareers])).sort(),
-    [customCareers]
+    () => profileSuggestions(CAREER_OPTIONS, answers?.ideal_profession),
+    [answers]
+  );
+  const districtOptions = useMemo(
+    () => profileSuggestions(CALIFORNIA_DISTRICTS, answers?.school_district),
+    [answers]
   );
 
   useEffect(() => {
@@ -158,15 +159,6 @@ function StartContent() {
       lastSavedFormRef.current = JSON.stringify(initialForm);
       setForm(initialForm);
       onboardingLoadedRef.current = true;
-
-      const { data: options } = await supabase
-        .from("onboarding_options")
-        .select("type,value")
-        .in("type", ["college", "career", "district"]);
-
-      if (!active) return;
-      setCustomColleges((options || []).filter((o) => o.type === "college").map((o) => o.value));
-      setCustomCareers((options || []).filter((o) => o.type === "career").map((o) => o.value));
     }
 
     function endSession() {
@@ -203,28 +195,6 @@ function StartContent() {
 
   function update(key: string, value: LegacyValue) {
     setForm((prev) => ({ ...prev, [key]: value, ...(key === "primary_sport" && prev.primary_sport !== value ? { position: "" } : {}) }));
-  }
-
-  async function saveCustomOption(type: "college" | "career" | "district", value?: string) {
-    const clean = String(value || "").trim();
-    if (!clean || !user?.id) return;
-
-    const known =
-      type === "college"
-        ? collegeOptions.some((x) => x.toLowerCase() === clean.toLowerCase())
-        : careerOptions.some((x) => x.toLowerCase() === clean.toLowerCase());
-
-    if (known) return;
-
-    await supabase.from("onboarding_options").insert({
-      type,
-      value: clean,
-      created_by: user.id,
-    });
-
-    if (type === "college") setCustomColleges((prev) => [...prev, clean]);
-    if (type === "career") setCustomCareers((prev) => [...prev, clean]);
-    if (type === "district") setCustomDistricts((prev) => [...prev, clean]);
   }
 
   async function uploadAvatar(file: File) {
@@ -268,15 +238,6 @@ function StartContent() {
       ? nextForm.top_schools.filter(Boolean)
       : [];
 
-    // Activity entries include private details. Keep them in the profile payload only.
-    await Promise.all([
-      ...topSchools.map((school: string) => saveCustomOption("college", school)),
-      saveCustomOption("college", nextForm.dream_school),
-      saveCustomOption("career", nextForm.ideal_profession),
-      saveCustomOption("district", nextForm.school_district),
-    ]);
-
-    if (!canContinue()) throw new Error("Your session changed. Sign in again.");
     const payload = mapOnboardingToProfilePayload({
       userId: user.id,
       role,
@@ -512,7 +473,7 @@ function StartContent() {
 
         {step.fields.some(field => field.type === "district") && (
           <datalist id="district-options">
-            {CALIFORNIA_DISTRICTS.map((name) => <option key={name} value={name} />)}
+            {districtOptions.map((name) => <option key={name} value={name} />)}
           </datalist>
         )}
 
@@ -576,10 +537,6 @@ function StartContent() {
               primarySport={form.primary_sport}
               value={form[field.key]}
               onChange={(value: LegacyValue) => update(field.key, value)}
-              onBlur={(value: string) => {
-                if (field.type === "college") saveCustomOption("college", value);
-                if (field.type === "career") saveCustomOption("career", value);
-              }}
             />
           ))}
         </div>
@@ -610,7 +567,7 @@ function StartContent() {
   );
 }
 
-function FieldRenderer({ field, value, onChange, onBlur, primarySport }: LegacyValue) {
+function FieldRenderer({ field, value, onChange, primarySport }: LegacyValue) {
   const [draft, setDraft] = useState({
     activity: "",
     category: "",
@@ -716,7 +673,6 @@ function FieldRenderer({ field, value, onChange, onBlur, primarySport }: LegacyV
           list={list}
           value={value || ""}
           onChange={(e) => onChange(e.target.value)}
-          onBlur={(e) => onBlur?.(e.target.value)}
           placeholder={field.placeholder}
           style={input}
         />
@@ -845,9 +801,6 @@ function FieldRenderer({ field, value, onChange, onBlur, primarySport }: LegacyV
                 const next = [...arr];
                 next[i] = e.target.value;
                 onChange(next);
-              }}
-              onBlur={(e) => {
-                if (field.type === "college-list") onBlur?.(e.target.value);
               }}
               placeholder={`${i + 1}. ${field.placeholder}`}
               style={input}

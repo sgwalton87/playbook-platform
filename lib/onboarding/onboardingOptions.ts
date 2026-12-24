@@ -59,3 +59,13 @@ export const ALL_COLLEGE_OPTIONS = Array.from(new Set([
   ...COLLEGE_OPTIONS,
   ...MAJOR_UNIVERSITY_OPTIONS
 ])).sort();
+
+// Only curated choices and this profile's saved answers belong in Start Here.
+// An answer is not consent to publish a suggestion for other accounts.
+export function profileSuggestions(defaults: readonly string[], ...answers: unknown[]): string[] {
+  const choices = new Set(defaults);
+  for (const value of answers.flat()) {
+    if (typeof value === "string" && value.trim()) choices.add(value.trim());
+  }
+  return [...choices].sort();
+}
