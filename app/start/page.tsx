@@ -225,6 +225,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   }, [role, router, requestedRole, steps.length]);
 
   function update(key: string, value: LegacyValue) {
+    setAutosaveStatus("idle");
     setForm((prev) => ({ ...prev, [key]: value, ...(key === "primary_sport" && prev.primary_sport !== value ? { position: "" } : {}) }));
   }
 
@@ -321,17 +322,23 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
 
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     const snapshot = { ...form };
+    let currentDraft = true;
 
     autosaveTimerRef.current = setTimeout(() => {
+      // Once queued, this write may replace the previous value on the server.
+      // Undoing an edit now requires another write, even if it matches the last read.
+      lastSavedFormRef.current = "";
       autosaveQueueRef.current = autosaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
-          setAutosaveStatus("saving");
+          if (currentDraft) setAutosaveStatus("saving");
           try {
-            await persistRef.current?.(false, { onboarding_step_index: stepIndex }, false, snapshot);
+            await persistRef.current(false, { onboarding_step_index: stepIndex }, false, snapshot);
+            if (!currentDraft) return;
             lastSavedFormRef.current = serialized;
             setAutosaveStatus("saved");
           } catch (error) {
+            if (!currentDraft) return;
             setAutosaveStatus("error");
             setJourneyError(error instanceof Error ? error.message : "Your onboarding answers could not be autosaved.");
           }
@@ -339,6 +346,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     }, 800);
 
     return () => {
+      currentDraft = false;
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
   }, [form, user?.id, stepIndex, creating, created]);

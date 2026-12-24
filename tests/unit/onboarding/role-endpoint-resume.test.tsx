@@ -1,3 +1,4 @@
+import { getCapabilityCatalog } from "@/lib/platform/capabilityCatalog";
 import { PLAYBOOK_ROLES, PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -493,4 +494,32 @@ it("protects unfinished activity details from pause, skip and step navigation", 
   expect(fixture.upsert.mock.calls[0][0].onboarding_data).toMatchObject({
     activities: [expect.objectContaining({ activity: "Fixture robotics" })],
   });
+});
+
+it("persists an undo while the first autosave is still in flight", async () => {
+  const fixture = resumeFixture(getOnboardingSteps("scholar").findIndex(s => s.id === "scholar-academic"));
+  let release!: () => void;
+  fixture.upsert.mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve({ error: null });
+  }));
+  render(<StartPage />);
+  const school = await screen.findByLabelText("Dream school");
+  fireEvent.change(school, { target: { value: "Discarded College" } });
+  await waitFor(() => expect(fixture.upsert).toHaveBeenCalledTimes(1), { timeout: 2500 });
+  fireEvent.change(school, { target: { value: "" } });
+  await act(async () => release());
+  expect(screen.queryByText(/Progress saved/)).toBeNull();
+  await waitFor(() => expect(fixture.upsert).toHaveBeenCalledTimes(2), { timeout: 2500 });
+  expect(fixture.upsert.mock.calls[1][0].onboarding_data).toMatchObject({ dream_school: "" });
+  expect(await screen.findByText(/Progress saved/)).toBeTruthy();
+}, 7000);
+
+it("explains how to pause and which unfinished entries autosave excludes in the catalog", () => {
+  const account = getCapabilityCatalog().find(group => group.id === "account")!;
+  const setup = account.items.find(item => item.label === "Onboarding")!;
+  const autosave = account.items.find(item => item.label === "Onboarding autosave")!;
+  expect(setup.href).toBe("/start");
+  expect(setup.description).toContain("Save and pause");
+  expect(autosave.description).toContain("Add Entry");
+  expect(autosave.href).toBeUndefined();
 });
