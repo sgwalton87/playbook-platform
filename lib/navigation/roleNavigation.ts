@@ -4,6 +4,8 @@ import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
 export type NavItem = { label: string; href: string; icon: string };
 export type RoleNavigation = { home: string; label: string; items: NavItem[]; primaryItems?: NavItem[] };
 
+// Public reading is separate from permission to compose or interact.
+const PUBLIC_NEWS: NavItem = { label: "Public news", href: "/news", icon: "▤" };
 const SHARED_PROFILE: NavItem = { label: "Profile", href: "/profile", icon: "👤" };
 const SHARED_MESSAGES: NavItem = { label: "Messages", href: "/messages", icon: "💬" };
 const SHARED_COURSES: NavItem = { label: "Courses", href: "/courses", icon: "🎓" };
@@ -115,7 +117,7 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
         { label: "Mission atlas", href: "/admin/mission-atlas", icon: "◎" },
         { label: "Verification Documents", href: "/admin/verification#brand-verification-documents", icon: "▤" },
         { label: "Founder Dashboard", href: "/founder", icon: "◉" },
-        SHARED_MESSAGES, SHARED_PROFILE, SHARED_EXPLORE,
+        SHARED_MESSAGES, SHARED_PROFILE, SHARED_EXPLORE, PUBLIC_NEWS,
       ],
     };
   }
@@ -131,7 +133,10 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
     { label: "Founder Dashboard", href: "/founder", icon: "◉" },
   ] : [];
   const items = [...navigation.items, ...operatorItems, SHARED_EXPLORE];
-  if (normalized !== "scholar" && normalized !== "scholar-athlete") return { ...navigation, items };
+  if (!normalized) return { ...navigation, items };
+  if (normalized !== "scholar" && normalized !== "scholar-athlete") {
+    return { ...navigation, items: [...items, PUBLIC_NEWS] };
+  }
 
   const primaryItems: NavItem[] = [
     { label: "Home", href: navigation.home, icon: "🏠" },

@@ -27,30 +27,41 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
   const router = useRouter();
   const [profile, setProfile] = useState<LegacyValue>(null);
   const [context, setContext] = useState<ShellContext>(EMPTY_CONTEXT);
-  const [contextReady, setContextReady] = useState(false);
+  const [contextReady, setContextReady] = useState<boolean | null>(null);
   const [open, setOpen] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  // Clear the previous identity before rendering a different route.
+  const [identityPath, setIdentityPath] = useState(pathname);
+  if (identityPath !== pathname) {
+    setIdentityPath(pathname);
+    setContextReady(null);
+    setContext(EMPTY_CONTEXT);
+    setProfile(null);
+  }
 
   useEffect(() => {
     let active = true;
     async function loadIdentityAndContext() {
       const { data: u } = await supabase.auth.getUser();
-      if (!u.user || !active) return;
+      if (!active) return;
+      if (!u.user) return setContextReady(false);
       const [profileResult, contextResult] = await Promise.all([
         supabase.from("profiles").select("id,full_name,first_name,last_name,username,avatar_url,role,profile_mode,is_admin,is_active").eq("id", u.user.id).maybeSingle(),
-        fetch("/api/shell/context", { cache: "no-store" }),
+        fetch("/api/shell/context", { cache: "no-store" }).catch(() => null),
       ]);
       if (!active) return;
+      if (profileResult.data?.is_active !== true || profileResult.data.id !== u.user.id) return setContextReady(false);
       setProfile(profileResult.data);
-      if (contextResult.ok) {
+      if (contextResult?.ok) {
         const body = await contextResult.json() as Partial<ShellContext>;
         if (!active) return;
         setContext({ evidenceCount: Number(body.evidenceCount ?? 0), pendingVerificationCount: Number(body.pendingVerificationCount ?? 0), unreadAttentionCount: Number(body.unreadAttentionCount ?? 0), activeSupportCount: Number(body.activeSupportCount ?? 0) });
       }
-      setContextReady(true);
+      setContextReady(contextResult?.ok === true);
     }
-    void loadIdentityAndContext();
+    void loadIdentityAndContext().catch(() => { if (active) setContextReady(false); });
     return () => { active = false; };
   }, [pathname]);
 
@@ -75,8 +86,8 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
   const displayName = profile?.full_name || `${profile?.first_name || ""} ${profile?.last_name || ""}`.trim() || profile?.username || "Playbook User";
   const profileItem: NavItem = { label: "Profile", href: "/profile", icon: "👤" };
   const mobileItems = roleNav.primaryItems ?? [...roleNav.items.filter(item => item.href !== "/profile").slice(0, 4), profileItem];
-  const primaryPaths = new Set(roleNav.primaryItems?.map(item => item.href));
-  const scholarTools = roleNav.primaryItems ? roleNav.items.filter(item => !primaryPaths.has(item.href)) : [];
+  const primaryPaths = new Set(mobileItems.map(item => item.href));
+  const secondaryTools = profile ? roleNav.items.filter(item => !primaryPaths.has(item.href)) : [];
   const attentionTotal = context.unreadAttentionCount + context.pendingVerificationCount;
   let journeyRole: PlaybookRole | null = null;
   try { journeyRole = requirePlaybookRole(profile?.profile_mode ?? profile?.role); } catch { journeyRole = null; }
@@ -92,15 +103,15 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
       <ActiveScholarContextSelector compact={!open} />
 
       {open && <section aria-label="Your live Playbook context" style={contextPanel}>
-        <div style={contextHeading}><span>Live context</span><span aria-label={contextReady ? "Live context current" : "Loading live context"}>{contextReady ? "●" : "…"}</span></div>
-        <div style={contextGrid}>
+        <div style={contextHeading}><span>Live context</span><span aria-label={contextReady ? "Live context current" : contextReady === null ? "Loading live context" : "Live context unavailable"}>{contextReady ? "●" : contextReady === null ? "…" : "Unavailable"}</span></div>
+        {contextReady && <div style={contextGrid}>
           <ContextLink href="/notifications" label="Attention" value={attentionTotal} emphasis={attentionTotal > 0} />
           {journeyRole && (LEARNER_ROLES.some(role=>role===journeyRole)
             ? <ContextLink href="/transcript" label="Evidence" value={context.evidenceCount} />
             : <Link href="/record/issuer" style={contextTile}>Issuer assignments</Link>)}
           <ContextLink href={activeOperator ? "/admin/verification" : "/profile"} label="Pending review" value={context.pendingVerificationCount} emphasis={context.pendingVerificationCount > 0} />
           <ContextLink href="/support-network" label="Support team" value={context.activeSupportCount} />
-        </div>
+        </div>}
       </section>}
 
       <ShellNav items={roleNav.items} pathname={pathname} compact={!open} />
@@ -111,16 +122,16 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
     <section className="playbook-main">
       <header className="playbook-mobile-header">
         <Link href={roleNav.home} className="playbook-brand" style={{ marginBottom: 0 }}><PlaybookLogo size={48} priority /><span><strong>Playbook</strong><small>{roleNav.label}</small></span></Link>
-        <Link href="/notifications" aria-label={`${attentionTotal} items need attention`} style={mobileAttention}>{attentionTotal > 0 ? attentionTotal : "✓"}</Link>
+        <Link href="/notifications" aria-label={contextReady ? `${attentionTotal} items need attention` : "Notifications"} style={mobileAttention}>{!contextReady ? "…" : attentionTotal > 0 ? attentionTotal : "✓"}</Link>
         <ProfileAvatar src={profile?.avatar_url} name={displayName} size={38} />
         {activeOperator && <Link href="/admin/verification" style={{ color: "#fff", fontSize: 12, fontWeight: 800, textDecoration: "underline" }}>Reviews</Link>}
         <button type="button" onClick={handleSignOut} className="playbook-signout" disabled={signingOut} aria-describedby={signOutError ? "sign-out-error" : undefined}>{signingOut ? "Signing out…" : "Sign out"}</button>
       </header>
-      {scholarTools.length > 0 && (
+      {secondaryTools.length > 0 && (
         <details key={pathname} className={styles.scholarTools}>
           <summary>More tools</summary>
-          <nav aria-label="Scholar tools">
-            {scholarTools.map(item => <Link key={item.href} href={item.href}>{item.label}</Link>)}
+          <nav aria-label={roleNav.primaryItems ? "Scholar tools" : "More tools"}>
+            {secondaryTools.map(item => <Link key={item.href} href={item.href}>{item.label}</Link>)}
           </nav>
         </details>
       )}
@@ -128,7 +139,7 @@ export default function UnifiedAppShell({ children }: { children: React.ReactNod
       <header className="playbook-topbar">
         <button onClick={() => router.back()} className="playbook-topbar__back">← Back</button>
         <div style={topbarContext}>
-          <Link href="/notifications" style={attentionLink} aria-label={`${attentionTotal} items need attention`}>{attentionTotal > 0 ? `${attentionTotal} need attention` : "All caught up"}</Link>
+          <Link href="/notifications" style={attentionLink} aria-label={contextReady ? `${attentionTotal} items need attention` : "Notifications"}>{!contextReady ? "Notifications" : attentionTotal > 0 ? `${attentionTotal} need attention` : "All caught up"}</Link>
           <span style={topbarFact}>{context.evidenceCount} evidence</span><span style={topbarFact}>{context.activeSupportCount} support</span>
         </div>
         <Link href={roleNav.home} className="playbook-topbar__mode">{roleNav.label}</Link>
