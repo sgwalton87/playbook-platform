@@ -58,6 +58,9 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   const [stepIndex, setStepIndex] = useState(0);
   const [form, setForm] = useState<Record<string, LegacyValue>>({});
   const [saving, setSaving] = useState(false);
+  const [pendingActivity, setPendingActivity] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState(false);
   const [journeyError, setJourneyError] = useState<string | null>(null);
@@ -340,8 +343,35 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     };
   }, [form, user?.id, stepIndex, creating, created]);
 
+  async function pauseSetup() {
+    if (pendingActivity || saving || uploading || creating || created || !canContinue()) return;
+    setSaving(true);
+    setJourneyError(null);
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    try {
+      // Let any earlier draft finish before saving the current screen. Never call
+      // the agreement or completion endpoints when leaving setup.
+      await autosaveQueueRef.current.catch(() => undefined);
+      if (!canContinue()) return;
+      setAutosaveStatus("saving");
+      await persist(false, { onboarding_step_index: stepIndex });
+      if (!canContinue()) return;
+      lastSavedFormRef.current = draftKey(form, stepIndex);
+      setChecked(false);
+      setJourneyError(null);
+      setAutosaveStatus("saved");
+      setPaused(true);
+    } catch {
+      if (!canContinue()) return;
+      setAutosaveStatus("error");
+      setJourneyError("We couldn’t pause setup. Your answers are still here. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function next() {
-    if (!canContinue() || saving || (requiresSafety && (!current || !checked || choiceError))) return;
+    if (!canContinue() || pendingActivity || uploading || saving || (requiresSafety && (!current || !checked || choiceError))) return;
     setSaving(true);
     setJourneyError(null);
     let draftSaved = false;
@@ -428,6 +458,15 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     }
   }
 
+  if (profile && paused) return <main data-visual-canon="PGDS-001" style={page}>
+    <section style={card}>
+      <h1 style={heroTitle}>Setup paused</h1>
+      <p role="status" style={formBody}>Saved step {stepIndex + 1} of {steps.length} for {PLAYBOOK_ROLES[role].osLabel}. You can close this page and return to Start Here with the same account.</p>
+      {requiresSafety && <p>Pausing didn’t submit an agreement. Check your choice when you return.</p>}
+      <button type="button" style={primary} autoFocus onClick={() => window.location.reload()}>Resume setup</button>
+    </section>
+  </main>;
+
   if (!profile) return <main data-visual-canon="PGDS-001" style={{ minHeight:"100vh",padding:40,background:"#06172d",color:"#fff" }}>{journeyError ? <div role="alert">{journeyError}
     <button type="button" onClick={() => window.location.reload()}>Reload</button></div> : "Preparing your Playbook…"}</main>;
 
@@ -460,7 +499,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
           </p>
           <p role="status" aria-live="polite" style={{ ...heroBody, fontSize: 13, marginTop: 8 }}>
             {autosaveStatus === "saving" && "Saving your progress…"}
-            {autosaveStatus === "saved" && "✓ Progress saved"}
+            {autosaveStatus === "saved" && !pendingActivity && "✓ Progress saved"}
             {autosaveStatus === "error" && "Save failed — your answers are still on this screen."}
           </p>
         </div>
@@ -512,7 +551,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
           </datalist>
         )}
 
-        <div style={fields}>
+        <fieldset disabled={saving || creating || created} style={{...fields, border: 0, padding: 0, marginInline: 0, minWidth: 0}}>
           {step.id === "identity" && (
             <div style={avatarRow}>
               <div style={avatar}>
@@ -526,7 +565,11 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
                   hidden
                   onChange={(e) => {
                     const file = e.target.files?.[0];
-                    if (file) uploadAvatar(file);
+                    if (!file || uploading) return;
+                    setUploading(true);
+                    void uploadAvatar(file).catch(() => {
+                      if (canContinue()) setJourneyError("Your photo could not be uploaded. Try again.");
+                    }).finally(() => setUploading(false));
                   }}
                 />
               </label>
@@ -563,16 +606,20 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
             <FieldRenderer
               key={field.key}
               field={field}
+              onPendingActivity={setPendingActivity}
               primarySport={form.primary_sport}
               value={form[field.key]}
               onChange={(value: LegacyValue) => update(field.key, value)}
             />
           ))}
-        </div>
+        </fieldset>
 
+        {pendingActivity && <p role="status" style={formBody}>This entry isn’t saved yet. Enter the activity name and choose Add Entry, or clear the entry fields before leaving this step.</p>}
         <div style={actions}>
+          <button type="button" style={secondary} disabled={pendingActivity || saving || uploading || creating || created}
+            onClick={pauseSetup}>{uploading ? "Uploading photo…" : "Save and pause"}</button>
           {stepIndex > 0 && (
-            <button style={secondary} disabled={saving || creating || created} onClick={() => {
+            <button style={secondary} disabled={pendingActivity || uploading || saving || creating || created} onClick={() => {
               setAutosaveStatus("idle");
               setReview(null);
               setChecked(false);
@@ -582,13 +629,13 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
             </button>
           )}
 
-          {!requiresSafety && !isLast && <button style={secondary} onClick={() => next()} disabled={saving}>
+          {!requiresSafety && !isLast && <button style={secondary} onClick={() => next()} disabled={pendingActivity || uploading || saving}>
             Skip for now
           </button>}
 
           <button style={{...primary, ...(requiresSafety && (!current || !checked || choiceError)
             ? {background:"#CBD5E1",color:"#334155",cursor:"not-allowed"} : {})}}
-            onClick={() => next()} disabled={saving || creating || created || Boolean(requiresSafety && (!current || !checked || choiceError))}>
+            onClick={() => next()} disabled={pendingActivity || uploading || saving || creating || created || Boolean(requiresSafety && (!current || !checked || choiceError))}>
             {saving ? "Saving..." : isLast ? "Finish + Create Profile" : "Next Play →"}
           </button>
         </div>
@@ -597,8 +644,8 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   );
 }
 
-function FieldRenderer({ field, value, onChange, primarySport }: LegacyValue) {
-  const [draft, setDraft] = useState({
+function FieldRenderer({ field, value, onChange, primarySport, onPendingActivity }: LegacyValue) {
+  const [draft, setActivityDraft] = useState({
     activity: "",
     category: "",
     description: "",
@@ -713,6 +760,10 @@ function FieldRenderer({ field, value, onChange, primarySport }: LegacyValue) {
   if (field.type === "activity-list") {
     // Older drafts include empty slots and plain activity names alongside detailed entries.
     const arr = Array.isArray(value) ? value.filter(Boolean) : [];
+    function setDraft(nextDraft: typeof draft) {
+      setActivityDraft(nextDraft);
+      onPendingActivity(Object.values(nextDraft).some(value => value.trim() !== ""));
+    }
     function addActivity() {
       if (!draft.activity.trim()) return;
       onChange([...arr, draft]);
@@ -780,7 +831,7 @@ function FieldRenderer({ field, value, onChange, primarySport }: LegacyValue) {
           />
         </label>
 
-        <button type="button" style={primary} onClick={addActivity}>
+        <button type="button" style={primary} disabled={!draft.activity.trim()} onClick={addActivity}>
           Add Entry
         </button>
 

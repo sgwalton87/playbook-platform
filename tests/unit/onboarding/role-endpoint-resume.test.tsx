@@ -362,3 +362,135 @@ it("identifies the current role step without marking skipped steps complete", as
   expect(active[0].textContent).toContain(steps[start + 1].title.split(".")[0]);
   expect(screen.queryByText(/% complete/i)).toBeNull();
 });
+
+const pauseButton = () => screen.getByRole("button", { name: "Save and pause" });
+
+it.each(PUBLIC_ONBOARDING_ROLES)("pauses %s on the current step without completing setup", async role => {
+  const steps = getOnboardingSteps(role);
+  const start = 1;
+  params.set("first", "1");
+  params.set("role", role);
+  const upsert = vi.fn(async () => ({ error: null }));
+  const chain = {
+    select: () => chain, eq: () => chain, upsert,
+    maybeSingle: async () => ({ data: {
+      id: "fixture", role, profile_mode: role, onboarding_data: { onboarding_step_index: start },
+    }, error: null }),
+  };
+  from.mockReturnValue(chain);
+  vi.stubGlobal("fetch", vi.fn());
+  render(<StartPage />);
+  await screen.findByRole("heading", { name: steps[start].title });
+  fireEvent.click(pauseButton());
+  await screen.findByRole("heading", { name: "Setup paused" });
+  expect(screen.getByText(/Saved step/i).textContent).toContain(PLAYBOOK_ROLES[role].osLabel);
+  expect(screen.getByRole("button", { name: "Resume setup" })).toBeTruthy();
+  expect(upsert).toHaveBeenCalledTimes(1);
+  expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
+    id: "fixture", onboarding_data: expect.objectContaining({ onboarding_step_index: start }),
+  }), { onConflict: "id" });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
+it("pauses immediately after editing and restores the latest answer on return", async () => {
+  const start = getOnboardingSteps("scholar").findIndex(s => s.id === "scholar-academic");
+  const fixture = resumeFixture(start);
+  const view = render(<StartPage />);
+  fireEvent.change(await screen.findByLabelText("Dream school"), { target: { value: "Fixture College" } });
+  fireEvent.click(pauseButton());
+  await screen.findByRole("heading", { name: "Setup paused" });
+  expect(screen.queryByDisplayValue("Fixture College")).toBeNull();
+  expect(fixture.upsert).toHaveBeenCalledTimes(1);
+  view.unmount();
+  render(<StartPage />);
+  expect(await screen.findByLabelText("Dream school")).toHaveProperty("value", "Fixture College");
+});
+
+it("keeps the draft visible after a failed pause and lets the user retry", async () => {
+  const fixture = resumeFixture(getOnboardingSteps("scholar").findIndex(s => s.id === "scholar-academic"));
+  fixture.upsert.mockRejectedValueOnce(new Error("fixture offline"));
+  render(<StartPage />);
+  fireEvent.change(await screen.findByLabelText("Dream school"), { target: { value: "Fixture College" } });
+  fireEvent.click(pauseButton());
+  expect((await screen.findByRole("alert")).textContent).toContain("couldn’t pause");
+  expect(screen.getByDisplayValue("Fixture College")).toBeTruthy();
+  fireEvent.click(pauseButton());
+  await screen.findByRole("heading", { name: "Setup paused" });
+  expect(fixture.upsert).toHaveBeenCalledTimes(2);
+});
+
+it("pauses without recording an unchecked or unsent safety decision", async () => {
+  const start = getOnboardingSteps("scholar").length - 1;
+  const fixture = resumeFixture(start);
+  rpc.mockImplementation(async (_name, args) => ({ error: null, data: {
+    role: "scholar", owner: "fixture", version: args.expected_version,
+    at: null, receipt: null, decision: "review",
+  } }));
+  render(<StartPage />);
+  fireEvent.click(await screen.findByRole("checkbox", { name: /I have read and agree/i }));
+  fireEvent.click(pauseButton());
+  await screen.findByRole("heading", { name: "Setup paused" });
+  expect(fixture.position()).toBe(start);
+  expect(fixture.upsert.mock.calls[0][0].onboarding_data).not.toMatchObject({ community_safety_agreed: true });
+  expect(rpc.mock.calls.map(call => call[1].choice)).toEqual(["read"]);
+});
+
+it("drains a slow autosave before pausing with newer answers", async () => {
+  const fixture = resumeFixture(getOnboardingSteps("scholar").findIndex(s => s.id === "scholar-academic"));
+  let release!: () => void;
+  fixture.upsert.mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve({ error: null });
+  }));
+  render(<StartPage />);
+  const school = await screen.findByLabelText("Dream school");
+  fireEvent.change(school, { target: { value: "Earlier College" } });
+  await waitFor(() => expect(fixture.upsert).toHaveBeenCalledTimes(1), { timeout: 2500 });
+  fireEvent.change(school, { target: { value: "Latest College" } });
+  fireEvent.click(pauseButton());
+  expect(pauseButton()).toHaveProperty("disabled", true);
+  expect(screen.queryByText("Setup paused")).toBeNull();
+  expect(fixture.upsert).toHaveBeenCalledTimes(1);
+  await act(async () => release());
+  await screen.findByRole("heading", { name: "Setup paused" });
+  expect(fixture.upsert).toHaveBeenCalledTimes(2);
+  expect(fixture.upsert.mock.calls[1][0].onboarding_data).toMatchObject({ dream_school: "Latest College" });
+});
+
+it("discards a late pause response when the session is invalidated", async () => {
+  const fixture = resumeFixture(1);
+  let release!: () => void;
+  fixture.upsert.mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve({ error: null });
+  }));
+  render(<StartPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Save and pause" }));
+  await waitFor(() => expect(fixture.upsert).toHaveBeenCalledTimes(1));
+  act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+  await act(async () => release());
+  expect(screen.getByRole("alert").textContent).toContain("session changed");
+  expect(screen.queryByText("Setup paused")).toBeNull();
+  expect(router.replace).toHaveBeenCalledWith("/login");
+});
+
+it("protects unfinished activity details from pause, skip and step navigation", async () => {
+  const start = getOnboardingSteps("scholar").findIndex(s => s.id === "scholar-activities");
+  const fixture = resumeFixture(start);
+  render(<StartPage />);
+  const hours = await screen.findByPlaceholderText("ex: 25");
+  fireEvent.change(hours, { target: { value: "12" } });
+  for (const name of ["Save and pause", "Back", "Next Play →", "Skip for now"]) {
+    expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
+  }
+  expect(screen.getByText(/This entry isn’t saved yet/)).toBeTruthy();
+  fireEvent.change(hours, { target: { value: "" } });
+  expect(pauseButton()).toHaveProperty("disabled", false);
+  fireEvent.change(screen.getByLabelText("Activity"), { target: { value: "Fixture robotics" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add Entry" }));
+  fireEvent.click(pauseButton());
+  await screen.findByRole("heading", { name: "Setup paused" });
+  expect(fixture.upsert.mock.calls[0][0].onboarding_data).toMatchObject({
+    activities: [expect.objectContaining({ activity: "Fixture robotics" })],
+  });
+});
