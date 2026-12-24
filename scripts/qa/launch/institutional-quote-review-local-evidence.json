@@ -1,0 +1,48 @@
+{
+  "gate": "HOLD",
+  "parent": "b29ecc105ea4a433a6385fca4365dd754beb1f7d",
+  "scope": "real disposable PGlite migrations and Request handlers with fictional identities and templates; no real institution, provider or evidence grants",
+  "command": "node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs scripts/qa/launch/isolated/institutional-contract-pdf.mjs scripts/qa/launch/isolated/institutional-quote-review.mjs",
+  "passed": 5,
+  "failed": 0,
+  "skipped": 0,
+  "newQuoteReviewAssertions": 172,
+  "verifiedDateUtc": "2026-12-24",
+  "runtime": {
+    "node": "24.24.0",
+    "pglite": "0.5.10",
+    "reactPdf": "4.5.1"
+  },
+  "historicalRegression": {
+    "passed": 4,
+    "scope": "prior pre-review migration scope; six-page PDF and 80 ordered markers"
+  },
+  "newScope": [
+    "attributed immutable original draft request",
+    "separate requester/reviewer/verifier; dual capability and private provisioned evidence",
+    "exact pinned revision and digest; stale, forged, revoked, expired and missing field denial",
+    "first approval only; historical approvals retained but unattributed access blocked",
+    "actual private counsel draft and PDF after synthetic approval; deny after revocation",
+    "no send, signature, invoice or activation"
+  ],
+  "notVerified": [
+    "full application build",
+    "native authenticated browser",
+    "hosted PostgreSQL schema and permission wiring",
+    "actual grant, documentary signer/payer evidence or counsel review",
+    "amendment and supersession",
+    "actual send/sign/invoice/payment/activation",
+    "connected independent acceptance"
+  ],
+  "sha256": {
+    "app/admin/institutional-contracts/quotes/QuoteRegister.tsx": "1d7aac8dbfabb5db68882faf797da16bec97256c8844aa83aafcafff2e2f54fa",
+    "app/admin/institutional-contracts/quotes/review/QuoteReview.tsx": "8b50b9d9ce4950f9479f8f1833afed70fc694277ac55cabd59703cf53dacf384",
+    "app/admin/institutional-contracts/quotes/review/page.tsx": "a7c6ab44d3208147f3ad397b65f06f436de2e1b5ba3a06ed9878154eefb05cd7",
+    "app/api/institutional-contracts/quotes/review/route.ts": "813809d191e4bb698fcf622abb58fefd8e2e75ce4365a0fe461b788809c0bfdb",
+    "lib/institutional-contracts/quote-review.d.mts": "bf5feefaced13113ded010d146f0796a2ee6984e372b6276f3d2f198bf82e6a0",
+    "lib/institutional-contracts/quote-review.mjs": "68968ca67d6aab7a7e442c8434509368b7680a1e11cafccbbadf5e4e9c7cacee",
+    "scripts/qa/launch/isolated/institutional-quote-review.mjs": "05542af5d8d5a8fdb56380e235789a8b5c28ed6d214141f8eaec88d582ca4c9b",
+    "supabase/migrations/20261224220000_institutional_quote_review.sql": "ff6157365bb3163cc1e3aef1d5bc0c96e6911ab092d2c08599c5f322062ce245",
+    "docs/releases/institutional-contract-drafts.md": "29c38f38345382d7c018455329156cf7b97e11615456aec7a13638b865ae81ea"
+  }
+}

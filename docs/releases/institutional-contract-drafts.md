@@ -4,23 +4,53 @@ An authorized operator must provision a separate private template register; no r
 
 The server uses a separate capability digest + explicit operator allowlist +
 current active founder/admin profile. No defaults or seed data exist.
-Only an independently authorized database operator may provision an approved
-quote snapshot with verified institution signer and separate payer. Do not use
-the workshop contact or BILL customer as signer authority. No web route can approve, execute or send a quote or agreement. Internal quote draft intake at /admin/institutional-contracts/quotes creates a new immutable revision using exact expected latest version. Every revision is unapproved, non-current for execution, and holds unverified proposed authority references. The separate contract command rejects these drafts. Existing approved/current revisions are not edited or superseded by draft intake. No external action or qualification is inferred from a manual reference.
-The quote snapshot schema and immutable template are exercised with synthetic fixture content only; authoritative private template provisioning, operator provisioning and independent quote approval and verified authority integration remain to be built and reviewed. The draft command locks the exact current quote while creating a
+Internal quote draft intake at /admin/institutional-contracts/quotes creates a
+new immutable revision using the exact expected latest version. All intake
+revisions are initially unapproved, non-current and hold unverified proposed
+authority references. The contract command rejects these drafts. Manual
+references, a workshop contact and BILL customer identity are never signer proof.
+
+The private review screen /admin/institutional-contracts/quotes/review and
+POST /api/institutional-contracts/quotes/review implement an author-attributed
+review request, a separate authorized reviewer queue and an immutable, exact
+first-approval receipt. The review command requires both server-only capabilities,
+a current active founder/admin operator and (for review decisions) a separately
+provisioned reviewer allowlist. A third, separately provisioned active authority
+verifier must attest the exact draft digest, independently verify customer
+signer, provider signer and distinct payer authority, supply private evidence
+references and all missing template merge fields. Evidence expires and can be
+revoked; no UI/API can provision grants, verifier evidence or legal approval.
+No real grant or evidence is seeded. The author, reviewer and verifier must
+be distinct; compare-and-set and immutable request/decision records preserve
+the original unapproved snapshot and exact approved fingerprint. Missing,
+expired, revoked or altered evidence, stale revisions, self-review and
+unattributed historical approvals fail closed. Existing approved/current rows
+and their history are preserved; there is no implicit amendment/supersession
+or permission to prepare/export an unattributed legacy quote. Such a row
+requires a governed proof/migration path or a new independently reviewed quote.
+
+The internal decision is approved-for-counsel-draft only, not an executable
+quote or clean partner contract. The private template remains attorney_review.
+No activation, send, signature, invoice or payment allowed by this route. 
+The draft command locks the exact current quote while creating a
 single immutable draft with digest; repeat requests return the same draft,
 changed/superseded quote or altered terms fail closed. No external scheduling,
 tokens, email, signatures, invoice or payment actions exist.
 
-Feature flag INSTITUTIONAL_CONTRACT_DRAFTS and separate server-only
-INSTITUTIONAL_CONTRACT_DRAFTS_KEY stay off/unset; never configure on production
+Feature flags INSTITUTIONAL_CONTRACT_DRAFTS and INSTITUTIONAL_QUOTE_REVIEW,
+with distinct server-only keys INSTITUTIONAL_CONTRACT_DRAFTS_KEY and
+INSTITUTIONAL_QUOTE_REVIEW_KEY, stay off/unset; never configure on production
 without explicit independent review. The route is /admin/institutional-contracts
 and its server command is /api/institutional-contracts. No link is shown in the
-general admin UI pending role/authority review. The operator review screen has a draft-only PDF download from the exact persisted quote/revision/draft ID/document digest. It also rechecks the database authority, template digest and current revision after rendering before returning bytes. It uses the existing server-side React PDF renderer with built-in Helvetica; unsupported glyphs or oversized uninterrupted tokens fail closed instead of risking silent corruption. The PDF has a fixed draft/not-executed watermark on every page, private no-store response and generic attachment filename. Synthetic multipage PDF bytes were text-extracted locally. Browser, visual layout, accessibility/tagged PDF, deployment and real template export have not been verified. A future clean partner copy requires counsel approval and separate
+general admin UI pending role/authority review. The operator review screen has a draft-only PDF download from the exact persisted quote/revision/draft ID/document digest. It also rechecks the live exact independently approved receipt, verifier/reviewer eligibility,
+current evidence, template digest and current revision after rendering before returning bytes. It uses the existing server-side React PDF renderer with built-in Helvetica; unsupported glyphs or oversized uninterrupted tokens fail closed instead of risking silent corruption. The PDF has a fixed draft/not-executed watermark on every page, private no-store response and generic attachment filename. Synthetic multipage PDF bytes were text-extracted locally. Browser, visual layout, accessibility/tagged PDF, deployment and real template export have not been verified. A future clean partner copy requires counsel approval and separate
 versioning; draft never becomes executable.
 
-Standalone synthetic integration: node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs scripts/qa/launch/isolated/institutional-contract-pdf.mjs
+Standalone synthetic integration: node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs scripts/qa/launch/isolated/institutional-contract-pdf.mjs scripts/qa/launch/isolated/institutional-quote-review.mjs
 (PGlite disposable DB, real SQL function and HTTP Request handler, simulated
 authenticated identity, no provider or network). Full application build,
 browser usability, production-schema compatibility, hosted signatory proof and
-independent review not run. No T29 or G09 acceptance.
+independent review not run. The three historical suites were rerun on their pinned
+pre-review migration scopes; the new quote review suite applies all four
+migrations and exercises the new end-to-end synthetic draft-to-PDF path and
+negative authority, revision, and legacy gates. No T29 or G09 acceptance.
