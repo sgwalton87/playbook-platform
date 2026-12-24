@@ -1,0 +1,85 @@
+{
+  "after": {
+    "details": {},
+    "differences": [],
+    "fresh": {
+      "columns": "ef79196ab6f4ef8efa338b0b2aef9fd0f8320df09ffee712b6acf14d93e65a57",
+      "grants": "de83bb45b264a1c0478520114f7ffb3b748155c7c5b2bbf31f4442a4b32fc0db",
+      "indexes": "1153037717c6cd1865b570b80d3c975db600ba68b4168056dc232d23dfeb0823",
+      "keys_checks": "fafa362cddd8ec028b1ad6bc7b6f42eec7cfc9b512fcace3f3e89c5f66375082",
+      "policies": "cc70e23a62ebb5d8a3fb011a6ae9f80144280a461542b2dd043ea21d71ea17fe",
+      "rls": "a8290ae31d9d549b9ce23e81d2dfd4ed0921bdb0e6f69241e19329a8beded9b9",
+      "rows": "6205d78e77c085fb748a70204b2b17503d22f8d5c7806f14f071ec5d809fee69",
+      "stub_functions": "0de67fffc5db4c327c7d7e2183a15799c35e2acada93e89099ebbc419859993d"
+    },
+    "gate": "HOLD",
+    "legacy": {
+      "columns": "ef79196ab6f4ef8efa338b0b2aef9fd0f8320df09ffee712b6acf14d93e65a57",
+      "grants": "de83bb45b264a1c0478520114f7ffb3b748155c7c5b2bbf31f4442a4b32fc0db",
+      "indexes": "1153037717c6cd1865b570b80d3c975db600ba68b4168056dc232d23dfeb0823",
+      "keys_checks": "fafa362cddd8ec028b1ad6bc7b6f42eec7cfc9b512fcace3f3e89c5f66375082",
+      "policies": "cc70e23a62ebb5d8a3fb011a6ae9f80144280a461542b2dd043ea21d71ea17fe",
+      "rls": "a8290ae31d9d549b9ce23e81d2dfd4ed0921bdb0e6f69241e19329a8beded9b9",
+      "rows": "6205d78e77c085fb748a70204b2b17503d22f8d5c7806f14f071ec5d809fee69",
+      "stub_functions": "0de67fffc5db4c327c7d7e2183a15799c35e2acada93e89099ebbc419859993d"
+    },
+    "populated_guard": "refused unchanged",
+    "refusal_checks": 4,
+    "restore": "matched legacy",
+    "rows_per_database": 3,
+    "scope": "synthetic activity slice",
+    "visibility_checks": 12
+  },
+  "before": {
+    "details": {
+      "keys_checks": {
+        "only_fresh": [],
+        "only_legacy": [
+          "FOREIGN KEY (student_id) REFERENCES auth.users(id) ON DELETE CASCADE|t"
+        ]
+      },
+      "policies": {
+        "only_fresh": [
+          "student_activities_owner_read|PERMISSIVE|{authenticated}|SELECT|((student_id = ( SELECT auth.uid() AS uid)) AND ( SELECT private.current_user_is_onboarded_learner() AS current_user_is_onboarded_learner))|"
+        ],
+        "only_legacy": [
+          "owner_delete|PERMISSIVE|{authenticated}|DELETE|(( SELECT auth.uid() AS uid) = student_id)|",
+          "owner_insert|PERMISSIVE|{authenticated}|INSERT||(( SELECT auth.uid() AS uid) = student_id)",
+          "owner_read|PERMISSIVE|{authenticated}|SELECT|(( SELECT auth.uid() AS uid) = student_id)|",
+          "owner_update|PERMISSIVE|{authenticated}|UPDATE|(( SELECT auth.uid() AS uid) = student_id)|(( SELECT auth.uid() AS uid) = student_id)",
+          "student_activities_learner_boundary|RESTRICTIVE|{authenticated}|SELECT|((student_id = ( SELECT auth.uid() AS uid)) AND ( SELECT private.current_user_is_onboarded_learner() AS current_user_is_onboarded_learner))|"
+        ]
+      }
+    },
+    "differences": [
+      "keys_checks",
+      "policies"
+    ],
+    "fresh": {
+      "columns": "ef79196ab6f4ef8efa338b0b2aef9fd0f8320df09ffee712b6acf14d93e65a57",
+      "grants": "de83bb45b264a1c0478520114f7ffb3b748155c7c5b2bbf31f4442a4b32fc0db",
+      "indexes": "1153037717c6cd1865b570b80d3c975db600ba68b4168056dc232d23dfeb0823",
+      "keys_checks": "fafa362cddd8ec028b1ad6bc7b6f42eec7cfc9b512fcace3f3e89c5f66375082",
+      "policies": "cc70e23a62ebb5d8a3fb011a6ae9f80144280a461542b2dd043ea21d71ea17fe",
+      "rls": "a8290ae31d9d549b9ce23e81d2dfd4ed0921bdb0e6f69241e19329a8beded9b9",
+      "rows": "6205d78e77c085fb748a70204b2b17503d22f8d5c7806f14f071ec5d809fee69",
+      "stub_functions": "0de67fffc5db4c327c7d7e2183a15799c35e2acada93e89099ebbc419859993d"
+    },
+    "gate": "HOLD",
+    "legacy": {
+      "columns": "ef79196ab6f4ef8efa338b0b2aef9fd0f8320df09ffee712b6acf14d93e65a57",
+      "grants": "de83bb45b264a1c0478520114f7ffb3b748155c7c5b2bbf31f4442a4b32fc0db",
+      "indexes": "1153037717c6cd1865b570b80d3c975db600ba68b4168056dc232d23dfeb0823",
+      "keys_checks": "f47be40412f3a075c2c4ab1812fc0488ac07ff76546fe04a582213924200473a",
+      "policies": "999d21bf7a718e5699f9d942c5ee107adeed96bbca9daf4197e42b89e6a1d6c7",
+      "rls": "a8290ae31d9d549b9ce23e81d2dfd4ed0921bdb0e6f69241e19329a8beded9b9",
+      "rows": "6205d78e77c085fb748a70204b2b17503d22f8d5c7806f14f071ec5d809fee69",
+      "stub_functions": "0de67fffc5db4c327c7d7e2183a15799c35e2acada93e89099ebbc419859993d"
+    },
+    "populated_guard": "refused unchanged",
+    "restore": "matched legacy",
+    "rows_per_database": 3,
+    "scope": "synthetic activity slice",
+    "visibility_checks": 12
+  }
+}

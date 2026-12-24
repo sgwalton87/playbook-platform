@@ -31,3 +31,30 @@ The database workflow at this exact candidate matches 4916a4e8. The change from 
 - Both checkouts matched, with the expected failure diagnostic in each. Each was attempt 1. Redacted pair report SHA-256 `177cf9dea80ade14992683345101f88adeba7dd8c6ab8eb906b2d3d8ec1a37de`.
 - Initial inspector regression raised on reversed runs. After preserving the structured blocker, 37/37 offline tests passed.
 - T03 hold receipt `07f8f45331cddedc2802070db7cc4e924b48e892a2b534edc4bfa60c5f75cfe1`. Compare catalogs, grants and fixture checksums, restore into a separate disposable target and verify owner and cross-tenant reads before independent review. Neither job attests to these remaining checks. Do not redispatch the pair for this purpose.
+
+## Activity schema comparison and restore, December 24, 2026
+
+Database Engineering · QA only. From the repository root with a complete PostgreSQL 18
+toolchain on PATH, run `python3 -B scripts/qa/launch/isolated/activity_restore.py`
+as an unprivileged user. This creates a private temporary cluster with no TCP listener.
+It accepts no database URL or external dump. The inputs are checksum pinned.
+Compare the two [local results](activity-restore-evidence.json) before considering an
+integrated candidate. These results were generated with PostgreSQL 18.7.
+
+The original empty legacy fixture retained a direct auth-user delete cascade and
+the four historical owner policies alongside a restrictive read policy. The QA-only
+upgrade checks the expected policy names and key before changing the empty table
+in one transaction. It retains the profile reference and only the learner-gated read
+policy from the fresh path. Never use this script to migrate a populated installation.
+An unexpected policy name, missing legacy key, disabled RLS or existing row stops
+the rehearsal. On failure the transaction rolls back. Reconcile unexpected data
+separately and review a forward migration before touching a real installation.
+
+The comparison checks normalized column definitions, constraint definitions,
+indexes, column grants, row security and policies, and three synthetic same-title
+activity rows. It restores a custom-format dump into a different empty database
+in the same disposable cluster and repeats the comparison and role reads. Auth
+and learner helpers are stubs. This does not prove populated historical upgrades,
+credentials, private relationships, full Supabase grants/functions, hosted recovery
+or the frozen candidate. The fixture also appears in T19. Reconcile its fingerprint
+before a successor run. Do not overwrite the existing T03 hold or reuse old CI credit.
