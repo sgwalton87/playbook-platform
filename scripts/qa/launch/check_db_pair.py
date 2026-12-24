@@ -15,12 +15,17 @@ import check_ci as ci
 WORKFLOW = ".github/workflows/database-certification.yml"
 # Reviewed at c74f2604. A workflow edit requires a new contract review.
 DIGEST = "d72061652e812f42d8e0a326ab64c976c1886ccd2f9c62dd77fed3169690a2b4"
+# The Dec 24 review compared the four legacy conditions, eight ordered
+# Record migrations and the new session access preflight with c74f2604.
+REVIEWED_HEAD = "458ef1f357715bbda46d11549e49888b54ac6ce1"
+REVIEWED_WORKFLOW = "06b23a6c719505ec98954615ffe92b9cd96a6fe54ed8fd7beec117ccbb70773f"
 CONDITION = "        if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true"
 META = {"Set up job", "Post Set up Supabase CLI", "Post Check out repository", "Complete job"}
 
 
-def contract(source):
-    if hashlib.sha256(source).hexdigest() != DIGEST:
+def contract(source, head=None):
+    expected = REVIEWED_WORKFLOW if head == REVIEWED_HEAD else DIGEST
+    if hashlib.sha256(source).hexdigest() != expected:
         raise ValueError("Review workflow change")
     lines = source.decode().splitlines()
     steps = {line[14:]: lines[i+1] == CONDITION for i, line in enumerate(lines)
@@ -92,19 +97,22 @@ def collect(head, branch, fresh, legacy):
             or any(type(i) is not int or i < 1 for i in (fresh, legacy))):
         raise ValueError("Expected a pinned revision and two distinct dispatches")
     data = get(f"contents/{WORKFLOW}?ref={head}")
-    expected = contract(base64.b64decode(data["content"]))
+    source = base64.b64decode(data["content"])
+    expected = contract(source, head)
     a, first_id, one = receipt(head, branch, fresh, expected, False)
     b, second_id, two = receipt(head, branch, legacy, expected, True)
     if (first_id == second_id or a["workflow_id"] != b["workflow_id"]
             or a["check_suite_id"] == b["check_suite_id"]):
         raise ValueError("Reused or mismatched workflow evidence")
-    keys = ("id", "head_sha", "head_branch", "event", "path", "workflow_id", "check_suite_id",
+    if not (a.get("created_at") and b.get("created_at") and a["created_at"] < b["created_at"]):
+        two["blockers"].append("missing-or-reversed-dispatch-order")
+    keys = ("created_at", "id", "head_sha", "head_branch", "event", "path", "workflow_id", "check_suite_id",
             "run_attempt", "status", "conclusion", "updated_at")
     for run in (a, b):
         latest = get(f'actions/runs/{run["id"]}')
         if any(latest[k] != run[k] for k in keys):
             raise ValueError("Run changed during inspection")
-    return dict(head=head, workflow_sha256=DIGEST, gate="HOLD", evidence_only=True,
+    return dict(head=head, workflow_sha256=hashlib.sha256(source).hexdigest(), gate="HOLD", evidence_only=True,
                 pair_complete=not (one["blockers"] or two["blockers"]), fresh=one, legacy=two)
 
 

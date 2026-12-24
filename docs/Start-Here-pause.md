@@ -24,3 +24,13 @@ Two focused checks initially failed. The expanded suite passed 55/55, including 
 - Initial regressions `e7f0fa50fd771c0cadbd805b31b6541d442be52ad2bc35d187fc1422b4a4e168`
 - Expanded suite `e9bb610fd721ed8a730bfb3426798d74e1f7c50b4ff6d9c5af76eb69804abee9`
 - Isolated build `3f8edc61b136fb1ef70152ec6097cb5c3576ef11dbecc11a94a5bf8ac1183e5d`
+
+## December 24 · visible progress after resume
+
+The horizontal step list keeps its current item visible when a saved screen opens or the width changes. The list scrolls independently to avoid moving page focus. No completion or skip rules change.
+
+Run `node scripts/qa/launch/isolated/start-step-visibility.mjs` from the repository root with Chrome installed. It renders the real Start screen with synthetic identity and storage. The first 320px check found 50 hidden current steps out of 69. With the fix, all 69 steps across 15 roles showed the current item at 320, 390 and 1280 CSS pixels. No measured controls exceeded the viewport. The fixture omits the application shell and real images. Native devices, hosted sessions, assistive technology and connected outcomes require separate proof.
+
+- Initial failure log SHA-256 `db426359ff17e548df9d38ff66be7c4a2f0c407c8f47247df6deac1a752937b8`
+- Three-width result SHA-256 `66d595054961b3f020b03312d4ef25ea5879fc6cc735f87ae00bbc5916645bdd`
+- Separate opt-in Compass browser and disposable database test on 1f871fe5 passed after the default suite skipped it. Log SHA-256 `537ef16837f61d684b05493f59a0e2bd23049d12ac3bcf46f4a5453bf15dc2df`.

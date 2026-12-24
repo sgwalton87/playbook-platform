@@ -55,6 +55,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   const router = useRouter();
   const [user, setUser] = useState<LegacyValue>(null);
   const [profile, setProfile] = useState<LegacyValue>(null);
+  const currentStepRef = useRef<HTMLDivElement>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [form, setForm] = useState<Record<string, LegacyValue>>({});
   const [saving, setSaving] = useState(false);
@@ -100,6 +101,27 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     }, () => { if (active) setChoiceError(true); });
     return () => { active = false; };
   }, [requiresSafety, owner, role]);
+
+  useEffect(() => {
+    const pill = currentStepRef.current;
+    const rail = pill?.parentElement;
+    if (!pill || !rail) return;
+    // Move only the horizontal step list. Keep the user's page position and focus.
+    function revealStep() {
+      if (!pill || !rail) return;
+      const item = pill.getBoundingClientRect();
+      const list = rail.getBoundingClientRect();
+      if (item.left < list.left || item.right > list.right) {
+        rail.scrollLeft += item.left - list.left - (list.width - item.width) / 2;
+      }
+    }
+    revealStep();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(revealStep);
+    observer.observe(rail);
+    observer.observe(pill);
+    return () => observer.disconnect();
+  }, [stepIndex, profile, paused]);
 
   async function declineSafety() {
     if (!current || saving || !canContinue()) return;
@@ -523,7 +545,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
 
       <section aria-label="Setup steps" style={progressWrap}>
         {steps.map((item, index) => (
-          <div key={item.id} aria-current={index === stepIndex ? "step" : undefined} style={stepPill(index === stepIndex)}>
+          <div key={item.id} ref={index === stepIndex ? currentStepRef : null} aria-current={index === stepIndex ? "step" : undefined} style={stepPill(index === stepIndex)}>
             <span>{index + 1}</span>
             <strong>{item.title.split(".")[0]}</strong>
           </div>
@@ -922,7 +944,7 @@ const eyebrow: React.CSSProperties = { marginTop: 18, fontFamily: "'Space Mono',
 const heroTitle: React.CSSProperties = { fontFamily: "'Anton', sans-serif", fontSize: "clamp(38px,5.5vw,68px)", lineHeight: .92, color: "#F8F7F4", textTransform: "uppercase", margin: "10px 0 18px" };
 const heroBody: React.CSSProperties = { fontSize: 19, lineHeight: 1.45, color: "rgba(248,247,244,.76)", fontWeight: 700 };
 const progressWrap: React.CSSProperties = { maxWidth: 1280, margin: "0 auto 22px", display: "flex", gap: 10, overflowX: "auto" };
-const stepPill = (active: boolean): React.CSSProperties => ({ border: active ? "1px solid #F97316" : "1px solid #E2E8F0", background: active ? "#FFF7ED" : "#FFFFFF", color: "#0F172A", borderRadius: 999, padding: "10px 14px", display: "flex", gap: 8, alignItems: "center", flexShrink: 0 });
+const stepPill = (active: boolean): React.CSSProperties => ({ border: active ? "1px solid #F97316" : "1px solid #E2E8F0", background: active ? "#FFF7ED" : "#FFFFFF", color: "#0F172A", borderRadius: 999, padding: "10px 14px", display: "flex", gap: 8, alignItems: "center", flexShrink: 0, maxWidth: "100%", boxSizing: "border-box" });
 const card: React.CSSProperties = { maxWidth: 920, margin: "0 auto", background: "rgba(4,18,39,.92)", border: "1px solid rgba(255,255,255,.16)", borderRadius: "28px 8px 28px 8px", padding: "clamp(28px,5vw,58px)", boxShadow: "0 30px 80px rgba(0,0,0,.3)" };
 const formEyebrow: React.CSSProperties = { fontFamily: "'Space Mono', monospace", fontSize: 10, fontWeight: 900, letterSpacing: ".16em", textTransform: "uppercase", color: "#F97316", margin: 0 };
 const formTitle: React.CSSProperties = { fontSize: "clamp(34px,5vw,58px)", lineHeight: 1, margin: "8px 0" };

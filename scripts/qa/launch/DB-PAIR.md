@@ -19,3 +19,15 @@ Both runs must be from workflow_dispatch. The fresh run has legacy_activities of
 A zero exit means the receipts are complete for inspection. Every result remains HOLD. This does not demonstrate schema parity, provider behavior, restoration or independent acceptance. Record only redacted results with the run URLs in the existing tracker. If a run or attempt changed, reconcile the current evidence before proceeding. Do not rerun a failed assertion automatically.
 
 Related files include check_ci.py and .github/workflows/database-certification.yml at local QA revision c74f26041ec9001570e89236180e95f90e0dee05. The [launch map](https://docs.google.com/document/d/1yGB1bxTvnubKoU2rSAzoMq15MgAlVHVQFWcJJyx7X2s/edit) governs the connected sequence.
+
+## December 24, 2026 · isolated CI and database review
+
+The [T02 verdict](https://github.com/sgwalton87/playbook-platform/pull/559#pullrequestreview-6498549139) covers isolated CI controls on `458ef1f357715bbda46d11549e49888b54ac6ce1`. It excludes activation, role certification, skipped work, T03 and release. The review binder retains the original hold and attempt, checks the prior T01 receipt and rejects changed review text, a different actor, incomplete jobs or a mismatched checkout. Use the frozen manifest for registry work. The later QA manifest adds evidence hooks to T04, T05 and T26. Never replace the frozen manifest to reconcile those entries.
+
+The database workflow at this exact candidate matches 4916a4e8. The change from c74f2604 adds two ordered Record migrations to the six earlier migrations and runs the session access preflight. All 69 step names and all four legacy conditions match the earlier contract. The checker keeps the original digest for other revisions and requires the reviewed digest for this candidate. It reports the hash of the actual input and rejects reversed dispatch order.
+
+- [Fresh database](https://github.com/sgwalton87/playbook-platform/actions/runs/51558297660/job/159346919375) · four legacy steps excluded.
+- [Legacy upgrade](https://github.com/sgwalton87/playbook-platform/actions/runs/51624707680/job/159569007023) · 73 successful job steps including setup and cleanup.
+- Both checkouts matched, with the expected failure diagnostic in each. Each was attempt 1. Redacted pair report SHA-256 `177cf9dea80ade14992683345101f88adeba7dd8c6ab8eb906b2d3d8ec1a37de`.
+- Initial inspector regression raised on reversed runs. After preserving the structured blocker, 37/37 offline tests passed.
+- T03 hold receipt `07f8f45331cddedc2802070db7cc4e924b48e892a2b534edc4bfa60c5f75cfe1`. Compare catalogs, grants and fixture checksums, restore into a separate disposable target and verify owner and cross-tenant reads before independent review. Neither job attests to these remaining checks. Do not redispatch the pair for this purpose.

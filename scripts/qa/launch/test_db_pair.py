@@ -1,5 +1,8 @@
 """Synthetic offline receipts. No GitHub dispatch, database or registry."""
 import unittest
+from pathlib import Path
+import hashlib
+import base64
 from unittest.mock import patch
 
 import check_db_pair as pair
@@ -19,7 +22,8 @@ class PairTests(unittest.TestCase):
             job_id = number + 10
             link = pair.ci.ROOT + f"{number}/job/{job_id}"
             record.run.update(id=number, event="workflow_dispatch", head_branch="qa",
-                              check_suite_id=number, workflow_id=4, updated_at="fixed")
+                              check_suite_id=number, workflow_id=4, updated_at="fixed",
+                              created_at=f"2026-12-24T0{number}:00:00Z")
             record.check.update(id=number, check_suite=dict(id=number), details_url=link)
             record.job.update(id=job_id, run_id=number, html_url=link,
                               check_run_url=f"https://api.github.com/repos/{pair.ci.REPO}/check-runs/{number}",
@@ -98,6 +102,29 @@ class PairTests(unittest.TestCase):
         self.data["actions/runs/2/attempts/1/jobs"]["total_count"] = 2
         with self.assertRaises(ValueError):
             self.inspect()
+
+    def test_reviewed_candidate_contract(self):
+        source = (Path(__file__).resolve().parents[3] / pair.WORKFLOW).read_bytes()
+        candidate = "458ef1f357715bbda46d11549e49888b54ac6ce1"
+        steps = pair.contract(source, candidate)
+        self.assertEqual((len(steps), sum(steps.values())), (69, 4))
+        self.assertFalse(steps[pair.ci.CANARY])
+        with self.assertRaises(ValueError):
+            pair.contract(source, HEAD)
+        with self.assertRaises(ValueError):
+            pair.contract(source.replace(b"ON_ERROR_STOP=1", b"ON_ERROR_STOP=0"), candidate)
+
+    def test_fingerprint_reflects_fetched_bytes(self):
+        source = b"synthetic workflow"
+        self.data[f"contents/{pair.WORKFLOW}?ref={HEAD}"]["content"] = base64.b64encode(source)
+        self.assertEqual(self.inspect()["workflow_sha256"], hashlib.sha256(source).hexdigest())
+
+    def test_legacy_must_follow_fresh(self):
+        self.data["actions/runs/1"]["created_at"] = "2026-12-24T01:00:00Z"
+        self.data["actions/runs/2"]["created_at"] = "2026-12-24T00:00:00Z"
+        result = self.inspect()
+        self.assertFalse(result["pair_complete"])
+        self.assertIn("missing-or-reversed-dispatch-order", result["legacy"]["blockers"])
 
     def test_workflow_drift(self):
         with self.assertRaises(ValueError):
