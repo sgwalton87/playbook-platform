@@ -153,3 +153,34 @@ it("uses the latest role for a trust question and never treats the typed value a
   expect(document.querySelector('a[href="/compass"],a[href="/record"]')).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it.each(homes)("keeps public Record visibility separate from seal guidance for %s", (role, home) => {
+  const guide = guideFor(profile(role))!;
+  const learner = ["scholar", "scholar-athlete", "transition-youth"].includes(role);
+  for (const question of ["Who can see my DSR?", "How do I withdraw my public Record link?", "Can my mentor view my record?"]) {
+    const answer = findGuidance(guide, question);
+    expect(answer.source.href).toBe(learner ? "/record" : home);
+    if (learner) {
+      expect(answer.answer).toContain("Public Record preview");
+      expect(answer.answer).toContain("Withdraw public Record link");
+      expect(answer.answer).toContain("I can’t see");
+    } else {
+      expect(answer.answer).not.toContain("Withdraw public Record link");
+    }
+    expect(answer.answer).not.toMatch(/Request a Playbook seal/);
+  }
+});
+
+it.each(homes)("separates mentor messages, posts and opportunities for %s", (role, home) => {
+  const guide = guideFor(profile(role))!;
+  for (const prompt of ["How do I message my mentor?", "Where are my scholarship messages?", "Can my mentor see my inbox?"]) {
+    const response = findGuidance(guide, prompt);
+    expect(response.source.href).toBe("/messages");
+    expect(response.answer).toContain("I can’t confirm");
+  }
+  const post = findGuidance(guide, "Can my mentor see my Feed post?");
+  expect(post.source.href).toBe(["scholar", "scholar-athlete"].includes(role) ? "/feed" : "/news");
+  expect(post.answer).toContain("I can’t confirm");
+  expect(findGuidance(guide, "How do I find a mentor opportunity?").source.href)
+    .toBe(["admin", "founder"].includes(role) ? home : "/opportunities");
+});

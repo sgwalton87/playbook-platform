@@ -63,17 +63,26 @@ export function findGuidance(guide: Guide, question: string) {
       answer: "For a scholar’s record, ask them to share a copy. Supervisors should use their own invitation to review the assigned entry. I can’t check another person’s status.",
       source: dashboard,
     };
+    if (/\b(public|visibility|audience|withdraw|revoke|unpublish|stop sharing|can (see|view|read|access))\b/.test(text)
+        || /\bcan\b.*\b(see|view|read|access)\b/.test(text)) {
+      return {
+        answer: "Open Public Record preview to check what a signed-out visitor could read. If you have a public link, choose “Withdraw public Record link” to stop access through that link. This won’t recall downloaded copies. I can’t see who has access.",
+        source: { href: "/record", label: "Digital Scholar Record™" },
+      };
+    }
     return {
       answer: "In your Digital Scholar Record™, choose “Request a Playbook seal” and check signatures. Playbook checks each signed entry before it can be sealed. You can send an unofficial PDF now. I haven’t verified your entries.",
       source: { href: "/record", label: "Digital Scholar Record™" },
     };
   }
-  if (guide.paths.includes("/opportunities") && (type === "opportunities" || /\b(grants?|internships?|jobs?)\b/.test(text)))
-    return result("Review the listing’s requirements and deadline before applying. I can’t confirm eligibility or a match.", "/opportunities", "Opportunities");
-  if (/\b(feed|news|post|publish)\b/.test(text))
+  if (/\b(messages?|messaging|inbox)\b/.test(text))
+    return result("Open Messages to review conversations. I haven’t read them, and I can’t confirm who may contact you or see a message.", "/messages", "Messages");
+  if (/\b(feed|news|posts?|publish)\b/.test(text))
     return guide.paths.includes("/feed")
       ? result("Open Feed and check your sharing permission before posting. I can’t confirm who can see a particular post.", "/feed", "Feed")
-      : result("Public news shows stories shared publicly. Reading news does not grant posting access.", "/news", "Public news");
+      : result("Public news shows stories shared publicly. I can’t confirm who can see a particular post or whether you can publish.", "/news", "Public news");
+  if (guide.paths.includes("/opportunities") && (type === "opportunities" || /\b(grants?|internships?|jobs?)\b/.test(text)))
+    return result("Review the listing’s requirements and deadline before applying. I can’t confirm eligibility or a match.", "/opportunities", "Opportunities");
   if (/\b(compass|recommendations?|next step)\b/.test(text) && guide.paths.includes("/compass"))
     return result("Open Compass to check the evidence behind your next step. I haven’t reviewed your private record.", "/compass", "Compass");
   if (/\b(courses?|classes?|lessons?)\b/.test(text) && guide.paths.includes("/courses"))
@@ -86,7 +95,5 @@ export function findGuidance(guide: Guide, question: string) {
   }
   if (verification || type === "trust")
     return { answer: "Do you mean account verification, a trust score or a Digital Scholar Record™? Ask about one of these without adding personal details.", source: dashboard };
-  if (/\b(messages?|inbox)\b/.test(text))
-    return result("Open your inbox to review conversations. I haven’t read any messages.", "/messages", "Messages");
   return { answer: "I couldn’t match that question to a guide for your role. Try asking about messages or public news.", source: dashboard };
 }

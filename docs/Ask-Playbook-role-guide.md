@@ -16,6 +16,8 @@ The page does not send the question to a service, put it in a URL, or save it in
 
 The guide distinguishes account setup, recommendation evidence and Digital Scholar Record™ requests. If someone asks only how to verify, the guide asks which topic they mean. Account questions lead back to the current dashboard. A typed trust score is never treated as evidence. Only learners with Compass in their navigation get the Compass handoff for trust questions. See [Compass guidance](./ENGINEERING/COMPASS_GUIDANCE_EVIDENCE.md) for the distinction between a measured zero and missing information.
 
+For public Record visibility, the learner handoff explains [Public Record preview](../components/playbook-record/PublicRecordPreview.tsx) and the limits of withdrawing a link. It cannot identify recipients or recall copies. Other roles stay on their own dashboard. Message and Feed questions take precedence over a mention of a mentor or scholarship. Guidance never establishes audience or permission.
+
 ## Evidence and limits
 
 Run the [component tests](../tests/unit/home/ask-playbook.test.tsx) and [navigation tests](../tests/unit/navigation/feed-discovery.test.tsx) with Vitest. Run `node scripts/qa/launch/isolated/ask-mobile.mjs` with Chrome installed. The browser fixture intercepts requests and replaces authentication and Next links. It checks display and handoff destinations, without visiting them.
