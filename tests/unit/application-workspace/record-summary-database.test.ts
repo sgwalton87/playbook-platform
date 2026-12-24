@@ -133,6 +133,12 @@ it("enforces owner access, records a single consented change and preserves claim
   try {
     await setup(db);
     const summary = (expected = owner) => db.query("select * from public.read_record_summary($1)", [expected]);
+    const preflight = readFileSync("supabase/tests/record_session_access_preflight.sql","utf8");
+    await db.exec(preflight);
+    await db.exec("grant execute on function public.read_record_summary(uuid) to anon");
+    await expect(db.exec(preflight)).rejects.toThrow("Record session policy");
+    await db.exec("revoke execute on function public.read_record_summary(uuid) from anon");
+    await db.exec(preflight);
     await db.exec("set role anon");
     await expect(summary()).rejects.toMatchObject({code:"42501"});
     await as(other);

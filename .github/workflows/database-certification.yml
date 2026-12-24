@@ -85,6 +85,8 @@ jobs:
           mv supabase/migrations/20261222110000_resume_learning_proof.sql "$RUNNER_TEMP/record-upgrade/"
           mv supabase/migrations/20261222150000_optional_media_summary.sql "$RUNNER_TEMP/record-upgrade/"
           mv supabase/migrations/20261222150100_activity_store_presence.sql "$RUNNER_TEMP/record-upgrade/"
+          mv supabase/migrations/20261223170500_record_session_boundary.sql "$RUNNER_TEMP/record-upgrade/"
+          mv supabase/migrations/20261223171000_record_summary_read.sql "$RUNNER_TEMP/record-upgrade/"
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
@@ -200,7 +202,7 @@ jobs:
           test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           export LC_ALL=C
           files=("$RUNNER_TEMP"/record-upgrade/*.sql)
-          test "${#files[@]}" -eq 6
+          test "${#files[@]}" -eq 8
           expected=(
             20261222092000_media_kit_random_source.sql
             20261222092500_dsr_review_intake.sql
@@ -208,6 +210,8 @@ jobs:
             20261222110000_resume_learning_proof.sql
             20261222150000_optional_media_summary.sql
             20261222150100_activity_store_presence.sql
+            20261223170500_record_session_boundary.sql
+            20261223171000_record_summary_read.sql
           )
           args=()
           for i in "${!expected[@]}"; do
@@ -221,6 +225,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/record_session_access_preflight.sql
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
           do $$
           begin
