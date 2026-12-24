@@ -7,7 +7,7 @@ const sql = (name: string) => readFileSync("supabase/migrations/" + name + ".sql
 it("enforces owner access, records a single consented change and preserves claim withdrawals", async () => {
   const db = new PGlite();
   const [owner, other, mentor, record, key, achievement, claim] = [1,2,3,4,5,6,7].map(n => "00000000-0000-0000-0000-00000000000" + n);
-  const as = (actor: string) => db.exec("reset role; set test.uid='" + actor + "'; set role authenticated;");
+  const as = (actor: string) => db.exec("reset role; set test.uid='" + actor + "'; set test.session='" + actor + "'; set role authenticated;");
   const correct = (text: string | null, consent = true, id = key, revision = "2020-01-01") =>
     db.query("select public.correct_record_summary($1,$2,$3,$4,$5)", [record, revision, id, text, consent]);
   const read = () => db.query("select summary from playbook_records");
@@ -15,12 +15,21 @@ it("enforces owner access, records a single consented change and preserves claim
     await db.exec(`create role anon; create role authenticated; create schema auth; create schema private;
       grant usage on schema auth,private to authenticated;
       create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
-      create table profiles(id uuid primary key, role text, profile_mode text, onboarding_completed boolean default true);
+      create function auth.jwt() returns jsonb language sql stable as $$
+        select jsonb_build_object('session_id',current_setting('test.session',true)) $$;
+      create table auth.sessions(id uuid primary key, user_id uuid, not_after timestamptz);
+      create table profiles(id uuid primary key, is_active boolean default true, role text, profile_mode text, onboarding_completed boolean default true);
       insert into profiles(id,role) values ('${owner}','scholar'),('${other}','scholar'),('${mentor}','mentor');`);
     await db.exec(sql("20260701_playbook_graph").replace("create extension if not exists pgcrypto;", ""));
     const helper = sql("202608160022_application_workspace_authority_hardening").split("create or replace function private.current_user_is_onboarded_learner()")[1].split("$$;")[0];
     await db.exec("create or replace function private.current_user_is_onboarded_learner()" + helper + "$$;");
     await db.exec(sql("20261214080000_record_summary_command"));
+    await db.exec("insert into auth.sessions select id,id,null from profiles");
+    await db.exec("grant execute on function private.current_user_is_onboarded_learner() to authenticated; revoke execute on function private.current_user_is_onboarded_learner() from public,anon");
+    await db.exec(sql("20261215202000_learner_role_convergence"));
+    await db.exec(sql("20261214210000_current_achievement_evidence").split("create policy no_self")[0]);
+    await db.exec(sql("20261217015500_private_feed_session_revocation").split("-- Compose")[0]);
+    await db.exec(sql("20261223170500_record_session_boundary"));
     await db.exec(`insert into playbook_records(id,profile_id,updated_at) values ('${record}','${owner}','2020-01-01');
       insert into achievements(id,record_id,title) values ('${achievement}','${record}','Reading');
       grant select,update on playbook_records to authenticated;
@@ -38,6 +47,29 @@ it("enforces owner access, records a single consented change and preserves claim
     await expect(correct(" ")).rejects.toThrow();
     await expect(correct("x".repeat(601))).rejects.toThrow();
     expect((await read()).rows).toEqual([{ summary: null }]);
+    // Keep the same signed-in subject while changing its session or profile.
+    const unchanged = async () => {
+      await db.exec("reset role");
+      expect((await db.query("select id,summary,updated_at='2020-01-01' as original from playbook_records")).rows)
+        .toEqual([{id:record,summary:null,original:true}]);
+      expect((await db.query("select actor from private.record_summary_receipts")).rows).toEqual([]);
+      await as(owner);
+    };
+    for (const deny of [
+      "set test.session='invalid'",
+      "set test.session='" + other + "'",
+      "set test.session='" + key + "'",
+      "reset role; update auth.sessions set not_after=now(); set role authenticated",
+      "reset role; update auth.sessions set not_after=null; update profiles set is_active=false; set role authenticated",
+      "reset role; update profiles set is_active=null; set role authenticated",
+    ]) {
+      await db.exec(deny);
+      expect((await read()).rows,deny).toEqual([]);
+      await expect(correct("Denied")).rejects.toMatchObject({code:"42501"});
+      await unchanged();
+    }
+    await db.exec("reset role; update profiles set is_active=true");
+    await as(owner);
     await correct("First");
     await correct("First");
     await expect(correct("Altered")).rejects.toThrow("Request conflict");
