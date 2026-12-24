@@ -218,3 +218,42 @@ it("keeps custom academic and career answers in the Scholar profile across blur,
   expect(names).not.toContain("Another account's school");
   expect(from).not.toHaveBeenCalledWith("onboarding_options");
 });
+
+it.each([
+  "scholar-athlete", "transition-youth", "athlete-abroad", "educator", "high-school-counselor", "district",
+] as const)("keeps the district private through %s step navigation", async role => {
+  const steps = getOnboardingSteps(role);
+  const start = steps.findIndex(step => step.fields.some(field => field.key === "school_district"));
+  expect(start).toBeGreaterThan(0);
+  const label = steps[start].fields.find(field => field.key === "school_district")!.label;
+  params.set("first", "1");
+  params.set("role", role);
+  const upsert = vi.fn<(payload: unknown) => Promise<{ error: null }>>().mockResolvedValue({ error: null });
+  from.mockImplementation(() => {
+    const chain = {
+      select: () => chain, eq: () => chain, upsert,
+      maybeSingle: async () => ({ data: {
+        id: "fixture", role, profile_mode: role,
+        onboarding_data: { onboarding_step_index: start, school_district: "Original district" },
+      }, error: null }),
+    };
+    return chain;
+  });
+  rpc.mockImplementation(async (_, args) => ({
+    error: null, data: { role, owner: "fixture", version: args.expected_version,
+      at: null, receipt: null, decision: "review" },
+  }));
+  render(<StartPage />);
+  const input = await screen.findByLabelText(label);
+  expect(input).toHaveProperty("value", "Original district");
+  fireEvent.change(input, { target: { value: "Fixture district" } });
+  fireEvent.click(screen.getByRole("button", { name: /Next Play/ }));
+  await screen.findByRole("heading", { name: steps[start + 1].title });
+  expect(upsert.mock.calls.at(-1)?.[0]).toMatchObject({
+    id: "fixture", onboarding_data: { school_district: "Fixture district", onboarding_step_index: start + 1 },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByLabelText(label)).toHaveProperty("value", "Fixture district");
+  expect(from).not.toHaveBeenCalledWith("onboarding_options");
+  expect(rpc.mock.calls.every(([, args]) => args.choice === "read")).toBe(true);
+});
