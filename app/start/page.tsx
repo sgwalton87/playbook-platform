@@ -31,7 +31,6 @@ function StartContent() {
   const [form, setForm] = useState<Record<string, LegacyValue>>({});
   const [customColleges, setCustomColleges] = useState<string[]>([]);
   const [customCareers, setCustomCareers] = useState<string[]>([]);
-  const [, setCustomActivities] = useState<string[]>([]);
   const [, setCustomDistricts] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -163,7 +162,7 @@ function StartContent() {
       const { data: options } = await supabase
         .from("onboarding_options")
         .select("type,value")
-        .in("type", ["college", "career", "activity", "district"]);
+        .in("type", ["college", "career", "district"]);
 
       if (!active) return;
       setCustomColleges((options || []).filter((o) => o.type === "college").map((o) => o.value));
@@ -206,7 +205,7 @@ function StartContent() {
     setForm((prev) => ({ ...prev, [key]: value, ...(key === "primary_sport" && prev.primary_sport !== value ? { position: "" } : {}) }));
   }
 
-  async function saveCustomOption(type: "college" | "career" | "activity" | "district", value?: string) {
+  async function saveCustomOption(type: "college" | "career" | "district", value?: string) {
     const clean = String(value || "").trim();
     if (!clean || !user?.id) return;
 
@@ -225,7 +224,6 @@ function StartContent() {
 
     if (type === "college") setCustomColleges((prev) => [...prev, clean]);
     if (type === "career") setCustomCareers((prev) => [...prev, clean]);
-    if (type === "activity") setCustomActivities((prev) => [...prev, clean]);
     if (type === "district") setCustomDistricts((prev) => [...prev, clean]);
   }
 
@@ -270,12 +268,12 @@ function StartContent() {
       ? nextForm.top_schools.filter(Boolean)
       : [];
 
+    // Activity entries include private details. Keep them in the profile payload only.
     await Promise.all([
       ...topSchools.map((school: string) => saveCustomOption("college", school)),
       saveCustomOption("college", nextForm.dream_school),
       saveCustomOption("career", nextForm.ideal_profession),
       saveCustomOption("district", nextForm.school_district),
-      ...(Array.isArray(nextForm.activities) ? nextForm.activities.map((a: string) => saveCustomOption("activity", a)) : []),
     ]);
 
     if (!canContinue()) throw new Error("Your session changed. Sign in again.");
@@ -727,11 +725,11 @@ function FieldRenderer({ field, value, onChange, onBlur, primarySport }: LegacyV
   }
 
   if (field.type === "activity-list") {
-    const arr = Array.isArray(value) ? value : [];
+    // Older drafts include empty slots and plain activity names alongside detailed entries.
+    const arr = Array.isArray(value) ? value.filter(Boolean) : [];
     function addActivity() {
       if (!draft.activity.trim()) return;
       onChange([...arr, draft]);
-      onBlur?.(draft.activity);
       setDraft({ activity: "", category: "", description: "", hours: "", supervisor: "" });
     }
 
@@ -807,7 +805,7 @@ function FieldRenderer({ field, value, onChange, onBlur, primarySport }: LegacyV
             arr.map((item: LegacyValue, i: number) => (
               <div key={`${item.activity}-${i}`} style={summaryItem}>
                 <div>
-                  <strong>{item.activity}</strong>
+                  <strong>{typeof item === "string" ? item : item.activity}</strong>
                   <div style={{ color: "#64748B", fontSize: 13 }}>
                     {item.category || "Uncategorized"} · {item.hours || "0"} hours · {item.supervisor || "No supervisor listed"}
                   </div>

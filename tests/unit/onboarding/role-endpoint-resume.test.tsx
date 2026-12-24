@@ -122,3 +122,47 @@ it("mounts only the suggestions needed by each saved Scholar step", async () => 
     expect(field.list?.options.length).toBeGreaterThan(0);
   }
 });
+
+it.each(["scholar", "scholar-athlete", "transition-youth"] as const)(
+  "saves %s activity details in the profile without publishing a suggestion",
+  async role => {
+    params.set("first", "1");
+    params.set("role", role);
+    const steps = getOnboardingSteps(role);
+    const start = steps.findIndex(step => step.fields.some(field => field.type === "activity-list"));
+    expect(start).toBeGreaterThan(0);
+    const insert = vi.fn(async () => ({ error: null }));
+    const upsert = vi.fn(async (_payload: unknown) => ({ error: null }));
+    from.mockImplementation((table: string) => {
+      const chain = {
+        select: () => chain, eq: () => chain,
+        in: async () => ({ data: [] }),
+        maybeSingle: async () => ({ data: {
+          id: "fixture", role, profile_mode: role,
+          onboarding_data: { onboarding_step_index: start },
+        }, error: null }),
+        insert: table === "onboarding_options" ? insert : undefined,
+        upsert: table === "profiles" ? upsert : undefined,
+      };
+      return chain;
+    });
+    render(<StartPage />);
+    await screen.findByRole("heading", { name: steps[start].title });
+    expect(screen.getByText("No activity entries added yet.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Activity"), { target: { value: "Fixture robotics" } });
+    fireEvent.change(screen.getByLabelText("Mentor / Supervisor"), { target: { value: "Fixture mentor" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Entry" }));
+    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /Next Play/ }));
+    await screen.findByRole("heading", { name: steps[start + 1].title });
+    expect(upsert.mock.calls.at(-1)?.[0]).toMatchObject({
+      id: "fixture",
+      onboarding_data: {
+        onboarding_step_index: start + 1,
+        activities: [expect.objectContaining({ activity: "Fixture robotics", supervisor: "Fixture mentor" })],
+      },
+    });
+    expect(insert).not.toHaveBeenCalled();
+  },
+);
