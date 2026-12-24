@@ -22,9 +22,13 @@ const row = (id: string, visibility: string | null, user_id = "other", moderatio
 const mixed = [row("Public", "public"), row("Own draft", "private", "owner"),
   row("Other draft", "private"), row("No scope", null), row("Unknown", "school"),
   row("Removed", "public", "owner", "hidden"), row("No moderation", "public", "other", "")];
+let activeMode = "scholar";
+let publicAllowed: unknown = true;
 let more: (() => void) | undefined;
 const interactions = vi.fn();
 beforeEach(() => {
+  activeMode = "scholar";
+  publicAllowed = true;
   more = undefined;
   vi.stubGlobal("IntersectionObserver", class {
     constructor(private callback: (entries: {isIntersecting:boolean}[]) => void) {}
@@ -32,12 +36,12 @@ beforeEach(() => {
     disconnect() { more = undefined; }
   });
   fake.auth.getUser.mockResolvedValue({data:{user:{id:"owner"}}});
-  fake.rpc.mockImplementation(async name => ({data:name === "get_feed_page" ? mixed : []}));
+  fake.rpc.mockImplementation(async name => ({data:name === "get_feed_page" ? mixed : name === "can_publish_feed_publicly" ? publicAllowed : []}));
   fake.from.mockImplementation(() => {
     const query = {
       select: () => query, eq: () => query, like: () => query, order: () => query,
       in: (_: string, ids: string[]) => { interactions(ids); return query; },
-      single: async () => ({data:{id:"owner", first_name:"Test"}}), limit: async () => ({data:[]}), data: [],
+      single: async () => ({data:{id:"owner", first_name:"Test", role:"scholar", profile_mode:activeMode, onboarding_completed:true, is_active:true}}), limit: async () => ({data:[]}), data: [],
     };
     return query;
   });
@@ -227,4 +231,35 @@ it("checks the account again after gallery upload before posting", async () => {
   await screen.findByText(/Your session changed/);
   expect(uploadStoryMedia).toHaveBeenCalledTimes(1);
   expect(insert).not.toHaveBeenCalled();
+});
+
+it("keeps the Feed readable without offering a post or gallery upload in mentor mode", async () => {
+  activeMode = "mentor";
+  render(<Feed />);
+  await screen.findByText(/Posting is unavailable/);
+  expect(screen.getByText("Public")).toBeTruthy();
+  expect(screen.queryByLabelText("Story visibility")).toBeNull();
+  fireEvent.click(screen.getByRole("button", {name:"Gallery"}));
+  expect(screen.queryByLabelText("Choose a photo")).toBeNull();
+});
+
+it.each([false, null, "true"])("keeps private composition when the public decision is %s", async decision => {
+  publicAllowed = decision;
+  render(<Feed />);
+  await screen.findByText("Own draft");
+  expect(screen.queryByRole("option", {name:"Public"})).toBeNull();
+  expect(screen.getByRole("button",{name:"Save only for me"})).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name:"Gallery"}));
+  expect(screen.queryByLabelText("Choose a photo")).toBeNull();
+});
+
+it("fails closed on an unavailable decision without losing the private composer",async () => {
+  fake.rpc.mockImplementation(async name => {
+    if (name === "can_publish_feed_publicly") throw new Error("unavailable");
+    return {data:name === "get_feed_page" ? mixed : []};
+  });
+  render(<Feed />);
+  await screen.findByText("Own draft");
+  expect(screen.getByRole("button",{name:"Save only for me"})).toBeTruthy();
+  expect(screen.queryByRole("option",{name:"Public"})).toBeNull();
 });

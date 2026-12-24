@@ -1,5 +1,7 @@
 "use client";
 
+import GalleryPicker from "@/components/feed/GalleryPicker";
+import { canPublishPublicStory, confirmPublicWriter } from "@/lib/feed/publication";
 import { uploadStoryMedia } from "@/lib/supabase/story-upload";
 
 import Image from "next/image";
@@ -112,7 +114,7 @@ function ProfileView({username, markOwner, refresh}: {
 }) {
   const router=useRouter();
   const postFileRef=useRef<HTMLInputElement>(null);
-  const galleryFileRef=useRef<HTMLInputElement>(null);
+  const [publicAllowed,setPublicAllowed]=useState(false);
   const [viewerId,setViewerId]=useState("");
   const [profile,setProfile]=useState<LegacyValue>(null);
   const [badges,setBadges]=useState<LegacyValue[]>([]);
@@ -159,6 +161,9 @@ function ProfileView({username, markOwner, refresh}: {
         ...(badgeData||[]).map((item:LegacyValue)=>({id:item.id,displayName:item.badges?.name})),
       ].filter(b=>b.displayName);
       if(!active)return;
+      const allowed = authenticatedUserId===profileData.id && await canPublishPublicStory();
+      if(!active)return;
+      setPublicAllowed(allowed);
       if(authenticatedUserId===profileData.id)markOwner(authenticatedUserId);
       setProfile(profileData);
       setCertificates(certData||[]);
@@ -210,9 +215,13 @@ function ProfileView({username, markOwner, refresh}: {
     let imageUrl:string|null=null;
     const id=crypto.randomUUID();
     try {
-      if(pendingFile)imageUrl=await uploadStoryMedia(viewerId,id,pendingFile,"image");
+      await confirmPublicWriter(viewerId);
+      if(pendingFile) {
+        imageUrl=await uploadStoryMedia(viewerId,id,pendingFile,"image");
+        await confirmPublicWriter(viewerId);
+      }
     } catch {
-      setPosting(false);alert("Photo upload failed.");return;
+      setPosting(false);alert("Could not publish. Check your account and public sharing permission.");return;
     }
     const{data,error}=await supabase.from("feed_posts").insert({id,user_id:viewerId,media_type:imageUrl?"image":null,post_type:"text",title:newPost.trim()?"Community Post":null,body:newPost.trim(),image_url:imageUrl,visibility:"public"}).select("*").single();
     if(error){alert(error.message);setPosting(false);return;}
@@ -223,20 +232,20 @@ function ProfileView({username, markOwner, refresh}: {
     setPosting(false);
   };
 
-  const handleGalleryUpload=async(e:React.ChangeEvent<HTMLInputElement>)=>{
-    const f=e.target.files?.[0];if(!f)return;
+  const handleGalleryUpload=async(f:File)=>{
     if(!viewerId||!profile?.id||viewerId!==profile.id)return;
     setUploading(true);
     try {
       const id=crypto.randomUUID();
+      await confirmPublicWriter(viewerId);
       const url=await uploadStoryMedia(viewerId,id,f,"image");
+      await confirmPublicWriter(viewerId);
       const {error}=await supabase.from("feed_posts").insert({id,user_id:viewerId,post_type:"photo",body:"",image_url:url,media_type:"image",visibility:"public"});
       if(error)throw error;
       setGallery(prev=>prev.includes(url)?prev:[url,...prev]);
     } catch {
       alert("Gallery photo could not be published.");
     }
-    if(galleryFileRef.current)galleryFileRef.current.value="";
     setUploading(false);
   };
 
@@ -341,7 +350,7 @@ function ProfileView({username, markOwner, refresh}: {
 
       {tab==="feed"&&(
         <div>
-          {isOwn&&(
+          {isOwn&&publicAllowed&&(
             <div style={{background:T.surface,border:`1px solid ${T.line}`,borderRadius:18,padding:"18px 20px",marginBottom:16}}>
               <div style={{display:"flex",gap:12,alignItems:"flex-start",marginBottom:12}}>
                 <ProfileAvatar src={profile?.avatar_url} name={`${profile?.first_name||""}`} size={40}/>
@@ -359,7 +368,7 @@ function ProfileView({username, markOwner, refresh}: {
                   <input ref={postFileRef} type="file" accept="image/*" onChange={handleFileSelect} style={{display:"none"}}/>
                 </label>
                 <button onClick={createPost} disabled={posting||(!newPost.trim()&&!pendingFile)} style={{fontFamily:T.mono,fontSize:11,fontWeight:700,letterSpacing:"0.05em",textTransform:"uppercase",background:(newPost.trim()||pendingFile)&&!posting?T.orange:T.line,color:(newPost.trim()||pendingFile)&&!posting?"#fff":T.faint,border:"none",borderRadius:999,padding:"10px 22px",cursor:(newPost.trim()||pendingFile)&&!posting?"pointer":"default",transition:"all 0.15s"}}>
-                  {posting?"Posting...":"Post →"}
+                  {posting?"Posting...":"Publish publicly"}
                 </button>
               </div>
             </div>
@@ -396,16 +405,10 @@ function ProfileView({username, markOwner, refresh}: {
 
       {tab==="gallery"&&(
         <div>
-          {isOwn&&(
-            <label style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:10,background:T.surface,border:`2px dashed ${T.line}`,borderRadius:18,padding:"32px 24px",marginBottom:20,cursor:"pointer",textAlign:"center"}}>
-              {uploading?<div style={{fontFamily:T.mono,fontSize:13,color:T.orange}}>Uploading...</div>:<>
-                <div style={{fontSize:36}}>📸</div>
-                <div style={{fontFamily:T.anton,fontSize:20,textTransform:"uppercase",color:T.ink}}>Add to your gallery</div>
-                <div style={{fontFamily:T.mono,fontSize:11,color:T.muted}}>Upload from your photo library</div>
-                <div style={{fontFamily:T.mono,fontSize:11,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",background:T.orange,color:"#fff",borderRadius:999,padding:"10px 22px",marginTop:4}}>Choose from library</div>
-              </>}
-              <input ref={galleryFileRef} type="file" accept="image/*" onChange={handleGalleryUpload} style={{display:"none"}}/>
-            </label>
+          {isOwn && publicAllowed && (
+            <div style={{padding:16,background:T.surface,borderRadius:18,marginBottom:20}}>
+              <GalleryPicker key={viewerId} disabled={uploading} publish={handleGalleryUpload}/>
+            </div>
           )}
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
             <p style={{fontFamily:T.mono,fontSize:10,letterSpacing:"0.14em",textTransform:"uppercase",color:T.muted}}>{gallery.length} photos</p>

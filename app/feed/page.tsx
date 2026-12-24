@@ -1,4 +1,7 @@
 "use client";
+import GalleryPicker from "@/components/feed/GalleryPicker";
+import { canPublishPublicStory } from "@/lib/feed/publication";
+import { LEARNER_ROLES } from "@/lib/auth/learner-authority";
 import { ReportStoryControl } from "@/components/feed/ReportStoryControl";
 import RecordAccomplishmentStories from "@/components/feed/RecordAccomplishmentStories";
 import { pageEnd, readableStories } from "@/lib/feed/audience";
@@ -193,30 +196,6 @@ export default function FeedPage() {
   return <Timeline key={viewer} resetViewer={reset} />;
 }
 
-function GalleryPicker({disabled, publish}: {disabled: boolean; publish: (file: File) => Promise<void>}) {
-  const [photo, setPhoto] = useState<File | null>(null);
-  return (
-    <>
-      <label>Choose a photo
-        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={disabled} onChange={event => {
-          setPhoto(event.currentTarget.files?.[0] ?? null);
-          event.currentTarget.value = "";
-        }} />
-      </label>
-      {photo && <>
-        <p id="gallery-audience" style={{...copy, overflowWrap: "anywhere"}}>
-          Anyone can see {photo.name} in your gallery and the public Feed once you publish it.
-        </p>
-        <div style={composerControls}>
-          <button type="button" style={primaryButton} disabled={disabled} aria-describedby="gallery-audience"
-            onClick={() => { setPhoto(null); void publish(photo); }}>Publish publicly</button>
-          <button type="button" style={secondaryButton} onClick={() => setPhoto(null)}>Cancel</button>
-        </div>
-      </>}
-    </>
-  );
-}
-
 function Timeline({resetViewer}: {resetViewer: () => void}) {
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
@@ -227,6 +206,8 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   const [userId, setUserId] = useState<string | null>(null);
   const [userIdentity, setUserIdentity] = useState<PublicIdentity | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [publicAllowed, setPublicAllowed] = useState(false);
+  const [writerProfile, setWriterProfile] = useState(false);
   const [gallery, setGallery] = useState<string[]>([]);
   const [recordListEpoch, setRecordListEpoch] = useState(0);
   const [tab, setTab] = useState<"feed" | "gallery" | "record">("feed");
@@ -264,12 +245,27 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     setUserId(user.id);
 
     const [profileResult, rows] = await Promise.all([
-      supabase.from("profiles").select("id,username,full_name,first_name,last_name,role,avatar_url").eq("id", user.id).single(),
+      supabase.from("profiles").select("id,username,full_name,first_name,last_name,role,profile_mode,is_active,onboarding_completed,avatar_url").eq("id", user.id).single(),
       fetchFeedPage(null),
     ]);
     if (profileResult.error) throw new Error(profileResult.error.message);
 
     if (ticket !== generation.current) return;
+    const profile = profileResult.data;
+    const canWrite = profile.id === user.id && profile.is_active === true &&
+      profile.onboarding_completed === true &&
+      LEARNER_ROLES.some(role => role === (profile.profile_mode ?? profile.role));
+    const allowed = canWrite && await canPublishPublicStory();
+    if (ticket !== generation.current) return;
+    setWriterProfile(canWrite);
+    setPublicAllowed(allowed);
+    if (!allowed) {
+      setVisibility("private");
+      setPendingMediaKind(null);
+      setPendingFile(null);
+      setPendingPreview(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
     const ownIdentity: PublicIdentity = {
       id: profileResult.data.id,
       username: profileResult.data.username,
@@ -359,8 +355,11 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     return () => observer.disconnect();
   }, [hasMore, loadMore, loading, loadingMore, tab]);
 
-  function clearPendingMedia() {
+  useEffect(() => () => {
     if (pendingPreview) URL.revokeObjectURL(pendingPreview);
+  }, [pendingPreview]);
+
+  function clearPendingMedia() {
     setPendingFile(null);
     setPendingPreview(null);
     setPendingMediaKind(null);
@@ -395,7 +394,6 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    if (pendingPreview) URL.revokeObjectURL(pendingPreview);
     setError("");
     setPendingFile(file);
     setPendingMediaKind(kind);
@@ -410,7 +408,8 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   }
 
   async function publish() {
-    if (!userId || (!body.trim() && !pendingFile)) return;
+    if (!writerProfile || loading || !userId || (!body.trim() && !pendingFile)) return;
+    if (visibility === "public" && !publicAllowed) return;
     if (visibility === "private" && pendingFile) {
       setError("Only me stories cannot attach public-bucket media.");
       return;
@@ -443,7 +442,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   }
 
   async function uploadGallery(file?: File) {
-    if (!file || !userId) return;
+    if (!publicAllowed || !writerProfile || loading || !file || !userId) return;
     setBusy("gallery"); setError("");
     try {
       const ticket = generation.current;
@@ -605,31 +604,31 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
       {tab === "record" && userId ? <RecordAccomplishmentStories owner={userId} suspended={loading} listEpoch={recordListEpoch} /> : tab === "gallery" ? (
         <>
           <PlaybookCard eyebrow="Your public gallery" title="Photos you intentionally published">
-            {userId && <GalleryPicker key={userId} disabled={busy !== null || loading} publish={uploadGallery} />}
+            {publicAllowed && writerProfile && userId ? <GalleryPicker key={userId} disabled={busy !== null || loading} publish={uploadGallery} /> : <p style={copy}>Public uploads are unavailable for this profile.</p>}
           </PlaybookCard>
-          {gallery.length === 0 ? <PlaybookCard eyebrow="Gallery" title="No gallery photos yet"><p style={copy}>Upload the first photo you want visible in your public Playbook story.</p></PlaybookCard> :
+          {gallery.length === 0 ? <PlaybookCard eyebrow="Gallery" title="No gallery photos yet"><p style={copy}>Your public photos will appear here.</p></PlaybookCard> :
             <div style={galleryGrid}>{gallery.map((src) => <div key={src} style={galleryTile}><Image unoptimized fill src={src} alt="Published Playbook gallery item" style={{ objectFit: "cover" }} /></div>)}</div>}
         </>
       ) : (
         <>
-          <PlaybookCard eyebrow="Publish" title={`What are you building${userIdentity ? `, ${userIdentity.first_name || "Scholar"}` : ""}?`}>
+          {writerProfile ? <PlaybookCard eyebrow="Publish" title={`What are you building${userIdentity ? `, ${userIdentity.first_name || "Scholar"}` : ""}?`}>
             <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} placeholder="Share progress, a milestone, a lesson, or a public opportunity update." style={composer} />
             <div style={composerControls}>
               <select value={category} onChange={(event) => setCategory(event.target.value as Category)} style={select} aria-label="Story category">
                 {CATEGORIES.filter((value) => value !== "All").map((value) => <option key={value}>{value}</option>)}
               </select>
               <select value={visibility} onChange={(event) => changeVisibility(event.target.value as TimelineVisibility)} style={select} aria-label="Story visibility">
-                <option value="public">Public</option>
+                {publicAllowed && <option value="public">Public</option>}
                 <option value="private">Only me</option>
               </select>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" aria-label="Add an image or video" disabled={visibility === "private"} onChange={(event) => selectMedia(event.target.files?.[0] || null)} />
               {pendingFile && <button type="button" onClick={clearPendingMedia} style={secondaryButton}>Remove media</button>}
               <button onClick={() => void publish()} disabled={busy !== null || (!body.trim() && !pendingFile)} style={primaryButton}>{busy === "publish" ? "Publishing…" : (visibility === "private" ? "Save only for me" : "Publish story")}</button>
             </div>
-            {visibility === "private" && <p style={privacyNote}>Only me stories stay off the public feed. Media is disabled because current Feed media buckets are intentionally public.</p>}
+            {visibility === "private" && <p style={privacyNote}>Only me stories are text-only. Only you can see them.{!publicAllowed && " Public sharing requires verified adult eligibility and consent."}</p>}
             {pendingPreview && pendingMediaKind === "image" && <div style={preview}><Image unoptimized fill src={pendingPreview} alt="Selected upload preview" style={{ objectFit: "cover" }} /></div>}
             {pendingPreview && pendingMediaKind === "video" && <video controls preload="metadata" src={pendingPreview} aria-label="Selected video preview" style={videoPreview} />}
-          </PlaybookCard>
+          </PlaybookCard> : !loading && <p style={copy}>You can read the Feed. Posting is unavailable for this profile.</p>}
 
           <section style={filterRow} aria-label="Filter stories">
             {CATEGORIES.map((value) => <button key={value} onClick={() => setFilter(value)} aria-pressed={filter === value} style={filter === value ? activeFilter : filterButton}>{value}</button>)}

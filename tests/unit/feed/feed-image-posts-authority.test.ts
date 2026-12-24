@@ -14,7 +14,9 @@ describe("Feed Image Posts authority", () => {
     expect(upload).not.toContain("getPublicUrl");
     expect(feedPage).toContain('uploadStoryMedia(userId, id, pendingFile, "image")');
     expect(upload).toContain('"story-images"');
-    expect(feedPage).toContain('accept="image/png,image/jpeg,image/webp"');
+    expect(feedPage).toContain("<GalleryPicker");
+    expect(readFileSync("app/u/[username]/page.tsx","utf8")).toContain("<GalleryPicker");
+    expect(readFileSync("components/feed/GalleryPicker.tsx","utf8")).toContain('accept="image/png,image/jpeg,image/webp"');
     expect(upload).toContain('if (upload.error) throw new Error(upload.error.message)');
   });
 
