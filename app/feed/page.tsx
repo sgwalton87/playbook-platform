@@ -402,6 +402,13 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     setPendingPreview(URL.createObjectURL(file));
   }
 
+  async function checkWriter(owner: string, ticket: number) {
+    const viewer = await supabase.auth.getUser();
+    if (viewer.error || viewer.data.user?.id !== owner || ticket !== generation.current || document.hidden) {
+      throw new Error("Your session changed. Check your account before sharing.");
+    }
+  }
+
   async function publish() {
     if (!userId || (!body.trim() && !pendingFile)) return;
     if (visibility === "private" && pendingFile) {
@@ -410,10 +417,13 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     }
     setBusy("publish"); setError("");
     try {
+      const ticket = generation.current;
+      await checkWriter(userId, ticket);
       const id = crypto.randomUUID();
       const isVideo = visibility === "public" && pendingFile && pendingMediaKind === "video";
       const imageUrl = visibility === "public" && pendingFile && pendingMediaKind === "image" ? await uploadStoryMedia(userId, id, pendingFile, "image") : null;
       const videoUrl = isVideo && pendingFile ? await uploadStoryMedia(userId, id, pendingFile, "video") : null;
+      if (pendingFile) await checkWriter(userId, ticket);
       const result = await supabase.from("feed_posts").insert({
         id, user_id: userId,
         post_type: category.toLowerCase(),
@@ -437,12 +447,10 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     setBusy("gallery"); setError("");
     try {
       const ticket = generation.current;
-      const viewer = await supabase.auth.getUser();
-      if (viewer.error || viewer.data.user?.id !== userId || ticket !== generation.current || document.hidden) {
-        throw new Error("Your session changed. Check your account before sharing a photo.");
-      }
+      await checkWriter(userId, ticket);
       const id = crypto.randomUUID();
       const url = await uploadStoryMedia(userId, id, file, "image");
+      await checkWriter(userId, ticket);
       const result = await supabase.from("feed_posts").insert({ id, user_id: userId, post_type: "community", body: "", image_url: url, media_type: "image", visibility: "public" });
       if (result.error) throw new Error(result.error.message);
       await load(); setMessage("Gallery photo published.");

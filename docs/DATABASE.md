@@ -519,3 +519,9 @@ Playbook Engineering owns migration 20261222070000. Keep both functions disabled
 * private.resume_copies uses a UUID primary key, profile foreign key and an owner and expiry index. The credential ID array preserves selection order. private.resume_copy checks ownership and current standing at creation and again before returning the frozen sections. An expired or withdrawn ID cannot retrieve content. Requesting erasure withdraws access and records the first request time. This never certifies deletion or recalls prior exports.
 
 The Journey comparison still clears on reload until account integration. No new download URL or runtime grant. Preserve records and keep access disabled for rollback. See [scope and release limits](ENGINEERING/SCHOLAR_PLANNING.md).
+
+### Feed write session and profile checks — December 23, 2026
+
+Owner: Feed and permissions engineering. The [write migration](../supabase/migrations/20261223191500_feed_write_session.sql) adds restrictive INSERT policies. The caller must still meet existing owner, path and bucket policies. The no-argument private predicate checks the current session, explicit active status and completed onboarding by caller ID. Null flags deny writes. Existing session and profile primary keys support these checks. No new table, index, read permission or client grant on data is required.
+
+The [composer](../app/feed/page.tsx) rechecks identity before writing and after media upload. If the session changes mid-upload, a private object may remain without a post. Cleanup must follow the approved retention process. The [isolated tests](../tests/unit/feed/feed-write-session.test.ts) use synthetic identities and a minimal storage model. The migration does not establish age, role scope, audience consent or withdrawal. Keep public publishing on hold pending those controls and connected verification.

@@ -201,3 +201,30 @@ it("uploads the selected file once after confirmation for the same viewer", asyn
   expect(uploadStoryMedia).toHaveBeenCalledTimes(1);
   expect(uploadStoryMedia).toHaveBeenCalledWith("owner", expect.any(String), file, "image");
 });
+
+it("refuses a private draft from a changed account before inserting", async () => {
+  render(<Feed />);
+  await screen.findByText("Own draft");
+  fireEvent.change(screen.getByPlaceholderText(/Share progress/), {target:{value:"My draft"}});
+  const insert = vi.fn();
+  fake.from.mockReturnValueOnce({insert});
+  fake.auth.getUser.mockResolvedValue({data:{user:{id:"other"}}});
+  fireEvent.click(screen.getByRole("button", {name:"Save only for me"}));
+  await screen.findByText(/Your session changed/);
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it("checks the account again after gallery upload before posting", async () => {
+  const {uploadStoryMedia} = await import("@/lib/supabase/story-upload");
+  await selectGalleryPhoto();
+  const insert = vi.fn();
+  fake.from.mockReturnValueOnce({insert});
+  vi.mocked(uploadStoryMedia).mockImplementation(async () => {
+    fake.auth.getUser.mockResolvedValue({data:{user:{id:"other"}}});
+    return "https://example.invalid/team.png";
+  });
+  fireEvent.click(screen.getByRole("button", {name:"Publish publicly"}));
+  await screen.findByText(/Your session changed/);
+  expect(uploadStoryMedia).toHaveBeenCalledTimes(1);
+  expect(insert).not.toHaveBeenCalled();
+});
