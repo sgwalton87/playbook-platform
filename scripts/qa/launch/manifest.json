@@ -1,0 +1,1135 @@
+{
+  "version": "1.0",
+  "extracted_text_sha256": "a76ee0b5014f54b7bfb7044d25788e40a6fb4647f96337d976b10ad10f2a8ef7",
+  "timeouts_seconds": {
+    "interactive": 120,
+    "inbox": 300,
+    "migration": 1800,
+    "ci": 2700
+  },
+  "cases": [
+    {
+      "case_id": "T01",
+      "gate_id": "G01",
+      "scope_class": "R",
+      "title": "Candidate identity and isolation guard",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [],
+      "owner_role": "Release engineering",
+      "fixture_ids": [],
+      "risk": "isolated",
+      "test_entrypoint": "offline-preflight",
+      "evidence_hooks": [
+        "scripts/qa/run-trusted-scholar.mjs"
+      ],
+      "consume": [],
+      "procedure": "Resolve clean exact main/release candidate and existing claims. Bind approved isolated DB/Auth/storage/mail origin, schema checksum, egress allowlist, feature flags and rollback deployment. Dry-run a deliberately wrong target in the guard without touching it.",
+      "expected_assertions": [
+        "Guard denies non-approved targets, missing config and production identity before a write",
+        "approved target identity verified. No live data paths, outgoing sends or paid integrations. Record candidate manifest, guard result, checksums and rollback pin."
+      ]
+    },
+    {
+      "case_id": "T02",
+      "gate_id": "G01",
+      "scope_class": "R",
+      "title": "Authoritative CI / control pipeline",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T01"
+      ],
+      "owner_role": "Engineering + verifier",
+      "fixture_ids": [],
+      "risk": "isolated",
+      "test_entrypoint": "offline-preflight",
+      "evidence_hooks": [
+        ".github/workflows/ci.yml",
+        "supabase/tests/certification_failure_canary.sql"
+      ],
+      "consume": [],
+      "procedure": "On exact candidate use locked dependency install, existing lint, build, tests, PBOS control audit and DB workflow; confirm required check names and skipped steps. Exercise certification failure canary in disposable DB.",
+      "expected_assertions": [
+        "Every required job concludes success and the canary fails with expected diagnostic",
+        "distinguish skipped hosted Scholar from PASS. Artifact log pins SHA and run URLs. No ignores/continue-on-error changes just to green CI."
+      ]
+    },
+    {
+      "case_id": "T03",
+      "gate_id": "G02",
+      "scope_class": "R",
+      "title": "Fresh install, legacy upgrade and schema parity",
+      "primary_missions": [],
+      "linked_rollout_ticket": [
+        "#547"
+      ],
+      "dependencies": [
+        "T02"
+      ],
+      "owner_role": "Database owner",
+      "fixture_ids": [],
+      "risk": "isolated",
+      "test_entrypoint": "offline-preflight",
+      "evidence_hooks": [
+        ".github/workflows/database-certification.yml",
+        "scripts/qa/legacy-dispatch.sql"
+      ],
+      "consume": [],
+      "procedure": "Run migrations on fresh schema and legacy disposable snapshot; compare keys, policies, functions/indexes/grants, row counts and checksums. Seed same-title credentials and older Record identifiers, private tables and existing relationships; run representative owner/other-tenant reads. Restore a backup into a separate disposable target.",
+      "expected_assertions": [
+        "No unintended row loss, duplicate IDs or weaker policy",
+        "current code/schema compatible, rollback/forward-fix approach documented and backup restored. Both installs and current schema identity evidenced",
+        "unapplied hosted migrations remain BLOCKED until separately authorized."
+      ]
+    },
+    {
+      "case_id": "T04",
+      "gate_id": "G03",
+      "scope_class": "R",
+      "title": "Account activation, recovery and session life",
+      "primary_missions": [
+        "M01"
+      ],
+      "linked_rollout_ticket": [
+        "#323"
+      ],
+      "dependencies": [
+        "T03"
+      ],
+      "owner_role": "Auth owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/acceptance/trusted-local-scholar.spec.ts",
+        "tests/acceptance/pbos-session-timeout.spec.ts"
+      ],
+      "consume": [],
+      "procedure": "Use new fictional account: registration, verified controlled inbox, login, reload, fresh login, password reset on requesting browser, old/expired/ used/wrong-browser link, direct provider breach-screen test (not just mocked UI), explicit logout, multi-tab idle expiry, background/resume, revoked session and network interruption. Test real hosted provider only in approved isolated host.",
+      "expected_assertions": [
+        "Only intended recipient verifies",
+        "strong password enforced where required",
+        "expired/replayed/ambiguous links denied, no auto resend or URL token retained",
+        "session/user role persists correctly",
+        "old/revoked context cannot re-read private data. Expected provider-level rejection plus redacted receipt",
+        "provider security limitation is BLOCKED. Primary M01."
+      ]
+    },
+    {
+      "case_id": "T05",
+      "gate_id": "G03",
+      "scope_class": "R",
+      "title": "Role registry and matching API/RLS enforcement",
+      "primary_missions": [
+        "M02"
+      ],
+      "linked_rollout_ticket": [
+        "#274"
+      ],
+      "dependencies": [
+        "T04"
+      ],
+      "owner_role": "Permissions owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        ".github/workflows/profile-recovery-isolated.yml",
+        "supabase/tests/profile_authority_preflight.sql"
+      ],
+      "consume": [],
+      "procedure": "Generate exact registry role set and authorized operator principals; representative route and API/DB allowed/denied pair for each distinct permission, including role switch with in-flight response, unonboarded/inactive/missing role, direct API with stale grant, wrong tenant, same-tenant unrelated. Use test identities and approved RLS checks, not destructive exploit attempts.",
+      "expected_assertions": [
+        "Every registry role lands on correct surface, server and direct DB authorization agree for reads/writes, unknown roles fail closed, permission loss prevents fresh fetch/cache restoration. Use role-resource-operation matrix with positive/negative counts plus unchanged denial state. Primary M02."
+      ]
+    },
+    {
+      "case_id": "T06",
+      "gate_id": "G04",
+      "scope_class": "R",
+      "title": "Scholar Record continuity and safe mutation",
+      "primary_missions": [
+        "M04",
+        "M06"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T05"
+      ],
+      "owner_role": "Record owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/unit/application-workspace/record-summary-database.test.ts"
+      ],
+      "consume": [],
+      "procedure": "Open empty/partial/full Record; use real authorized API/form to edit goal and academic fields; refresh and re-login; issue malformed, stale and unauthorized update from alternate fixture, compare IDs/versions and counts. Keep private reflection separate.",
+      "expected_assertions": [
+        "Stable typed source IDs, unknown remains unknown (not zero), valid edit persists once, stale or malformed requests leave source unchanged, unrelated account cannot read. Store before/after sanitized projection and write receipt. Primary M04/M06."
+      ]
+    },
+    {
+      "case_id": "T07",
+      "gate_id": "G04",
+      "scope_class": "R",
+      "title": "Compass explanation and learner agency",
+      "primary_missions": [
+        "M05",
+        "M10",
+        "M11",
+        "M18",
+        "M19",
+        "M20"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T06"
+      ],
+      "owner_role": "Compass owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/acceptance/compass-follow-up.spec.ts"
+      ],
+      "consume": [],
+      "procedure": "Read authorized Record in Compass; create/ dismiss/edit/accept a suggestion, undo, reload, defer and advance test clock, cancel an optional request. Change an authorized Record field and refresh; remove a source or permission and inspect old output's original version versus fresh qualified guidance. Hand approved request to T13.",
+      "expected_assertions": [
+        "No suggestion silently changes Record or issues badge",
+        "one explicit action persists, undo restores, due item returns, cancel sends zero",
+        "source, generation time, engine version, uncertainty and authorized links correct",
+        "no withheld field or fabricated confidence. Primary M05/M10/M11/M18/M19/M20",
+        "use T13 receipt for actual approved send."
+      ]
+    },
+    {
+      "case_id": "T08",
+      "gate_id": "G04",
+      "scope_class": "R",
+      "title": "Course completion → issuer verification → withdrawal",
+      "primary_missions": [
+        "M08",
+        "M16",
+        "M36",
+        "M40"
+      ],
+      "linked_rollout_ticket": [
+        "#543"
+      ],
+      "dependencies": [
+        "T06",
+        "T05"
+      ],
+      "owner_role": "Curriculum + independent credential issuer",
+      "fixture_ids": [
+        "A",
+        "B",
+        "cred-a"
+      ],
+      "risk": "fresh-copy",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "supabase/tests/learning_credential_visibility.sql",
+        "tests/unit/learning/withdrawal-read.test.tsx"
+      ],
+      "consume": [],
+      "procedure": "Complete fictional versioned course twice using same idempotency key; attempt unauthorized verification; authorized issuer confirms assigned accomplishment, verify source ID/date/issuer/outcome and same-title separation. Run proposed withdrawal reason/notice/review/appeal workflow on fixture, independent approval, fresh Record/Compass/résumé/DSR; preserve historic receipt. Capture initial export for T09 before revocation.",
+      "expected_assertions": [
+        "Exactly one achievement",
+        "unverified input/aspiration cannot become verified",
+        "only delegated issuer can verify and separate authority can authorize withdrawal",
+        "fresh projections remove current trust, historical audit intact, unrelated credential/rewards unchanged, name-only matching forbidden. Hosted issuer and role proof mandatory",
+        "no real credential actions. Primary M08/M16/M36/M40."
+      ]
+    },
+    {
+      "case_id": "T09",
+      "gate_id": "G04",
+      "scope_class": "R",
+      "title": "Résumé and Digital Scholar Record export boundary",
+      "primary_missions": [
+        "M21",
+        "M22",
+        "M23"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T06",
+        "T08"
+      ],
+      "owner_role": "Record/export owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "cred-a"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/unit/application-workspace/resume-evidence.test.tsx",
+        "tests/unit/academic/transcript-recovery.test.tsx",
+        "supabase/tests/private_scholar_lifecycle.sql"
+      ],
+      "consume": [],
+      "procedure": "Reorder draft; reject unsupported generated metric, hide selected item, refresh and download; compare owner-bound PDF and JSON against authorized snapshot, courseRef and IDs. Verify expired/revoked share denial and fresh withdrawal. For DSR, run unofficial watermarked output; if official seal in scope, require verified evidence only, independent review, immutable signed snapshot, final end-of-record line, verification status and revocation. Try same-title records, unrelated account, accented/non-Latin text, long content and iOS open/save (T18).",
+      "expected_assertions": [
+        "Draft choices and order persist",
+        "no invented claim or auto-send",
+        "JSON and PDF match authorized IDs, older snapshot immutable, expired and withdrawn links deny",
+        "unofficial clearly labelled and cannot impersonate official. Seal never granted by UI or request alone",
+        "signed official artifact only after authorized approval",
+        "disabled seal cannot issue. PDF extracted content preserves full Unicode, order and required metadata. Primary M21/M22/M23",
+        "M16 evidence referenced from T08."
+      ]
+    },
+    {
+      "case_id": "T10",
+      "gate_id": "G04",
+      "scope_class": "R",
+      "title": "Career alternatives and evidence provenance",
+      "primary_missions": [
+        "M35",
+        "M37",
+        "M38"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T06",
+        "T08"
+      ],
+      "owner_role": "Career owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "supabase/tests/private_plan_history.sql"
+      ],
+      "consume": [],
+      "procedure": "Choose two routes, versioned prerequisite sets and dated wage source; switch, undo and restore after sign-in; edit source and reload original plan; test missing, stale and unapproved figures plus a custom route; try same unknown field from unrelated learner.",
+      "expected_assertions": [
+        "Historical plan retains version, unsaved changes remain local, undo/restore durable, no unsupported credential inference, missing/unapproved wage hidden or clearly dated",
+        "external live feed remains disabled unless provenance/cost approved. Primary M35/M37/ M38."
+      ]
+    },
+    {
+      "case_id": "T11",
+      "gate_id": "G04",
+      "scope_class": "R",
+      "title": "Scholarship decision, deadline and outcome lifecycle",
+      "primary_missions": [
+        "M12",
+        "M13",
+        "M24",
+        "M25"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T06",
+        "T05"
+      ],
+      "owner_role": "Opportunity owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "cred-a"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/unit/scholarships/listing-readiness.test.ts",
+        "supabase/tests/private_scholar_lifecycle.sql"
+      ],
+      "consume": [],
+      "procedure": "Feed authorized academic/service/ credential signals, missing grade, duplicate credential and hard disqualification; compare valid, stale and unverified opportunities and deadline across two zones; intentionally report same questionable listing twice; record fictional submitted/awarded/declined outcomes.",
+      "expected_assertions": [
+        "Hard ineligibility overrides fit, unknown means clarify",
+        "duplicate evidence counted once and private details not visible to others. Correct time/renewal/sponsor/source and safety notes",
+        "one report, only authorized reviewer sees it",
+        "no claim/import of real applications or SSIDs. Primary M12/M13/M24/M25."
+      ]
+    },
+    {
+      "case_id": "T12",
+      "gate_id": "G04",
+      "scope_class": "R",
+      "title": "Financial curriculum, reward and private amount separation",
+      "primary_missions": [
+        "M14",
+        "M15",
+        "M39",
+        "M41"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T08",
+        "T05"
+      ],
+      "owner_role": "Curriculum + finance privacy owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "budget"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "supabase/tests/learner_amount_privacy.sql",
+        "supabase/tests/canonical_learning_economy_preflight.sql"
+      ],
+      "consume": [],
+      "procedure": "Use fictional course graph v1/v2, reject cycles and unmet prerequisites, preserve completed v1 achievement. Run $3,000/$2,400/$250 known-answer example; test point/coin change against dollar balance, family/mentor default denial, limited consent expiration, no individualized advice. Verify disabled finance/payment endpoint denies actual charge or write.",
+      "expected_assertions": [
+        "$600 then $350 fictional remainder",
+        "changing points does not move dollars, both units clearly announced",
+        "sensitive amounts inaccessible without approved scoped consent",
+        "graph valid, prior completion retained, no real money/private financial details stored by simulator, unreviewed advice stays unpublished. Actual finance remains off. Primary M14/M15/ M39/M41."
+      ]
+    },
+    {
+      "case_id": "T13",
+      "gate_id": "G05",
+      "scope_class": "R",
+      "title": "Trusted network and consented communication",
+      "primary_missions": [
+        "M03",
+        "M07",
+        "M26",
+        "M27",
+        "M28",
+        "M29",
+        "M30"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T05",
+        "T07"
+      ],
+      "owner_role": "Safeguarding/network owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "mentor"
+      ],
+      "risk": "fresh-copy",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/acceptance/mentor-validation.spec.ts",
+        "tests/acceptance/family-consent.spec.ts"
+      ],
+      "consume": [],
+      "procedure": "Invite intended mentor with explicit reviewed data subset; duplicate accept and duplicate send through isolated sink; wrong/ expired recipient, capacity/match reasons, trusted ranking, blocked adult, end relationship and withdraw share while old page loads; report concerning contact. Test same/other tenant and direct links.",
+      "expected_assertions": [
+        "Exactly one consent and relationship/request, intended recipient only",
+        "authorized engines receive allowed fields",
+        "blocked/full/expired excluded",
+        "immediately deny subsequent access after end, no late response resurrects it",
+        "moderated report restricted, reporter identity not disclosed to reported subject. No unrestricted direct contact or external delivery. Primary M03/M07/M26/M27/M28/M29/M30."
+      ]
+    },
+    {
+      "case_id": "T14",
+      "gate_id": "G05",
+      "scope_class": "R",
+      "title": "Recommendation request, privacy and submission",
+      "primary_missions": [
+        "M17",
+        "M31",
+        "M32",
+        "M33",
+        "M34"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T13",
+        "T08"
+      ],
+      "owner_role": "Recommender lifecycle owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "cred-a"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/unit/recommenders/recommenders.test.tsx",
+        "supabase/tests/private_scholar_lifecycle.sql"
+      ],
+      "consume": [],
+      "procedure": "Authorized request with consented reference, forward/expire/reuse invitation, recommender edits draft and opts out of reminder, invalid upload rejected, revoke referenced credential; submit once, retry, later edit source, withdraw or expire access. Use only approved fictional attachments and sink.",
+      "expected_assertions": [
+        "Requesting Scholar cannot read/edit private letter",
+        "intended recommender only",
+        "one submission, immutable submitted snapshot, current revoked evidence excluded in fresh draft, subsequent link denied",
+        "reminder opt-out honored, citations verified, no automated signing or generation when disabled. Primary M17/M31/M32/M33/M34."
+      ]
+    },
+    {
+      "case_id": "T15",
+      "gate_id": "G05",
+      "scope_class": "R",
+      "title": "Privacy portability, consent withdrawal and disposition",
+      "primary_missions": [
+        "M09"
+      ],
+      "linked_rollout_ticket": [
+        "#513"
+      ],
+      "dependencies": [
+        "T06",
+        "T09",
+        "T13",
+        "T14"
+      ],
+      "owner_role": "Privacy owner + separate reviewer",
+      "fixture_ids": [
+        "A",
+        "B",
+        "cred-a"
+      ],
+      "risk": "fresh-copy",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "scripts/audits/erasure-reconciliation.test.mjs",
+        "supabase/tests/private_scholar_lifecycle.sql"
+      ],
+      "consume": [],
+      "procedure": "Compare owner-only complete allowed export against expected record categories including files, relationships and historic rights; wrong-owner denied. Withdraw share, submit duplicate disposition request, enumerate database, storage, derived outputs, processor copies and backup expiry by scope. Test no-action, hold, restriction, retention exception and failed readback in disposable rehearsal.",
+      "expected_assertions": [
+        "Verified complete portability, correct no-access after withdrawal, exactly one request. Nothing deleted without approved policy/owner authority",
+        "no PASS for partial receipt, retention exception must remain visible and reviewable, processor/backup/storage proof required before case closure. Original records retained where law/policy requires",
+        "production deletion not authorized. Primary M09."
+      ]
+    },
+    {
+      "case_id": "T16",
+      "gate_id": "G06",
+      "scope_class": "R",
+      "title": "Founder, Studio and Morning Review truth",
+      "primary_missions": [
+        "M42"
+      ],
+      "linked_rollout_ticket": [
+        "#523"
+      ],
+      "dependencies": [
+        "T05",
+        "T02"
+      ],
+      "owner_role": "Operator/Founder owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/unit/founder/phase-14-founder-dashboard-convergence.test.ts"
+      ],
+      "consume": [],
+      "procedure": "Use authorized and denied operator roles; load exact revision/queue; expired report hides approval/export; simulate missing/error and refresh, compare fresh timestamp and downloaded PDF; revoke isolated operator during refresh, retry from stale tab, verify Founder/Studio and queue denial. Use prior accepted hosted scope as anchor, not automatic latest proof.",
+      "expected_assertions": [
+        "Only legitimate active operator, current report accurately matches release state, missing/stale/failed data cannot appear as success, revoked role can't restore report or actions, authorized recovery produces current report/PDF. Primary M42."
+      ]
+    },
+    {
+      "case_id": "T17",
+      "gate_id": "G06",
+      "scope_class": "R",
+      "title": "Back Office case/action and auditable reporting",
+      "primary_missions": [
+        "M43"
+      ],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T05",
+        "T06",
+        "T13",
+        "T16"
+      ],
+      "owner_role": "Platform admin/report owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/unit/office/retry.test.tsx"
+      ],
+      "consume": [],
+      "procedure": "Open assigned verification/support/partner review case, compare unauthorized role, perform authorized decision, retry and refresh, reconcile one audit event and read-only dashboard/report totals to fixture. Current export uses approved aggregate and role scope; simulate late API result after switch/revoke; verify draft/notification stays disabled where required.",
+      "expected_assertions": [
+        "Unauthorized action denied",
+        "authorized action persisted once with correct actor/ time/source, no cross-tenant counts or hidden records, CSV/PDF data parity, stale report/report access blocked. Primary M43",
+        "T28 extends grant-specific and district analytics if in scope."
+      ]
+    },
+    {
+      "case_id": "T18",
+      "gate_id": "G06",
+      "scope_class": "R",
+      "title": "Cross-device, accessibility and export acceptance",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T08",
+        "T09",
+        "T14",
+        "T16",
+        "T17"
+      ],
+      "owner_role": "Accessibility reviewer",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/acceptance/phase15-public-platform.spec.ts"
+      ],
+      "consume": [
+        "T08",
+        "T09",
+        "T14",
+        "T16",
+        "T17"
+      ],
+      "procedure": "Reuse generated artifacts and key journey states; test 320/390/430 px plus tablet and desktop, keyboard and focus order, readable labels/error/retry, 200% zoom, assistive technology on critical flow, automated axe checks. Real iPhone/Safari plus in-app browser cancel share, open/save/reopen; check CSV parsing, PDF title/order/Unicode/watermark/metadata, long names and controls, no hidden overflow. Do not repeat all domain tests at every width.",
+      "expected_assertions": [
+        "No critical/serious accessibility defects on release-critical workflows",
+        "no clipped essential controls, focus traps or lost content",
+        "actual saved files reopen, counts equal source, sensitive content excluded. Automated scan only partial evidence",
+        "record device/browser/ revision and exact artifacts. No broad conformance claim."
+      ]
+    },
+    {
+      "case_id": "T19",
+      "gate_id": "G07",
+      "scope_class": "R",
+      "title": "Operational failure, support escalation and restore",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T03",
+        "T16",
+        "T17"
+      ],
+      "owner_role": "Operations/safeguarding lead",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "scripts/qa/legacy-activities.sql"
+      ],
+      "consume": [
+        "T03"
+      ],
+      "procedure": "Use approved isolated checkpoint to simulate unavailable dependency, failed report read, account/support case with absent staff, lost notification receipt and data restoration; one named primary/backup receives staged alerts via sink; verify restore within preapproved recovery targets, then inspect new data and audit continuity.",
+      "expected_assertions": [
+        "Safe unavailable state not false zero/success, persisted decisions intact, no duplicate alert/task/send, named responder and backup know what to do, tested restore/ recovery and rollback with documented RPO/RTO and actual elapsed values. No real emails or production restore."
+      ]
+    },
+    {
+      "case_id": "T20",
+      "gate_id": "G07",
+      "scope_class": "R",
+      "title": "Capacity and concurrent-write limits",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T03",
+        "T05",
+        "T06",
+        "T08",
+        "T13",
+        "T17"
+      ],
+      "owner_role": "Performance owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "On reserved isolated environment only: start with approved scenario of 25 fictional simultaneous sessions for 10 minutes (adjust before execution based on pilot capacity), mix login/read/Record save/ course completion/report; include two concurrent same-record edits and retries. Record latency p50/p95, error/timeout, saturation, queue depth and audit count.",
+      "expected_assertions": [
+        "Proposed initial engineering target p95 ≤2.5s common reads, ≤5s writes, <1% unexpected server errors, zero duplicate/lost writes and zero unauthorized access",
+        "report exceptions and limits separately for expensive reports/exports. Ratify targets before run",
+        "absent agreement or failed test is not green. Never load-test live production."
+      ]
+    },
+    {
+      "case_id": "T21",
+      "gate_id": "G07",
+      "scope_class": "R",
+      "title": "PBOS execution, idempotent handoff and evidence truth",
+      "primary_missions": [],
+      "linked_rollout_ticket": [
+        "#314"
+      ],
+      "dependencies": [
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08",
+        "T09",
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20"
+      ],
+      "owner_role": "PBOS coordinator",
+      "fixture_ids": [],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "scripts/pbos/continuation.test.mjs"
+      ],
+      "consume": [
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08",
+        "T09",
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20"
+      ],
+      "procedure": "Use disposable dry-run mission IDs: one eligible, one dependent, one missing authority; simulate duplicate event, lost GitHub acknowledgement, worker loss, stale SHA, patch mismatch, review before merge, repeated same failure and deliberate acceptance denial. Consume existing evidence and generate a single report; run approval/verdict as separate actors.",
+      "expected_assertions": [
+        "One claim/branch/PR-equivalent and evidence receipt per idempotency key, no duplicate reviewer comments or duplicate scheduled builds, retry cap and dependency/authority holds enforced, stale result rejected, merge cannot mark mission or release accepted. Run must end with explicit disposition/next owner",
+        "no loop, no production write or simulated 'green' actual ledger."
+      ]
+    },
+    {
+      "case_id": "T22",
+      "gate_id": "G08",
+      "scope_class": "P",
+      "title": "Controlled pilot admission package",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T01",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08",
+        "T09",
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21"
+      ],
+      "owner_role": "Product/partner/ privacy owners",
+      "fixture_ids": [],
+      "risk": "approval",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "Before any real pilot: record signed participating institution, named authorized contact, permitted cohort/roles/data sharing, safeguarding/guardian process as applicable, training, defined features, support hours, consent notice, opt-out, available rollback and success criteria. Dry-run onboarding in fictional environment; reconcile scope and outstanding optional features.",
+      "expected_assertions": [
+        "No roster/live data activation before named authorization and readiness. Owner and reviewer agree restricted cohort, allowed capabilities, off controls, evaluation metrics and stop rules. Pilot readiness only",
+        "actual outcomes collected T32."
+      ],
+      "conditional_dependencies": {
+        "commercial": [
+          "T29",
+          "T30"
+        ]
+      }
+    },
+    {
+      "case_id": "T23",
+      "gate_id": "G08",
+      "scope_class": "C",
+      "title": "Student Support Corps and continuity",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T13",
+        "T17",
+        "T19"
+      ],
+      "owner_role": "Program/safeguarding lead",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/acceptance/pbos-support.spec.ts"
+      ],
+      "consume": [],
+      "procedure": "From fictional learner asking for help in Compass/Future Me, create minimal case, assign named navigator/backup, test availability, reassignment, consent, wrong-role denial, opt-out, urgent/no-staff fallback and end of support. Include case only in approved aggregate, not private story.",
+      "expected_assertions": [
+        "One case and accountable handoff",
+        "no redundant retelling, no unsupported claims of human response, no unattended queue if coverage absent, no student private note export. No live staffing, messages or intervention in rehearsal. If promised service, coverage/ funding/privacy must be approved before activation."
+      ]
+    },
+    {
+      "case_id": "T24",
+      "gate_id": "G08",
+      "scope_class": "C",
+      "title": "Money Lab / courses / surveys / workshop cohorts",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T08",
+        "T12",
+        "T17"
+      ],
+      "owner_role": "Curriculum and impact owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "survey"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [
+        "tests/unit/learning/course-survey-writer.test.ts"
+      ],
+      "consume": [],
+      "procedure": "Run two fictional cohorts and the same baseline/post schema as standalone form and app; student may skip questions without losing content access. Reconcile 10 invited, 8 baseline, 6 matched after; duplicate submission and opt-in consent distinct. Exercise workshop bingo card variants/random assignment and Jeopardy-style activity, print and online lesson; Cash for College official external links only; no collection of SSIDs or real scholarship claims.",
+      "expected_assertions": [
+        "Data uses versioned item IDs, distinct cohort/source, correct denominators/no double counting",
+        "standalone and in-app measures match, printable equivalent, no mandatory demographics or unauthorized mailing list, five distinct card templates without duplicate participation credit",
+        "no cross-cohort answers. Missing workshop functionality stays OFF/not marketed."
+      ]
+    },
+    {
+      "case_id": "T25",
+      "gate_id": "G08",
+      "scope_class": "C",
+      "title": "Future Me and state-specific pathways",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T10",
+        "T12",
+        "T23"
+      ],
+      "owner_role": "Learner experience owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "Play fictional two routes from dream to career, compare school requirement state and effective date, simulate acceptance/aid/budget, rewind and select one real next action in Compass. Include unsupported state, missing source and alternate vocational path; student controls what to save/ share.",
+      "expected_assertions": [
+        "Simulation labelled, no real admission/application/mail/investment, no race- based scoring or inferred giftedness. Correct known-answer math via T12, editable scenario not prediction, no unsupported state rule, one confirmed next action, supportive fallback available. No selection-based automatic outreach."
+      ]
+    },
+    {
+      "case_id": "T26",
+      "gate_id": "G08",
+      "scope_class": "C",
+      "title": "Ask Playbook: staff versus student retrieval",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T05",
+        "T13",
+        "T23"
+      ],
+      "owner_role": "Knowledge/privacy owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "Use one allowed file, one restricted original with approved releasable fact, one forbidden fact, one stale source and one instruction-like external text; ask from different roles/tenants and after permission change; student surface remains separated from staff retrieval, no model provider activated until approved.",
+      "expected_assertions": [
+        "Allowed original may open",
+        "restricted-original citation gives approved fact with no access to file, forbidden fact and link withheld, revoked cache can't reappear",
+        "provenance and uncertainty visible, no source instructions followed, no real student documents. If AI off, safe explicit help/hand-off path."
+      ]
+    },
+    {
+      "case_id": "T27",
+      "gate_id": "G08",
+      "scope_class": "C",
+      "title": "Approved video and safeguarded contact",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T13",
+        "T23"
+      ],
+      "owner_role": "Safeguarding + communications owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "Simulate verified eligible relationship, ineligible connection, request/accept/decline, both parties' recorded consent, unauthorized adult, expired permission, cancellation, recording disabled or unavailable, logged call reference. Only approved use cases (admissions/coach/mentor/ counseling); no actual call or recording in rehearsal.",
+      "expected_assertions": [
+        "Video unavailable solely because accounts are connected",
+        "enable only for approved relationship, each party agrees, applicable consent/recording retention policy approved, audit and access scoped",
+        "decline/no recording authorization blocks connection. No auto recording or live communication."
+      ]
+    },
+    {
+      "case_id": "T28",
+      "gate_id": "G06",
+      "scope_class": "C",
+      "title": "Grant reporting and district evidence explorer",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T17",
+        "T18",
+        "T24"
+      ],
+      "owner_role": "Impact/data-governance owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "survey"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "Ingest fictional grant agreement requirements, approve field mapping/period and denominator, assign cohort capture events, compare aggregate table/line/pie/chart/export against known-answer fixture; suppress small groups or restricted demographics, change requirement version and rerun only the affected report. Link fictional public policy decision to approved aggregate result.",
+      "expected_assertions": [
+        "One verified source for chart/table/export, metric definition/version and denominators visible",
+        "unknown differs from zero, historical report unchanged, no cross-tenant/ small-group leakage",
+        "approved downloadable report and conference graphic separation. No sharing of real student data or implied causal impact",
+        "outside data integration conditional."
+      ]
+    },
+    {
+      "case_id": "T29",
+      "gate_id": "G09",
+      "scope_class": "C",
+      "title": "Prospect → quote → verified contract → invoice → activation",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T05",
+        "T17",
+        "T19"
+      ],
+      "owner_role": "Partnerships + finance/legal owner",
+      "fixture_ids": [
+        "A",
+        "B",
+        "quote"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "Create fictional school/university prospect from deduplicated pipeline, propose tier/discount and approved quote, confirm nominated authorized signer via isolated method, version signed contract and record verified signature, create unique invoice/billing status using provider sandbox or disabled fallback; simulate callback retry, rejected signature, price revision, cancellation and unpaid invoice. Use existing provider selection, no bank or live funds.",
+      "expected_assertions": [
+        "No access from lead or unverified signature",
+        "quote/contract/invoice exact version and legal entity reconcile, named approved signer, one invoice/payment-reference per idempotency key, no charge/real email, activation only after approved contractual/privacy/ finance gate. BILL, Venmo, Lili or other live payment remain disabled until separate authorization",
+        "no pricing claim is booked revenue."
+      ]
+    },
+    {
+      "case_id": "T30",
+      "gate_id": "G09",
+      "scope_class": "C",
+      "title": "University and private school partner scoped recruitment",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T13",
+        "T24",
+        "T28",
+        "T29"
+      ],
+      "owner_role": "Partnership + student privacy owner",
+      "fixture_ids": [
+        "A",
+        "B"
+      ],
+      "risk": "isolated",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [],
+      "procedure": "From authorized fictional institutional agreement, staff assigns campaign, opt-in learner chooses inquiry and consents to allowed fields, approved contact receives one simulated message; verify aggregate funnel counts, decline/withdrawal, unrelated admissions officer and same-title offers; financial or scholarship advice remains educational.",
+      "expected_assertions": [
+        "No student-record sale or direct contact just because connected",
+        "only requested consented fields, no instant video, opt-out stops contact, deduped aggregate recruitment outcome and access revoked on contract end",
+        "no real admissions messages or external marketing activation."
+      ]
+    },
+    {
+      "case_id": "T31",
+      "gate_id": "G10",
+      "scope_class": "P",
+      "title": "Independent release decision packet",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T01",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08",
+        "T09",
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30"
+      ],
+      "owner_role": "Release coordinator + independent reviewer + owner",
+      "fixture_ids": [],
+      "risk": "approval",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [
+        "T01",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08",
+        "T09",
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30"
+      ],
+      "procedure": "Freeze candidate; verify 43 canon IDs have independently scoped verdicts and 43 primary mappings present, each R test PASS with exact receipts, C tests PASS or EXCLUDED—OFF VERIFIED, all release-critical S1/S2 closed, no hidden skipped steps. Compare issue/CI/deployment/schema/feature fingerprints and approve policy/ operational owners, pilot boundaries and rollback.",
+      "expected_assertions": [
+        "One independently reviewed decision: HOLD or AUTHORIZE LIMITED PILOT for exact revision/scope. Never issue general release based on count",
+        "separately authorize production promotion, migration, commercial activation or expanded brand/real-data operations. Generate one signed decision packet and immutable evidence manifest with exceptions and signers, not repeated approval comments."
+      ]
+    },
+    {
+      "case_id": "T32",
+      "gate_id": "G10",
+      "scope_class": "P",
+      "title": "Authorized release smoke, pilot monitoring and exit",
+      "primary_missions": [],
+      "linked_rollout_ticket": [],
+      "dependencies": [
+        "T31"
+      ],
+      "owner_role": "Release engineering + program owner",
+      "fixture_ids": [],
+      "risk": "approval",
+      "test_entrypoint": "review-receipts",
+      "evidence_hooks": [],
+      "consume": [
+        "T31"
+      ],
+      "procedure": "Only after explicit authorization: promote exact reviewed compatible build, verify deployment/ health and safe read-only smoke, use named participating accounts only under approved scope. Collect pilot metrics by agreed window, reconcile incidents, support and opt-in outcomes; exercise rollback in isolated copy; production rollback only if approved incident policy triggers.",
+      "expected_assertions": [
+        "Production revision matches authorization",
+        "no synthetic writes to production or real credentials in receipts",
+        "rollback/warning path documented, no public expansion until actual pilot outcomes independently reviewed. STOP if privacy loss, data integrity failure, required control missing or severe incident",
+        "hold feature or revert safely. Expansion is a separate decision, not a recurring automatic cycle."
+      ]
+    }
+  ]
+}

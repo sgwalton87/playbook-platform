@@ -1,7 +1,7 @@
 """All identifiers, receipts and dates here are synthetic test inputs."""
 import unittest
 from scripts.qa.launch.check_disposition import STORES, digest, evaluate
-from .test_provider import data, sha
+from scripts.qa.launch.test_provider import data, sha
 
 P, C, TODAY = 'a'*64, 'b'*64, '2026-12-22'
 

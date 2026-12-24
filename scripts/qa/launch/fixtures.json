@@ -1,0 +1,17 @@
+{
+  "version": "annex-1",
+  "A": {"organization":"school-a","owner":"a1","unrelated":"a2","sequence":["empty","partial","full"]},
+  "B": {"organization":"school-b","owner":"b1"},
+  "partners":["university","community"],
+  "principals":["guardian-narrow","assigned-educator","assigned-mentor","expired-mentor","unassigned-adult","founder","back-office","reviewer","security","finance","safeguarding","anonymous","inactive","unonboarded","revoked"],
+  "credentials":[
+    {"id":"cred-a","title":"Studio","issuer":"i1","course":"c1","date":"2026-01-01","verified":true},
+    {"id":"cred-b","title":"Studio","issuer":"i2","course":"c2","date":"2026-02-01","verified":false}
+  ],
+  "withdraw":"cred-a",
+  "other":["unverified-achievement","revoked-credential","private-reflection","current-share","expired-share","restricted-original","approved-derived-fact","approved-source","unapproved-source"],
+  "survey":{"invited":10,"baseline":8,"matched":6,"nonresponders":2,"missing":"preserve"},
+  "mentor":{"invitation":1,"duplicate":1,"blocked":1,"relationships":1},
+  "budget":{"income":3000,"expenses":2400,"additional":250,"before":600,"after":350},
+  "quote":{"institution":1,"fee":"fixed","signature":1,"invoice":1,"charges":0}
+}

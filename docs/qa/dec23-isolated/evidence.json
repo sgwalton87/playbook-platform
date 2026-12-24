@@ -1,0 +1,1447 @@
+{
+  "scope": "Historical local outputs, including failures and empty logs. Fingerprints and extracted totals only. No approval or connected result.",
+  "records": [
+    {
+      "source": "build-8f90a4df.log",
+      "sha256": "89ba0df49302978195ed304be32e4244c228ec3a8622c86b23e31f246f1fdfd0",
+      "bytes": 445
+    },
+    {
+      "source": "checks-final.log",
+      "sha256": "c23fda9e571c674129318ce80efd6025261e976b18686d64bf00bb2dc598ed5c",
+      "bytes": 989
+    },
+    {
+      "source": "checks.log",
+      "sha256": "fd1ec0b3f004730bb8a8aaca5d7b082537610a98650a777a19a844d2e82af3db",
+      "bytes": 781
+    },
+    {
+      "source": "ci-559-build.log",
+      "sha256": "81af2a3be8aa92e7b4796db326135a7ed7c42a29bc0801a101da915a8dd136ff",
+      "bytes": 236
+    },
+    {
+      "source": "initial-test-error.log",
+      "sha256": "f629afa1420bc37d866b4f3199c4ca289c38f3946cf668b76766bbe15da342be",
+      "bytes": 1333
+    },
+    {
+      "source": "lint.log",
+      "sha256": "f4de95a0c22d53fc14e91be04aabd62d5f64c2c81cb2f8c740695a4cfd7b5a6e",
+      "bytes": 307
+    },
+    {
+      "source": "media-kit-087e/after.log",
+      "sha256": "62467f365cf9d716bcb42f66d9a96dadedcce943a1c4e4228f96371632e8b541",
+      "bytes": 3007,
+      "reportedTestTotals": [
+        "16 passed"
+      ]
+    },
+    {
+      "source": "media-kit-087e/before.log",
+      "sha256": "c6113493d69ecb45b83232a873391e37121ea559420016807f3ea2b95ba4b418",
+      "bytes": 41871,
+      "reportedTestTotals": [
+        "5 failed | 5 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/portfolio-sharing/owner-revocation.test.tsx"
+      ]
+    },
+    {
+      "source": "media-kit-087e/chrome.log",
+      "sha256": "2ac260e590a62709ad2f6dad8a538ce5e65b74802f23d696c893a984906869a5",
+      "bytes": 881
+    },
+    {
+      "source": "media-kit-087e/commit.log",
+      "sha256": "a529ebfe0c977615b40b4db7966236b364ecf7937097d75ea63bca53f31ee2c0",
+      "bytes": 2823,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "media-kit-087e/install.log",
+      "sha256": "a3a4b1fad0f58c575c1070dc4a7e0d02d9a67510729d2df907f7da79196d8cf4",
+      "bytes": 236
+    },
+    {
+      "source": "media-kit-087e/types.log",
+      "sha256": "063f2fdeaf0c40a91bc4ac5058cf5e21143e485aa6d4668bef5ad678f51c4ffa",
+      "bytes": 124
+    },
+    {
+      "source": "media-kit-087e/types2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "media-kit-087e/width.log",
+      "sha256": "2ef6d655dcd733222c8e0e6f9a2ee64cd33dec87f2ae59fb3ddd518f90e36ee6",
+      "bytes": 479
+    },
+    {
+      "source": "offline-559-combined/branch-commit.log",
+      "sha256": "f2d1e0202229ecdd7c0ea0e4228a4b94a546b215dfa94c5103746587ea9e6943",
+      "bytes": 2829,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "offline-559-combined/commit.log",
+      "sha256": "07e6d02374116a7116b83d986a5a6f64d05e12f309b610537f08be5578eede51",
+      "bytes": 2850,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "offline-559-combined/fix-commit.log",
+      "sha256": "acc6c557db98c55578bc7158cf17e69795eb62dae0d14bc72847977ba7a24a18",
+      "bytes": 2853,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "offline-559-combined/guard-check.log",
+      "sha256": "2bc8eefa28a5864e0822662f9cb8c1ace75a4cdb5b6d39794669f27c80ccbcbf",
+      "bytes": 103
+    },
+    {
+      "source": "offline-559-combined/guard-commit.log",
+      "sha256": "faeb104a28a3f5956ae3eb989cd8911b52a947d19ff4a81576f1d61c8ee5579e",
+      "bytes": 2858,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "offline-559-combined/install-branch.log",
+      "sha256": "8679d7a252a20403a63f55b3e197e8b67c4493ad527e0d86c6ddc9868b4e82d7",
+      "bytes": 235
+    },
+    {
+      "source": "offline-559-combined/install.log",
+      "sha256": "df4be1a7b4a04fb740d3450b7eac7238e9346fff84c193bc614c33f532097166",
+      "bytes": 235
+    },
+    {
+      "source": "offline-559-combined/matrix.log",
+      "sha256": "0c73b5e1a01f34c050ab3fa530e9ce8c452cec81f7a1cdaf902101b9d60817fd",
+      "bytes": 115
+    },
+    {
+      "source": "offline-559-combined/publish-guarded.log",
+      "sha256": "419f7cde77e2ca1d9b1d359980063717a8dd220d7611f791ef79010dda3dad52",
+      "bytes": 113959,
+      "reportedTestTotals": [
+        "6 failed | 1971 passed | 1 skipped"
+      ],
+      "reportedFailures": [
+        "tests/unit/brand/admin-brand-review-flow.test.tsx",
+        "tests/unit/compass/deferral-dispatch-database.test.ts",
+        "tests/unit/onboarding/athlete-abroad-profile-fields.test.tsx",
+        "tests/unit/onboarding/athlete-highlight-handoff.test.tsx",
+        "tests/unit/onboarding/highlight-editor-readback.test.tsx",
+        "tests/unit/portfolio-sharing/portfolio-block-withdrawal.test.ts"
+      ]
+    },
+    {
+      "source": "offline-559-combined/publish.log",
+      "sha256": "c486e71bbd075b8fa0f4a107e24d4fe3a578aedf5a93ce9f098b411408ec3cab",
+      "bytes": 99016,
+      "reportedTestTotals": [
+        "2 failed | 1975 passed | 1 skipped"
+      ],
+      "reportedFailures": [
+        "tests/unit/design/product-shell.test.ts",
+        "tests/unit/feed/feed-private-session-revocation.test.ts"
+      ]
+    },
+    {
+      "source": "offline-559-combined/restore.log",
+      "sha256": "4c63a93f5ea7c0590d4fc22b0295bf4fa81163a81d21e01fc65e6bb7e5b86df0",
+      "bytes": 590
+    },
+    {
+      "source": "offline-559-combined/serial-6.log",
+      "sha256": "99ee28c0ffdb9f6e94713574a7f5784443989e05a8e8de7c860c6eb4dfa021ab",
+      "bytes": 4062,
+      "reportedTestTotals": [
+        "22 passed"
+      ]
+    },
+    {
+      "source": "offline-559-combined/serial-commit.log",
+      "sha256": "df267b27bb4a70abe4e82ea448fb6dd3bd3caaa87264e2a787f1e148b8f926f9",
+      "bytes": 2831,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "offline-559-combined/targeted.log",
+      "sha256": "9a7cba74d57b7b5b414c9ef13081201f942b587433910a726b811cd896189647",
+      "bytes": 1035,
+      "reportedTestTotals": [
+        "3 passed"
+      ]
+    },
+    {
+      "source": "offline-559-combined/trigger.log",
+      "sha256": "8e36d3d745e16b193aaa642463668c0cc11264f22384b299ec91f5190a7b1bf2",
+      "bytes": 185
+    },
+    {
+      "source": "qa-559-build.log",
+      "sha256": "6b94f425fa9c95668a9c44cad0d863a9f3a73c1d192a9a7d18dd4735c83a9a45",
+      "bytes": 8282
+    },
+    {
+      "source": "qa-559-recovery.log",
+      "sha256": "dcd64a55c5e88a57d613cf8a6d71ea409e1776386d9b906bdd5f67d6103a6bb5",
+      "bytes": 2367,
+      "reportedTestTotals": [
+        "57 passed"
+      ]
+    },
+    {
+      "source": "qa-559-unit-public.log",
+      "sha256": "f405be17954135d6febafc201ff4bbac274cf896d4acbea1e51114af9a77fa6d",
+      "bytes": 1972,
+      "reportedTestTotals": [
+        "50 passed"
+      ]
+    },
+    {
+      "source": "qa-559-unit.log",
+      "sha256": "7d7c2f61ce96f2737929a9bac0755eee56daf4cfd7e8607c6baad9a16553b7b9",
+      "bytes": 3746,
+      "reportedTestTotals": [
+        "1 failed | 49 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/morning-review/mobile-report.test.tsx"
+      ]
+    },
+    {
+      "source": "role-binding-a66c.commit.log",
+      "sha256": "d04776fa38312f64f3bf985df9950d63b290710b12f5a9cc6e1da026327e13c4",
+      "bytes": 684,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "role-binding-a66c.lint.log",
+      "sha256": "396b0547aa2626ff48ca20c090b5a58eed9f92354a802e0db99e0c876ecc5e62",
+      "bytes": 335
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/before.log",
+      "sha256": "571ff4ca0cc1a1e21a755a78a82077df22e0c0ccd62aa1449b0d412eb79621cb",
+      "bytes": 45999,
+      "reportedTestTotals": [
+        "1 failed | 2 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/onboarding/start-client-cutover.test.ts"
+      ]
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/build.log",
+      "sha256": "af13cffd1f04bb3b26d5ada94b4b0bbfe60d435e3f4cf418f530d226b92c3daf",
+      "bytes": 826
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/ci.log",
+      "sha256": "7f29093550d897a4bd6104c077c400e9ecbadea626bbef5d408b41be70882a52",
+      "bytes": 27
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/collect.log",
+      "sha256": "3a0e1c5adc93af3fd9c3873134b99379dbe1088e1e1f991628bbb0475d4ba39d",
+      "bytes": 7265
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/commit.log",
+      "sha256": "1abf291c8a0e14da03c398e7b9b28e20bb0859e5be2579bb4026c9a0b683533d",
+      "bytes": 2943,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/locked-build.log",
+      "sha256": "e0f9eb6eee8cd433bc43c4653b3c2fd55c534d81ca3d240fa69ed663516d2d1d",
+      "bytes": 7916
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/locked-unit.log",
+      "sha256": "b28d6a53cb2057274bc41ac0d60b5673a21e6be2351f62ceb1468fc6f53410b0",
+      "bytes": 10272,
+      "reportedTestTotals": [
+        "304 passed"
+      ]
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/resume.log",
+      "sha256": "b2d4d9b109cd1f1ca63c2e77f951b5cd47914c2836d0010571f8d496a56a642f",
+      "bytes": 894,
+      "reportedTestTotals": [
+        "2 passed"
+      ]
+    },
+    {
+      "source": "role-endpoint-a66c-evidence/unit.log",
+      "sha256": "6dbe9dd0b4add3b2c4b56754d08b00ec422637d8c834478cd7c92e35926c7c70",
+      "bytes": 8933,
+      "reportedTestTotals": [
+        "302 passed"
+      ]
+    },
+    {
+      "source": "t01-evidence-51447451615-1.zip",
+      "sha256": "05eebfa9ebd996cc191db62e3e9ed005e1b4223086e7ac9d89584f488b6d8cbe",
+      "bytes": 1909
+    },
+    {
+      "source": "t01-evidence-51458120542-1.zip",
+      "sha256": "5f759c8f60663df4491af85e1fed8ffcfc7020f0591285d3df0a578b6b7bd502",
+      "bytes": 2057
+    },
+    {
+      "source": "tour-d1f3/commit.log",
+      "sha256": "97d128b21dc8c36b2cb944d207b76b420ea92f206ca50527498acd47264bc814",
+      "bytes": 2829,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-d1f3/install.log",
+      "sha256": "81af2a3be8aa92e7b4796db326135a7ed7c42a29bc0801a101da915a8dd136ff",
+      "bytes": 236
+    },
+    {
+      "source": "tour-d1f3/test.log",
+      "sha256": "e2d15f3726a8d42c9ca99e81b7b541c4ff6bb5cc56850bd41424ad90b4538812",
+      "bytes": 4383,
+      "reportedTestTotals": [
+        "91 passed"
+      ]
+    },
+    {
+      "source": "tour-d1f3/tour.log",
+      "sha256": "b3aaedd5b7018441cf5286d06b7600ee19fa7d917f0085bc26999a90e541f50b",
+      "bytes": 1094,
+      "reportedTestTotals": [
+        "20 passed"
+      ]
+    },
+    {
+      "source": "tour-d1f3/type.log",
+      "sha256": "a02a98f9725c63891d537514937d39f6ed35be9978d10ef065778300111ed697",
+      "bytes": 185
+    },
+    {
+      "source": "tour-d1f3/type2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/bind-commit.log",
+      "sha256": "aea3b760e460fbaabddb6a1c2bf5e8a57b55115ec6f1ba8e8808e3effaa26329",
+      "bytes": 1417,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/commit.log",
+      "sha256": "ee549357df8a1f8ef6e91656c380d08813b962193e0de01421c6458468daed40",
+      "bytes": 2877,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/dsr-recovery-build.log",
+      "sha256": "a398cfb2da87015e3dca3970b89b03cee70ef45495cf5521a55e549d6da288d9",
+      "bytes": 7914
+    },
+    {
+      "source": "tour-db-40eb/dsr-recovery-commit.log",
+      "sha256": "c1af0fd2c2835789d6b15e6827d6796aa81a16b43ab80ea6d2194534a43d52a5",
+      "bytes": 2923,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/dsr-recovery-route.log",
+      "sha256": "1cf25277c19335c50f61e12abd2f463631ddb4436c23e6485d8ae21d681adabc",
+      "bytes": 1179,
+      "reportedTestTotals": [
+        "1 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/dsr-recovery-tests.log",
+      "sha256": "2a5612f50e6a34fe8fe665730a2532cfb97c1ff31f32e1763b037735b30debdd",
+      "bytes": 1638,
+      "reportedTestTotals": [
+        "11 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/dsr-route-tsc.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/dsr-route.log",
+      "sha256": "c1f92b4e1501e681b308871476dbcdf0a35fe730556bd2b1f7886a89f818ae6d",
+      "bytes": 1180,
+      "reportedTestTotals": [
+        "4 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/dsr-supervisor-build.log",
+      "sha256": "e93cd41ee4a908a162e180f840d2b509e726854099f592f17fe0927859c70f99",
+      "bytes": 7915
+    },
+    {
+      "source": "tour-db-40eb/dsr-supervisor-commit.log",
+      "sha256": "a0a4fcfb9046a0449475432904cd5b5d28d98802ae9639f8e3c1dec65b3d7b18",
+      "bytes": 2959,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/dsr-supervisor-tests.log",
+      "sha256": "7df7aac27e098e75fd24fc37a00fabd094dff3dfb7495ab4a943aae91df89de2",
+      "bytes": 1158,
+      "reportedTestTotals": [
+        "7 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-audience-db.log",
+      "sha256": "acb3b5b58855977c72d6beb3225fed0ab7080b688eae649acc0481e89a0f9251",
+      "bytes": 1144,
+      "reportedTestTotals": [
+        "1 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-audience-routing.log",
+      "sha256": "d665c277a9f8680225665cfd2917099f714d951756cf129eb4e898f40fc13f93",
+      "bytes": 1258,
+      "reportedTestTotals": [
+        "4 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-audience.log",
+      "sha256": "967e1d4db1a37a52c1c0259666a8784a99fe8cdf3e0565baa085193de2f0d6ba",
+      "bytes": 4394,
+      "reportedTestTotals": [
+        "1 failed | 17 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/feed/feed-audience.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-b7abaf0f-build.log",
+      "sha256": "01c53aebf3884a262750137d10d646de45ac1da6a72e2a3f369355ba4086b513",
+      "bytes": 7786
+    },
+    {
+      "source": "tour-db-40eb/feed-commit.log",
+      "sha256": "4cb560fb49339635f9c4e4dfda5b6f673fcbc71741b1d084d9d608fafafa1886",
+      "bytes": 2965,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/feed-discovery-commit.log",
+      "sha256": "66f42e6301383e657d27d5b1861fb31e8299f5171d65eb021a3811f973b7e0da",
+      "bytes": 3852
+    },
+    {
+      "source": "tour-db-40eb/feed-discovery-final.log",
+      "sha256": "1159e6853ab8cd5ba15f3c166e17566cbc973f6335991fe25644bb4ca46b89ad",
+      "bytes": 2873,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/feed-discovery-v2.log",
+      "sha256": "d53c0b2e08e6d3e59fa904d355806cc6b307a94768eef08ffc0e76e9ac245922",
+      "bytes": 1659,
+      "reportedTestTotals": [
+        "40 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-discovery-v3.log",
+      "sha256": "31cb406adc3bdc2da969720391da0b79d4b0f2c34aecc93bf883378a6ebf2790",
+      "bytes": 1770,
+      "reportedTestTotals": [
+        "43 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-discovery-v4.log",
+      "sha256": "82bb8c48391427ecf65eca2797e9d76a9ec842c25f1e67ecd25a7ca27782430c",
+      "bytes": 1660,
+      "reportedTestTotals": [
+        "43 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-discovery.log",
+      "sha256": "1337ae00ea4dad3b348560f535fe9c04543f337cffe73dd82ce09ef71e06345b",
+      "bytes": 5119,
+      "reportedTestTotals": [
+        "2 failed | 38 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/navigation/feed-discovery.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-receipts-final.log",
+      "sha256": "c4845424795b1e1859ed2637b753cba98b8e97fe37514cc9d17678b0f8db8267",
+      "bytes": 2099,
+      "reportedTestTotals": [
+        "21 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-report.log",
+      "sha256": "4b8883ffa81d79119b2f5363227a7c3a88a13fb8c5e213ae5e1050a94544e268",
+      "bytes": 2037,
+      "reportedTestTotals": [
+        "12 passed | 9 skipped"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/feed-types-fixed.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/feed-types.log",
+      "sha256": "fb3abd4f619cabfbe9aaac7785e7741c21b5c5238e0d8d09a47082321306c8cc",
+      "bytes": 1795
+    },
+    {
+      "source": "tour-db-40eb/guard-commit.log",
+      "sha256": "480cf776fc4f0041a3724046768ffd56f597ffcbb60b87b04f03662cb3ccbbae",
+      "bytes": 1356,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/install.log",
+      "sha256": "a5a1a0d40b691a3a8a67bff1ac9056a577cbc2b3bf054d3a792887d99245aa59",
+      "bytes": 236
+    },
+    {
+      "source": "tour-db-40eb/issuer-commit.log",
+      "sha256": "a3079b7d358544d12d1d30ae11ca030005e70594e935eb173da78c01c8772a13",
+      "bytes": 2808,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/issuer-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/issuer-ui.log",
+      "sha256": "7c25377635371aa477204743ace5d5f07effc74cf62cbee5cc4bf70203e1e22e",
+      "bytes": 1230,
+      "reportedTestTotals": [
+        "10 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/lint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/mobile-commit.log",
+      "sha256": "01f1da440d350fd6a4838bef09f387fe1285c69e5f4fd674b5a0f1cf16506054",
+      "bytes": 3347,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/mobile.log",
+      "sha256": "bd65d6f620000ed6363876794a60d9f749f2d714064088347cd57d444a75cf78",
+      "bytes": 321
+    },
+    {
+      "source": "tour-db-40eb/nav-discovery-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/permissions-commit.log",
+      "sha256": "e934c8c0da71b1975b7a9e0621eadcf50e9d29b5e175b9c3b9d832f9807e5ce7",
+      "bytes": 2805,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/permissions-db.log",
+      "sha256": "5e93b02ec11385601f6eaf1fb73e78aa7a4c9e402cf87cb37732e1e374018595",
+      "bytes": 1144,
+      "reportedTestTotals": [
+        "1 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/permissions-final.log",
+      "sha256": "289ba098785ec7d7d191f217886e0f30653ac671b7d98f8ac47ef03e18f14f67",
+      "bytes": 1311,
+      "reportedTestTotals": [
+        "4 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/permissions-focus-after.log",
+      "sha256": "c34ea0767dbbbaf0e295c371532a6e95ad82d2cd290498eeabb80e3b604fb1bc",
+      "bytes": 1013,
+      "reportedTestTotals": [
+        "3 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/permissions-focus-before.log",
+      "sha256": "1ebac2865659e9094fd1ba728b29b28d059f40240bd9e54300652f597f6df3d5",
+      "bytes": 2779,
+      "reportedTestTotals": [
+        "1 failed | 2 skipped"
+      ],
+      "reportedFailures": [
+        "tests/unit/compass/record-refresh.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/permissions-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-458ef1f3/diagnosis.json",
+      "sha256": "7652a5a4545e8ab14fd385a3d352cf3cc494b04104707037e1ab86cb2a6e9ced",
+      "bytes": 16330,
+      "numTotalTests": 47,
+      "numPassedTests": 47,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-458ef1f3/diagnosis.log",
+      "sha256": "bf0da7a05772b4323d328d142622d9bebd82aa74503fb10816162003467874b0",
+      "bytes": 3705,
+      "reportedTestTotals": [
+        "47 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-458ef1f3/gallery-commit.log",
+      "sha256": "7a074e6801698fd5fd643da97ecf38162c8b91c2d36e511dc8682513d71e5e97",
+      "bytes": 2810,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/qa-458ef1f3/gallery-push.log",
+      "sha256": "2c72335a49bd74e8728f71852bca328e8f51a2576eb5c9ecadc6a76af9a4284a",
+      "bytes": 113174,
+      "reportedTestTotals": [
+        "2116 passed"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/qa-458ef1f3/gallery.log",
+      "sha256": "530be1bf9ef9177e60de948dee29bb300e3f3d79f31b27e8b0cc35d97e99c4ae",
+      "bytes": 2122,
+      "reportedTestTotals": [
+        "18 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-458ef1f3/push.log",
+      "sha256": "4eac767e419c66054ba1b68365fbd0addc78e151a4a56da5c953c3c4dc3950fa",
+      "bytes": 113556,
+      "reportedTestTotals": [
+        "2113 passed"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/qa-compass.log",
+      "sha256": "fb7938c6524dbfb479df309882895c4fcaa3eaa534f0e2ef0f0ef5acce19ab4e",
+      "bytes": 1138,
+      "reportedTestTotals": [
+        "1 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/commit.log",
+      "sha256": "b26460abe48f02a40e267ec81caa872b85850b637eb44b7c5bf4d2afb5fb17d3",
+      "bytes": 2971,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/composition.log",
+      "sha256": "9fcb2bf337d4786cf737134f42aa933e50e14a542d6b6857be36978f3524554a",
+      "bytes": 326
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/consent.json",
+      "sha256": "2e0512babe263e3c85c422cb0bb5c5c73262610c2d7057bf9ef651f9b5ca2bbd",
+      "bytes": 12857,
+      "numTotalTests": 44,
+      "numPassedTests": 44,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/consent.log",
+      "sha256": "96b1e2e62c8114968d351a01d51b470f35f6f7071013f911ecd0c6c53462a0fe",
+      "bytes": 2173,
+      "reportedTestTotals": [
+        "44 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/integrated.json",
+      "sha256": "b638507bca5a49fb06ef86348161a0112fcdf50a0e34235d38245dc71abcc6fd",
+      "bytes": 17409,
+      "numTotalTests": 56,
+      "numPassedTests": 56,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/integrated.log",
+      "sha256": "934e0d49632596304cda3441c4ed0c468eafe85aabcf8747c6af9d2684c3895f",
+      "bytes": 3318,
+      "reportedTestTotals": [
+        "56 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/publish.log",
+      "sha256": "1c12f85b18fe1162c5d42f584e0f52dc8d6ca163ceabec520d882eda4033aff2",
+      "bytes": 109297,
+      "reportedTestTotals": [
+        "2149 passed"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/push.log",
+      "sha256": "081c45e99ae73d3ee2be3350d65d149a498b5587e9fc5f5a3bd5120bf45eccbe",
+      "bytes": 200
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/roles-commit.log",
+      "sha256": "ea9e655b189d3cb229a82dc9fba95419ce51f0476e8b6fc7ce5bd2e7a7b02b3e",
+      "bytes": 3004,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/roles.json",
+      "sha256": "3ec96d87df52ace4750c339fc9b26c025ac95d3ec3dd3c3f40ae1796812e162e",
+      "bytes": 13389,
+      "numTotalTests": 43,
+      "numPassedTests": 43,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/roles.log",
+      "sha256": "deda452b63e9837792d797833c415233976d9d94f1ce91e06878ea34483e751e",
+      "bytes": 2808,
+      "reportedTestTotals": [
+        "43 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/targeted.json",
+      "sha256": "bc4a4353f841a38394b11b4072eb9531f0d8dd107575a8a66c7ed9084c2bf515",
+      "bytes": 6674,
+      "numTotalTests": 19,
+      "numPassedTests": 19,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-feed-f4643a6b/targeted.log",
+      "sha256": "399b5f09f03bdd10210740cdbc1d8727b3ce52edfc20e1929a27810e1297bd50",
+      "bytes": 2343,
+      "reportedTestTotals": [
+        "19 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-profile-ea639d37/commit.log",
+      "sha256": "b37269873b979e7c1d8a222e84621d48fa5cd15900e6d144e7e405b2916a8c99",
+      "bytes": 3352,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/qa-profile-ea639d37/publish.log",
+      "sha256": "3fdcacc0083226419ac7c7c3ca2d4a79024958a5f3f4b53325db1db7162dc994",
+      "bytes": 114698,
+      "reportedTestTotals": [
+        "2161 passed"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/qa-profile-ea639d37/target.json",
+      "sha256": "586ed1bec978183ef839d4097c277fed48407133ee0034225226109abc33d400",
+      "bytes": 9553,
+      "numTotalTests": 22,
+      "numPassedTests": 22,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-profile-ea639d37/target.log",
+      "sha256": "d191b7fbb6df6f2e493368044ce6906888c89290bb342604819ff4e2f277566a",
+      "bytes": 2934,
+      "reportedTestTotals": [
+        "22 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-profile-ea639d37/types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-push-startup.log",
+      "sha256": "93f58a1e4835f3ed9ba30667ffb9bf8381de383db5b9d01426054bcd767f6bf8",
+      "bytes": 178
+    },
+    {
+      "source": "tour-db-40eb/qa-push.log",
+      "sha256": "2ccc44ce3cadb972314127993ebeb155f1fbd4e5054b852f989ce58504f66bd7",
+      "bytes": 109379,
+      "reportedTestTotals": [
+        "1998 passed | 1 skipped"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/commit.log",
+      "sha256": "2f3137416f148b349a7dbf94a6bb59d12cff382bae85c18da542da92dd974601",
+      "bytes": 3092,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/db.log",
+      "sha256": "f4698ce2a58f9e840faedc3624b21f6a008c695ddeb35e910fe574015407f26b",
+      "bytes": 902,
+      "reportedTestTotals": [
+        "29 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/final.json",
+      "sha256": "28b138673b7826b78203894e513c61f414a02332fed6cdf0cd990b737f0e334e",
+      "bytes": 43120,
+      "numTotalTests": 128,
+      "numPassedTests": 128,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/final.log",
+      "sha256": "0a3491a138a5123753b842c4a6e6781a4e2223142f3ce20fb024650577dc925c",
+      "bytes": 7655,
+      "reportedTestTotals": [
+        "128 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/focused.json",
+      "sha256": "3214a64abc13fe1270e298168a46af7ee88d9689915cecad34fc9be0adc0f2c9",
+      "bytes": 44182,
+      "numTotalTests": 127,
+      "numPassedTests": 126,
+      "numFailedTests": 1,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/focused.log",
+      "sha256": "d833f77800c3f03f0aec51fadfc1ae37c7d0c9a2f6e79c4fc50928f765fc0288",
+      "bytes": 25409,
+      "reportedTestTotals": [
+        "1 failed | 126 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/feed/feed-video-posts-authority.test.ts"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/gallery.log",
+      "sha256": "8652f473853aeb026fab02773a2a4f19d5e71ad72e95b38b2e075b28b95ba018",
+      "bytes": 134
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/media.log",
+      "sha256": "f40f9d58a5ebc22801f5372f4f35ac0cf796c55fa0f44a474a9d500a3f2f93b2",
+      "bytes": 891,
+      "reportedTestTotals": [
+        "10 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/mobile.log",
+      "sha256": "7c5b0ff4ce17fdc4344f4f4214e933a3eafb451601497c4fd5bfdf16ac41e9c5",
+      "bytes": 275
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/paused.log",
+      "sha256": "d4c7a8afad76f783bbde7a76aec911b702039c4e1469211f46575ba4e45dbf7d",
+      "bytes": 154
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/publish.log",
+      "sha256": "7044309c5cfa08a411ef0b2f2eb7ddf39f559cb9c2e589966a1d950842d5e586",
+      "bytes": 114690,
+      "reportedTestTotals": [
+        "2179 passed"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/story-nav.log",
+      "sha256": "3d43a5bcbfa7538f4c75290b255f2c941c7be10de288c0649ef3bcf77ea8580b",
+      "bytes": 906,
+      "reportedTestTotals": [
+        "5 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/story.log",
+      "sha256": "4a43803dcb34b592328eaf35e3f274502507e344346b82be428643fe9da2ca23",
+      "bytes": 4367,
+      "reportedTestTotals": [
+        "5 failed"
+      ],
+      "reportedFailures": [
+        "tests/unit/feed/public-story-withdrawal.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-story-c4e70811/types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/after.json",
+      "sha256": "2ea26fbe2209f4d5fa96652e8d94a59f51f402c6a8599f1cf9fa2c87a59ee4e2",
+      "bytes": 5632,
+      "numTotalTests": 18,
+      "numPassedTests": 18,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/after.log",
+      "sha256": "908a6f309bd155e163a1a51a46f1e08da391c70a9f241e11b9ed7897b5c531ae",
+      "bytes": 1429,
+      "reportedTestTotals": [
+        "18 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/before.json",
+      "sha256": "62460f4aa7040e764b6d339c6be4c7010ecb4f0b733b18161b459b05fc6bec79",
+      "bytes": 10688,
+      "numTotalTests": 18,
+      "numPassedTests": 11,
+      "numFailedTests": 7,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/before.log",
+      "sha256": "219da73c358cbc4cfa25dfef7d7f04bb3b1cde21071e8f22ff7004deeb093632",
+      "bytes": 11676,
+      "reportedTestTotals": [
+        "7 failed | 11 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/application-workspace/dsr-supervisor.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/commit.log",
+      "sha256": "e40261ce704c51b1d1043574be582963874ac0f0aaec7d3954de3f92c76b68dc",
+      "bytes": 2830,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/focused.json",
+      "sha256": "e8401a55de429c5d0266618846361d27b6fcffd609393ef7728bb65367350bfa",
+      "bytes": 9100,
+      "numTotalTests": 29,
+      "numPassedTests": 29,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/focused.log",
+      "sha256": "53a8842009e29e0c42fe1b1ce5cf16f471c02a14f99262fe73693f8f358381da",
+      "bytes": 1918,
+      "reportedTestTotals": [
+        "29 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/mobile.log",
+      "sha256": "576cb61935290250cc7ed4d1be21203bfd70e5bd88174b3581d76b71d75ea40c",
+      "bytes": 123
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/owner-before.json",
+      "sha256": "e70408c7092dfd67792b00ee7be6bfb234c63b82c230420d6fcab3dbf44916ce",
+      "bytes": 4597,
+      "numTotalTests": 9,
+      "numPassedTests": 5,
+      "numFailedTests": 4,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/owner-before.log",
+      "sha256": "de435cb2c3d13919f08d54109f2cbf5a6a666bb2aa4f0d4445ea1ff25c24e71e",
+      "bytes": 7380,
+      "reportedTestTotals": [
+        "4 failed | 5 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/application-workspace/dsr-recovery.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/publish.log",
+      "sha256": "710f611b27d56be0f5fe1de410080035f6cc51cead9ba5e93a63098b9a846a41",
+      "bytes": 118516,
+      "reportedTestTotals": [
+        "3 failed | 2186 passed | 1 skipped"
+      ],
+      "reportedFailures": [
+        "tests/unit/network/category-editor.test.tsx",
+        "tests/unit/onboarding/athlete-abroad-profile-fields.test.tsx",
+        "tests/unit/onboarding/athlete-highlight-handoff.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-supervisor-b44697c4/types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/bridge.log",
+      "sha256": "8d508c7bfcb3cccdc19a817bc5e7eda54a680d3ee564fed4ae5fc88b1096fb9e",
+      "bytes": 965,
+      "reportedTestTotals": [
+        "1 passed | 27 skipped"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/commit.log",
+      "sha256": "d2e4cca5e8d567d16f236717d6543b20b147b3b18acc6edd77411a68f2cf7d0e",
+      "bytes": 2914,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/db.log",
+      "sha256": "d41c738456f2106ba6de4133ef423d93ae857550954cd6d36572bc25988b9c10",
+      "bytes": 902,
+      "reportedTestTotals": [
+        "27 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/feed-fixed.json",
+      "sha256": "891df1332640ca49ebc320654afb3baae66dff633d456968541622ae9fb00fc2",
+      "bytes": 30644,
+      "numTotalTests": 93,
+      "numPassedTests": 93,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/feed-fixed.log",
+      "sha256": "8788b8e1c6da3fe17a1e4e41999299e290b0cd206b6db2c7171dace240d84f97",
+      "bytes": 6349,
+      "reportedTestTotals": [
+        "93 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/feed.json",
+      "sha256": "cab8fb396609e5ba4240dac3e4a3cb4ab7036344b77cfa2a74dd37d28999ebfc",
+      "bytes": 197044,
+      "numTotalTests": 93,
+      "numPassedTests": 77,
+      "numFailedTests": 16,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/feed.log",
+      "sha256": "bdcf888401713164224e05567448855ab7f74a58389e3698bfda558b549ef15d",
+      "bytes": 220823,
+      "reportedTestTotals": [
+        "16 failed | 77 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/feed/feed-audience.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/publish.log",
+      "sha256": "937c5002121608abffe4d3ecf43285596815574f52f7bcd9f3f68d1a6ae09d5b",
+      "bytes": 113877,
+      "reportedTestTotals": [
+        "2158 passed"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/types-initial.log",
+      "sha256": "721be9bf6444ff24ffc5aa62479e932686f5ba21e2994b5a6ecb53600f190983",
+      "bytes": 154
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/qa-withdraw-33d5122c/ui.log",
+      "sha256": "d879d4cd4051e743777e1a04e4a84b62e1801d4067e6e433ac96c2ab1c22c41f",
+      "bytes": 2686,
+      "reportedTestTotals": [
+        "24 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/record-ci-combined.json",
+      "sha256": "f1feab9fb8378530f9ac902130366191227d03980d6420520e7420a1738673a7",
+      "bytes": 13211,
+      "numTotalTests": 44,
+      "numPassedTests": 44,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/record-ci-combined.log",
+      "sha256": "ad6a835aa592e42b6029e8e5b1d35021a82e1afdce6aa74f4c460f2364207ac2",
+      "bytes": 3355,
+      "reportedTestTotals": [
+        "44 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/record-ci-integrate.log",
+      "sha256": "475680cb005e04d33f397fac86df2604b0368dd87ebcd7075a698ba9bd76c071",
+      "bytes": 2782,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/record-order-commit.log",
+      "sha256": "bad2f47a209eab86c48b51800282dea0f35d0b4233e2d89dbbc3c4db994d82ae",
+      "bytes": 2974,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/record-order-final.log",
+      "sha256": "d056bfb4343c467457e9f55bf8960d31e40a1eae56231e06c68284cc578596c6",
+      "bytes": 1913,
+      "reportedTestTotals": [
+        "8 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/record-order-red.log",
+      "sha256": "c448f3a796f3bb86fe38705462c4e6e431e215ee90d23484cc4432d9c4a7f795",
+      "bytes": 2559,
+      "reportedTestTotals": [
+        "1 failed | 1 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/application-workspace/record-upgrade-order.test.mjs"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/record-order-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/record-session-after.log",
+      "sha256": "60c98d1e5f98b9f7cc18d9924164a3ab3c69d3d2b28d4f7f2204f243ad4ef342",
+      "bytes": 1524,
+      "reportedTestTotals": [
+        "3 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/record-session-before.log",
+      "sha256": "7d8d1d899aecc9e8e0fd3614907127bf75e7082e751b91dace684de2e8695221",
+      "bytes": 2675,
+      "reportedTestTotals": [
+        "1 failed | 1 skipped"
+      ],
+      "reportedFailures": [
+        "tests/unit/application-workspace/record-summary-database.test.ts"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/record-session-commit.log",
+      "sha256": "74142901b807e4e019746a5c924e2f7c87d8c13979e41fdd3013c31130b1cd5b",
+      "bytes": 2888,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/record-session-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/route-commit.log",
+      "sha256": "1f19a90f138c2cb07481ff013902ba66566b2534f94c85516b03c14f28e31a46",
+      "bytes": 3365,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/route-ts-final.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/route-ts-initial.log",
+      "sha256": "36973b130c70edd4cb51563b755043fb1cf7932790307445c1d84634c32b5ed2",
+      "bytes": 97
+    },
+    {
+      "source": "tour-db-40eb/route-ts.log",
+      "sha256": "36973b130c70edd4cb51563b755043fb1cf7932790307445c1d84634c32b5ed2",
+      "bytes": 97
+    },
+    {
+      "source": "tour-db-40eb/route.log",
+      "sha256": "9f8fbdcafb588a145d8e5674355cd2435f6eb857208bdbedced647fa35c4ed46",
+      "bytes": 3017,
+      "reportedTestTotals": [
+        "22 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/runner-validator.log",
+      "sha256": "fc5a019ff9096e31ac6914b3aa210c8545700722cb095b42916e0c9e2cb77918",
+      "bytes": 3296,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/summary-journey-commit.log",
+      "sha256": "a8a5f376ee251d0389f6dc4e28bbce950444a74e9ebbaa225ccd61d95ad38574",
+      "bytes": 2894,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/summary-journey-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/summary-journey.log",
+      "sha256": "092d235279af32ccc27673f5e45ddb3d58b1af9bebf6d1e2b5832bd80c28d718",
+      "bytes": 1845,
+      "reportedTestTotals": [
+        "8 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/summary-read-final.log",
+      "sha256": "5c383924d672d8b0068672e454d8ea60fd5b02311d3ddcae1cd9f04ee68b23bc",
+      "bytes": 1690,
+      "reportedTestTotals": [
+        "7 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/summary-read-red.log",
+      "sha256": "35011d588df31870b0a0c8cfac2fe2d14d7c10405118b46c35506522b1f4fc9b",
+      "bytes": 2667,
+      "reportedTestTotals": [
+        "1 failed | 1 skipped"
+      ],
+      "reportedFailures": [
+        "tests/unit/application-workspace/record-summary-api.test.ts"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/summary-read-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "source": "tour-db-40eb/t01-c636eff2-abroad.log",
+      "sha256": "337db1b2da15f8a0e3b8f35b51e9cc5b231d1f52f0b64b5ebf1fe67fb477b745",
+      "bytes": 1299,
+      "reportedTestTotals": [
+        "3 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/t01-c636eff2-bounded.log",
+      "sha256": "d6773e98f816033b83b2d533f14af6d8897bf1f81d6388c9f50ea23144e2464e",
+      "bytes": 104734,
+      "reportedTestTotals": [
+        "1999 passed"
+      ],
+      "buildMarker": "BUILD PASSED"
+    },
+    {
+      "source": "tour-db-40eb/t01-c636eff2-push.log",
+      "sha256": "2a7cc3dbc3cc944472bbd98ad1aefefbfed6ca1c744d801334c6b6eb5aa6bb34",
+      "bytes": 101005,
+      "reportedTestTotals": [
+        "1 failed | 1997 passed | 1 skipped"
+      ],
+      "reportedFailures": [
+        "tests/unit/onboarding/athlete-abroad-profile-fields.test.tsx"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/t02-focus.json",
+      "sha256": "6b37f680b3fe4dd1b51088837d3d6d2d790b533e3923ed319b846d64632b80da",
+      "bytes": 2812,
+      "numTotalTests": 10,
+      "numPassedTests": 10,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/t02-focus.log",
+      "sha256": "c26bb76968c82b727197c90a0b597e93fec3826a60c9ea4c5685ba462b3dc84c",
+      "bytes": 1556,
+      "reportedTestTotals": [
+        "10 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/t02-full-7bd73003.json",
+      "sha256": "3917e9b397014be8438516dd8e092b7cf65929f9e79cc336c8e4827bc2cb6a6c",
+      "bytes": 688405,
+      "numTotalTests": 2008,
+      "numPassedTests": 2008,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0
+    },
+    {
+      "source": "tour-db-40eb/t02-full-7bd73003.log",
+      "sha256": "44f4ebcc2f8fd21f3cf7496e03063f104a23c62368da572cd87f65359b8fe087",
+      "bytes": 96647,
+      "reportedTestTotals": [
+        "2008 passed"
+      ]
+    },
+    {
+      "source": "tour-db-40eb/t02-validate-build.log",
+      "sha256": "119fc8c6d6724bda0aa3b37c20379644798e5c93fdb473baa819bfc17efa7a2d",
+      "bytes": 7914
+    },
+    {
+      "source": "tour-db-40eb/t02-validate-commit.log",
+      "sha256": "4fb67cfae7d55f42f909370e2fd40748a7ac052d95574a25d27e8471c4f6882e",
+      "bytes": 2959,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "tour-db-40eb/tests.log",
+      "sha256": "56358451c0cf495855fea6c055790c7260ce0bd31ef4f683d1959b696c8a1309",
+      "bytes": 1381,
+      "reportedTestTotals": [
+        "21 passed"
+      ]
+    },
+    {
+      "source": "youth-contract-cc71/collection.log",
+      "sha256": "84023c4b757d4502d363f48decb69a88211981ebecfa950d49af8cdbfc1e8b00",
+      "bytes": 7661
+    },
+    {
+      "source": "youth-contract-cc71/commit.log",
+      "sha256": "0b5db0b59c884c4228f5128030b3f96f64367ca8e86d43b1fefbe0cd53ce4855",
+      "bytes": 2800,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "youth-contract-cc71/final-list.log",
+      "sha256": "84023c4b757d4502d363f48decb69a88211981ebecfa950d49af8cdbfc1e8b00",
+      "bytes": 7661
+    },
+    {
+      "source": "youth-contract-cc71/full.log",
+      "sha256": "1018fc5eed8cd3dd25e13944cd7ba21278d060f4188a43de219c02495fb7cd2f",
+      "bytes": 13254,
+      "reportedTestTotals": [
+        "1 failed | 316 passed"
+      ],
+      "reportedFailures": [
+        "tests/unit/onboarding/athlete-highlight-handoff.test.tsx"
+      ]
+    },
+    {
+      "source": "youth-contract-cc71/handoff.log",
+      "sha256": "c72004ead5486e8df4671f91e8d4544df17a9fdbcd27429637c66a99ac488e2b",
+      "bytes": 1178,
+      "reportedTestTotals": [
+        "1 passed"
+      ]
+    },
+    {
+      "source": "youth-contract-cc71/install.log",
+      "sha256": "012abf5403f9051ab6b112c604131bbffd73672a74fe48aae8fedfc82dca9ae9",
+      "bytes": 27
+    },
+    {
+      "source": "youth-contract-cc71/isolated-list.log",
+      "sha256": "84023c4b757d4502d363f48decb69a88211981ebecfa950d49af8cdbfc1e8b00",
+      "bytes": 7661
+    },
+    {
+      "source": "youth-contract-cc71/serial.log",
+      "sha256": "d4509542656703481473d992f35a8aebf896a3f5abbe451c3130d9470581a1d7",
+      "bytes": 10799,
+      "reportedTestTotals": [
+        "317 passed"
+      ]
+    },
+    {
+      "source": "youth-contract-cc71/split.log",
+      "sha256": "76998ac9bf2c7532d5d9a55e554b58b216b54dc169d179cd8621a4317f3bfd6d",
+      "bytes": 2801,
+      "lintMarker": "Pre-commit validation passed"
+    },
+    {
+      "source": "youth-contract-cc71/unit.log",
+      "sha256": "ae5e4c000a0d352eeb032b150d88650e10ea6666e11c91e23e37e5bd9cbecabf",
+      "bytes": 3344,
+      "reportedTestTotals": [
+        "34 passed"
+      ]
+    }
+  ]
+}
