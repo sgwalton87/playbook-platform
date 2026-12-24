@@ -426,3 +426,13 @@ The Beta 3.1 entry opens the historical checklist at /studio#beta-31. It carries
 ## M16 • Résumé evidence on the DSR release branch
 
 The private résumé selector calls GET /api/record/export with x-record-purpose set to resume and the signed-in owner's ID. It reads only achievement IDs, titles and dates plus current course receipts. The preview rechecks source identity, full timestamp, verification, outcome and issuer. Session storage retains selected keys and order only. Prior copies remain outside revocation control. See [credential visibility](./ENGINEERING/CREDENTIAL_VISIBILITY.md).
+
+## Community safety during onboarding
+
+2026-12-24 · Playbook Engineering and Consent · QA only, release review pending
+
+Start Here now reads the current community safety decision from the signed-in user's server history. Saving a draft never accepts terms. A user can accept the displayed version, or decline and pause setup. A changed account, role or tracked profile context requires a new check.
+
+Both the role endpoint and the scholar compatibility endpoint require `X-Playbook-Safety-Receipt` for completion. Callers must pass the current acceptance returned by `onboarding_safety_choice`. A missing or stale decision returns 409 before activation. The UUID alone cannot authorize another account. Database completion checks the latest decision under the profile lock. A pending connector response still means pending.
+
+See [the client contract](../lib/onboarding/safetyChoice.ts) and [the data model](DATABASE.md#community-safety-during-onboarding).

@@ -1,5 +1,6 @@
 "use client";
 
+import { safetyChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
 import CommunitySafetyAgreement from "@/components/trust/CommunitySafetyAgreement";
 import Image from "next/image";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -43,14 +44,53 @@ function StartContent() {
   const lastSavedFormRef = useRef("");
   const persistRef = useRef<LegacyValue>(null);
 
+  const requestedRole = params.get("role");
   const role = normalizeRole(
     params.get("first") === "1"
-      ? params.get("role") || profile?.profile_mode || profile?.role
-      : profile?.profile_mode || profile?.role || params.get("role")
+      ? requestedRole || profile?.profile_mode || profile?.role
+      : profile?.profile_mode || profile?.role || requestedRole
   );
   const steps = getOnboardingSteps(role);
   const step = steps[stepIndex];
   const isLast = stepIndex === steps.length - 1;
+  const safetyField = step?.fields.find(field => field.type === "safety-agreement");
+  const requiresSafety = Boolean(safetyField);
+  const [review, setReview] = useState<SafetyChoice | null>(null);
+  const [choiceError, setChoiceError] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const owner = user?.id;
+  const liveOwner = useRef<string | null>(null);
+  const canContinue = () => Boolean(owner && liveOwner.current === owner);
+  const current = review && review.owner === owner && review.role === role ? review : null;
+
+  useEffect(() => {
+    if (!requiresSafety || !owner) return;
+    let active = true;
+    safetyChoice(supabase, owner, role).then(result => {
+      if (!active) return;
+      setChoiceError(false);
+      setReview(result);
+      setChecked(result.decision === "accept");
+    }, () => { if (active) setChoiceError(true); });
+    return () => { active = false; };
+  }, [requiresSafety, owner, role]);
+
+  async function declineSafety() {
+    if (!current || saving || !canContinue()) return;
+    setSaving(true);
+    setJourneyError(null);
+    try {
+      const saved = await safetyChoice(supabase, owner, role, "decline", current.receipt);
+      if (!canContinue()) return;
+      setChecked(false);
+      setReview(saved);
+      update("community_safety_agreed", false);
+    } catch {
+      setChoiceError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const collegeOptions = useMemo(
     () => Array.from(new Set([...ALL_COLLEGE_OPTIONS, ...customColleges])).sort(),
@@ -63,23 +103,31 @@ function StartContent() {
   );
 
   useEffect(() => {
+    let active = true;
     async function load() {
       onboardingLoadedRef.current = false;
       const { data: u } = await supabase.auth.getUser();
 
+      if (!active) return;
       if (!u.user) {
         router.replace("/login");
         return;
       }
 
+      liveOwner.current = u.user.id;
       setUser(u.user);
 
-      const { data: p } = await supabase
+      const { data: p, error: readError } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", u.user.id)
         .maybeSingle();
 
+      if (!active) return;
+      if (readError || (p && p.id !== u.user.id)) {
+        setJourneyError("We couldn’t confirm your saved account. Reload to try again.");
+        return;
+      }
       const safeProfile = p || {
         id: u.user.id,
         email: u.user.email,
@@ -88,7 +136,7 @@ function StartContent() {
       };
 
       const binding = resolveOnboardingRoleBinding({
-        requestedRole: params.get("role"),
+        requestedRole,
         profileMode: p?.profile_mode,
         profileRole: p?.role,
       });
@@ -104,7 +152,8 @@ function StartContent() {
 
       const onboarding = safeProfile.onboarding_data || {};
       setProfile(safeProfile);
-      setStepIndex(Number(onboarding.onboarding_step_index || 0));
+      const resume = Number(onboarding.onboarding_step_index);
+      setStepIndex(Number.isInteger(resume) && resume >= 0 && resume < steps.length ? resume : 0);
 
       const initialForm = createInitialOnboardingData(safeProfile);
       lastSavedFormRef.current = JSON.stringify(initialForm);
@@ -116,12 +165,42 @@ function StartContent() {
         .select("type,value")
         .in("type", ["college", "career", "activity", "district"]);
 
+      if (!active) return;
       setCustomColleges((options || []).filter((o) => o.type === "college").map((o) => o.value));
       setCustomCareers((options || []).filter((o) => o.type === "career").map((o) => o.value));
     }
 
-    load();
-  }, [role, router]);
+    function endSession() {
+      if (!active) return;
+      active = false;
+      liveOwner.current = null;
+      onboardingLoadedRef.current = false;
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+      setReview(null);
+      setChecked(false);
+      setProfile(null);
+      setUser(null);
+      setForm({});
+      setJourneyError("Your session changed. Sign in again to continue.");
+      router.replace("/login");
+    }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || (liveOwner.current && session?.user.id !== liveOwner.current)) endSession();
+    });
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) endSession();
+    }
+    window.addEventListener("pageshow", restore);
+    void load().catch(() => {
+      if (active) setJourneyError("We couldn’t load your saved progress. Reload to try again.");
+    });
+    return () => {
+      active = false;
+      liveOwner.current = null;
+      data.subscription.unsubscribe();
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [role, router, requestedRole, steps.length]);
 
   function update(key: string, value: LegacyValue) {
     setForm((prev) => ({ ...prev, [key]: value, ...(key === "primary_sport" && prev.primary_sport !== value ? { position: "" } : {}) }));
@@ -183,7 +262,7 @@ function StartContent() {
     prepareRoleRecord = complete,
     sourceForm: Record<string, LegacyValue> | null = null
   ) {
-    if (!user?.id) throw new Error("Your profile is not ready to save yet.");
+    if (!user?.id || !canContinue()) throw new Error("Your profile is not ready to save yet.");
 
     const nextForm = { ...(sourceForm || form), ...override };
 
@@ -199,10 +278,12 @@ function StartContent() {
       ...(Array.isArray(nextForm.activities) ? nextForm.activities.map((a: string) => saveCustomOption("activity", a)) : []),
     ]);
 
+    if (!canContinue()) throw new Error("Your session changed. Sign in again.");
     const payload = mapOnboardingToProfilePayload({
       userId: user.id,
       role,
-      data: nextForm,
+      data: requiresSafety && prepareRoleRecord
+        ? { ...nextForm, community_safety_agreed: true } : nextForm,
       stepIndex: Number(nextForm.onboarding_step_index ?? stepIndex),
       complete,
     });
@@ -211,6 +292,7 @@ function StartContent() {
       .from("profiles")
       .upsert(payload, { onConflict: "id" });
 
+    if (!canContinue()) throw new Error("Your session changed. Sign in again.");
     if (profileError) {
       throw new Error(`Your onboarding answers could not be saved. ${profileError.message}`);
     }
@@ -234,7 +316,7 @@ function StartContent() {
       if (athleteError) throw new Error("Your Scholar-Athlete profile could not be connected. Your onboarding answers remain saved.");
     }
 
-    setProfile((prev: LegacyValue) => ({ ...prev, ...payload }));
+    if (canContinue()) setProfile((prev: LegacyValue) => prev ? { ...prev, ...payload } : prev);
   }
 
   useEffect(() => {
@@ -271,7 +353,8 @@ function StartContent() {
     };
   }, [form, user?.id, stepIndex, creating, created]);
 
-  async function next(skip = false) {
+  async function next() {
+    if (!canContinue() || saving || (requiresSafety && (!current || !checked || choiceError))) return;
     setSaving(true);
     setJourneyError(null);
     let draftSaved = false;
@@ -283,15 +366,27 @@ function StartContent() {
       }
       await autosaveQueueRef.current.catch(() => undefined);
 
-      const validationErrors = validateOnboardingStep(step, form);
+      const validationErrors = validateOnboardingStep(step, requiresSafety
+        ? { ...form, community_safety_agreed: checked } : form);
       if (isLast && validationErrors.length > 0) {
         alert(validationErrors[0]);
         return;
       }
 
-      const stepIncrement = skip ? 1 : 1;
+      let confirmed = current;
+      if (requiresSafety && current) {
+        try {
+          confirmed = await safetyChoice(supabase, owner, role, "accept", current.receipt);
+          if (!canContinue()) return;
+          setReview(confirmed);
+        } catch {
+          setChoiceError(true);
+          return;
+        }
+      }
       await persist(false, {
-        onboarding_step_index: Math.min(stepIndex + stepIncrement, steps.length - 1),
+        onboarding_step_index: Math.min(stepIndex + 1, steps.length - 1),
+        ...(requiresSafety ? { community_safety_agreed: true } : {}),
       });
       draftSaved = true;
       lastSavedFormRef.current = JSON.stringify(form);
@@ -305,24 +400,30 @@ function StartContent() {
         assertRoleOnboardingCompletionSupported(role);
         // Persist final evidence and any role-specific prerequisite record, but
         // leave onboarding completion false until the governed server adapter succeeds.
+        // Reuse the confirmation on both writes. Never infer it from saved form JSON.
         await persist(false, {}, true);
+        if (!canContinue()) return;
         const destination = getOnboardingCompletionDestination(role);
         const response = await fetch(getOnboardingCompletionEndpoint(role), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(confirmed?.receipt ? { "X-Playbook-Safety-Receipt": confirmed.receipt } : {}),
+          },
           body: JSON.stringify({
             displayName: String(form.full_name || PLAYBOOK_ROLES[role].label),
             goalTitle: String(form.dream_school || form.ideal_profession || "Complete my scholar journey"),
           }),
         });
         const result = await response.json() as { error?: string; destination?: string };
+        if (!canContinue()) return;
         if (!response.ok) throw new Error(result.error || "PBOS role onboarding could not be completed.");
         if (result.destination && result.destination !== destination) {
           throw new Error("PBOS role onboarding destination does not match the canonical client contract.");
         }
         setCreating(false);
         setCreated(true);
-        setTimeout(() => { router.replace(result.destination || destination); }, 1500);
+        setTimeout(() => { if (canContinue()) router.replace(result.destination || destination); }, 1500);
         return;
       }
 
@@ -339,7 +440,8 @@ function StartContent() {
     }
   }
 
-  if (!profile) return <main data-visual-canon="PGDS-001" style={{ minHeight:"100vh",padding:40,background:"#06172d",color:"#fff" }}>Preparing your Playbook…</main>;
+  if (!profile) return <main data-visual-canon="PGDS-001" style={{ minHeight:"100vh",padding:40,background:"#06172d",color:"#fff" }}>{journeyError ? <div role="alert">{journeyError}
+    <button type="button" onClick={() => window.location.reload()}>Reload</button></div> : "Preparing your Playbook…"}</main>;
 
   return (
     <main style={page} data-visual-canon="PGDS-001">
@@ -435,7 +537,33 @@ function StartContent() {
             </div>
           )}
 
-          {step.fields.map((field) => (
+          {requiresSafety && (
+            <div style={group}>
+              <div style={safetyBox} tabIndex={0} role="region" aria-label="Community safety terms">
+                <CommunitySafetyAgreement />
+              </div>
+              <p style={{overflowWrap:"anywhere"}}>For your {PLAYBOOK_ROLES[role].label} profile. This covers community safety only. Sharing, guardian permission and role approval are separate.</p>
+              {choiceError ? <div role="alert">
+                We couldn’t confirm your current choice. Reload to review it before continuing.
+                <button type="button" style={secondary} onClick={() => window.location.reload()}>Reload agreement</button>
+              </div> : !current ? <p role="status">Checking your saved choice…</p> : <>
+                <p aria-live="polite" style={{overflowWrap:"anywhere"}}>
+                  {current.decision === "review" ? "Review this version before continuing. Earlier answers don’t count as agreement." :
+                    (current.decision === "accept" ? "Safety agreement accepted" : "Safety agreement declined. Setup paused") +
+                    " · " + new Date(current.at!).toLocaleString() + " · Receipt " + current.receipt}
+                </p>
+                <label style={agreeRow}>
+                  <input type="checkbox" checked={checked} disabled={saving}
+                    onChange={event => setChecked(event.target.checked)} />
+                  <span>{safetyField?.label}</span>
+                </label>
+                <p>Finish saves your agreement. Choose Decline to record a refusal and pause setup.</p>
+                <button type="button" style={secondary} onClick={declineSafety}
+                  disabled={saving || current.decision === "decline"}>Decline and pause setup</button>
+              </>}
+            </div>
+          )}
+          {step.fields.filter(field => field.type !== "safety-agreement").map((field) => (
             <FieldRenderer
               key={field.key}
               field={field}
@@ -452,16 +580,22 @@ function StartContent() {
 
         <div style={actions}>
           {stepIndex > 0 && (
-            <button style={secondary} onClick={() => setStepIndex((i) => i - 1)}>
+            <button style={secondary} disabled={saving} onClick={() => {
+              setReview(null);
+              setChecked(false);
+              setStepIndex((i) => i - 1);
+            }}>
               Back
             </button>
           )}
 
-          <button style={secondary} onClick={() => next(true)} disabled={saving}>
+          {!requiresSafety && !isLast && <button style={secondary} onClick={() => next()} disabled={saving}>
             Skip for now
-          </button>
+          </button>}
 
-          <button style={primary} onClick={() => next(false)} disabled={saving}>
+          <button style={{...primary, ...(requiresSafety && (!current || !checked || choiceError)
+            ? {background:"#CBD5E1",color:"#334155",cursor:"not-allowed"} : {})}}
+            onClick={() => next()} disabled={saving || creating || created || Boolean(requiresSafety && (!current || !checked || choiceError))}>
             {saving ? "Saving..." : isLast ? "Finish + Create Profile" : "Next Play →"}
           </button>
         </div>
@@ -508,25 +642,6 @@ function FieldRenderer({ field, value, onChange, onBlur, primarySport }: LegacyV
         <label style={label}>Contact phone (optional)<input aria-label="Approval contact phone" type="tel" value={phone} onChange={event => change(name, email, event.target.value)} style={input} /></label>
       </div>
     </div>;
-  }
-
-  if (field.type === "safety-agreement") {
-    return (
-      <div style={group}>
-        <div style={safetyBox}>
-          <CommunitySafetyAgreement />
-        </div>
-
-        <label style={agreeRow}>
-          <input
-            type="checkbox"
-            checked={Boolean(value)}
-            onChange={(e) => onChange(e.target.checked)}
-          />
-          <span>{field.label}</span>
-        </label>
-      </div>
-    );
   }
 
   if (field.type === "select") {
@@ -750,8 +865,8 @@ function FieldRenderer({ field, value, onChange, onBlur, primarySport }: LegacyV
   );
 }
 
-const page: React.CSSProperties = { minHeight: "100vh", background: "radial-gradient(circle at 82% 10%,rgba(255,91,31,.18),transparent 26%),linear-gradient(135deg,#06172D,#081D38 58%,#031023)", color: "#FFFFFF", padding: 24 };
-const hero: React.CSSProperties = { maxWidth: 1280, margin: "0 auto 22px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", background: "#0F172A", borderRadius: 34, overflow: "hidden" };
+const page: React.CSSProperties = { minHeight: "100vh", background: "radial-gradient(circle at 82% 10%,rgba(255,91,31,.18),transparent 26%),linear-gradient(135deg,#06172D,#081D38 58%,#031023)", color: "#FFFFFF", overflowWrap: "anywhere", padding: "clamp(12px,4vw,24px) clamp(12px,4vw,24px) calc(130px + env(safe-area-inset-bottom))" };
+const hero: React.CSSProperties = { maxWidth: 1280, margin: "0 auto 22px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,340px),1fr))", background: "#0F172A", borderRadius: 34, overflow: "hidden" };
 const heroText: React.CSSProperties = { padding: "clamp(26px,4vw,52px)", display: "flex", flexDirection: "column", justifyContent: "center" };
 const heroImageWrap: React.CSSProperties = { minHeight: 330 };
 const heroImage: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover", display: "block" };
@@ -768,7 +883,7 @@ const fields: React.CSSProperties = { display: "grid", gap: 16, marginTop: 18 };
 const label: React.CSSProperties = { display: "grid", gap: 8, fontWeight: 900 };
 const input: React.CSSProperties = { border: "1px solid rgba(255,255,255,.22)", borderRadius: 14, padding: "15px 18px", fontSize: 18, width: "100%", background:"rgba(255,255,255,.08)", color:"#FFFFFF" };
 const actions: React.CSSProperties = { display: "flex", gap: 12, flexWrap: "wrap", marginTop: 24 };
-const primary: React.CSSProperties = { border: "none", borderRadius: 999, background: "#F97316", color: "#FFFFFF", padding: "15px 24px", fontWeight: 950, cursor: "pointer" };
+const primary: React.CSSProperties = { border: "none", borderRadius: 999, background: "#B44108", color: "#FFFFFF", padding: "15px 24px", fontWeight: 950, cursor: "pointer" };
 const secondary: React.CSSProperties = { border: "1px solid #CBD5E1", borderRadius: 999, background: "#FFFFFF", color: "#0F172A", padding: "15px 22px", fontWeight: 950, cursor: "pointer" };
 const group: React.CSSProperties = { display: "grid", gap: 10 };
 const sectionLabel: React.CSSProperties = { fontFamily: "'Space Mono', monospace", fontSize: 10, fontWeight: 900, letterSpacing: ".14em", color: "#64748B", textTransform: "uppercase" };

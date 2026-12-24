@@ -233,3 +233,20 @@ Accepted
 ## December 22, 2026 — Proposed DSR issuance
 
 Playbook OS Engineering proposes separate entry attestation and record issuance. An emailed invitation cannot approve an entry. An authenticated supervisor explicitly signs a decision bound to one revision. A learner requests the final record and the server signs only current confirmations. The issuer signature lives in the private registry and covers the exact PDF bytes. It is not an embedded PDF certificate. No production activation pending platform owner review. See [architecture](./ARCHITECTURE.md#digital-scholar-record-verification-and-issuance).
+
+## Community safety during onboarding
+
+2026-12-24 · Playbook Engineering and Consent · QA only, release review pending
+
+A stale draft could refresh the agreement date without the user seeing the current text. Require a separate, explicit safety decision and retain prior decisions through re-signing. Declining blocks new completion. It does not revoke previous account privileges. This covers only the existing Community Safety Agreement. General terms, age transitions, verified institutional changes, guardian consent, publication rights, commercial contracts and legal approval remain separate.
+
+Local synthetic evidence only. The 323 focused checks and the final 28 affected checks overlap. The [database and route tests](../tests/unit/onboarding/safety-choice-database.test.ts) use disposable PGlite and simulated services. The [Chrome check](../scripts/qa/launch/isolated/safety-mobile.mjs) uses a simulated brand partner at 320, 390, 430 and 1280 CSS pixels. Hosted testing, physical devices and independent acceptance remain open.
+
+Local report fingerprints (SHA-256)
+
+- `db.log`  `e936f8afac97be7d75167a4c2200a134b3f19ff5bb6855e989d6d678e2cd64a1`
+- `focused.json`  `6763013baea46be6b59a57fc2a58e890502b83b974052236967021d5fb9398bf`
+- `routes.log`  `0f2828e49e663a80c99ec4fd1f418ec546956a4da0ef009d15f8ff07b4971490`
+- `mobile.log`  `30e51f1b2ab75970578798cfc8151ce2a84c09dbc24da318c549881555db8555`
+- `mobile2.log`  `44217b5e62b99ee1d894b108cad67b8231c6bb44ba2d5aaba6b37e3d8b819e99`
+- `release.json`  `39ecc9bd844d415acd436d5dd2932e77e6b40cbf47fb9b7c70a8f2c191f2e919`

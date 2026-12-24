@@ -95,7 +95,7 @@ test("Scholar-Athlete completes governed onboarding into an owner-scoped athlete
     await page.getByRole("button", { name: "Skip for now" }).click();
   }
   await expect(finish).toBeVisible();
-  await page.getByLabel("I have read and agree to The Playbook User Agreement.").check();
+  await page.getByLabel("I have read and agree to The Playbook Community Safety Agreement.").check();
 
   const [onboarding] = await Promise.all([
     page.waitForResponse(response => response.url().includes("/api/pbos/onboarding/scholar-athlete") && response.request().method() === "POST"),

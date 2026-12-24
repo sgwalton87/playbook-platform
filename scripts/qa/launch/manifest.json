@@ -106,7 +106,9 @@
       "test_entrypoint": "review-receipts",
       "evidence_hooks": [
         "tests/acceptance/trusted-local-scholar.spec.ts",
-        "tests/acceptance/pbos-session-timeout.spec.ts"
+        "tests/acceptance/pbos-session-timeout.spec.ts",
+        "tests/unit/onboarding/role-endpoint-resume.test.tsx",
+        "scripts/qa/launch/isolated/safety-mobile.mjs"
       ],
       "consume": [],
       "procedure": "Use new fictional account: registration, verified controlled inbox, login, reload, fresh login, password reset on requesting browser, old/expired/ used/wrong-browser link, direct provider breach-screen test (not just mocked UI), explicit logout, multi-tab idle expiry, background/resume, revoked session and network interruption. Test real hosted provider only in approved isolated host.",
@@ -142,7 +144,8 @@
       "test_entrypoint": "review-receipts",
       "evidence_hooks": [
         ".github/workflows/profile-recovery-isolated.yml",
-        "supabase/tests/profile_authority_preflight.sql"
+        "supabase/tests/profile_authority_preflight.sql",
+        "tests/unit/onboarding/safety-choice-database.test.ts"
       ],
       "consume": [],
       "procedure": "Generate exact registry role set and authorized operator principals; representative route and API/DB allowed/denied pair for each distinct permission, including role switch with in-flight response, unonboarded/inactive/missing role, direct API with stale grant, wrong tenant, same-tenant unrelated. Use test identities and approved RLS checks, not destructive exploit attempts.",

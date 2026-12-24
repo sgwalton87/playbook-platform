@@ -103,7 +103,7 @@ test("Scholar completes governed onboarding and receives a durable dashboard", a
       await page.getByRole("button", { name: "Skip for now" }).click();
     }
     await expect(finish).toBeVisible();
-    await page.getByLabel("I have read and agree to The Playbook User Agreement.").check();
+    await page.getByLabel("I have read and agree to The Playbook Community Safety Agreement.").check();
 
     stage = "onboarding-api";
     const [onboarding] = await Promise.all([

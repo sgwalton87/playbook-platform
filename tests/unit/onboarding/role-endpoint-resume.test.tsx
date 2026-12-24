@@ -5,14 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import StartPage from "@/app/start/page";
 import { getOnboardingSteps } from "@/lib/onboarding/engine";
 
-const { from, router, params } = vi.hoisted(() => ({
-  from: vi.fn(), router: { replace: vi.fn() }, params: new URLSearchParams(),
+const { from, router, params, rpc } = vi.hoisted(() => ({
+  from: vi.fn(), rpc: vi.fn(), router: { replace: vi.fn() }, params: new URLSearchParams(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => params }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/components/brand/PlaybookLogo", () => ({ default: () => null }));
 vi.mock("@/lib/supabaseClient", () => ({
-  supabase: { from, auth: { getUser: async () => ({ data: { user: { id: "fixture" } } }) } },
+  supabase: { from, rpc, auth: { onAuthStateChange: () => ({data:{subscription:{unsubscribe(){}}}}), getUser: async () => ({ data: { user: { id: "fixture" } } }) } },
 }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
@@ -25,7 +25,8 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
   const finalStep = getOnboardingSteps(role).length - 1;
   let profile: Record<string, unknown> = {
     id: "fixture", role, profile_mode: role, full_name: "Synthetic Example",
-    onboarding_data: { onboarding_step_index: finalStep },
+    community_safety_policy_version: "old", community_safety_agreed: true,
+    onboarding_data: { onboarding_step_index: finalStep, community_safety_agreed: true },
   };
   from.mockImplementation((table: string) => {
     const chain = {
@@ -39,6 +40,18 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
     };
     return chain;
   });
+  const receipt = "11111111-1111-4111-8111-111111111111";
+  let saved = false;
+  rpc.mockImplementation(async (name, args) => {
+    expect(name).toBe("onboarding_safety_choice");
+    expect(args.expected_role).toBe(role);
+    expect(args.expected_owner).toBe("fixture");
+    expect(args.prior_receipt).toBe(args.choice === "read" || !saved ? null : receipt);
+    if (args.choice === "accept") saved = true;
+    return { error: null, data: {role, owner: "fixture", version: args.expected_version,
+      at: saved ? "2026-12-24T00:00:00Z" : null, receipt: saved ? receipt : null,
+      decision: saved ? "accept" : "review"} };
+  });
   const submit = vi.fn()
     .mockResolvedValueOnce({ ok: true, json: async () => ({ destination: role === "scholar" ? "/family-os" : "/dashboard" }) })
     .mockResolvedValueOnce({ ok: true, json: async () => ({ destination }) });
@@ -46,7 +59,12 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
   const finish = () => screen.getByRole("button", { name: "Finish + Create Profile" });
   const consent = () => screen.findByRole("checkbox", { name: /I have read and agree/i });
   const first = render(<StartPage />);
-  fireEvent.click(await consent());
+  const box = await consent();
+  expect(box).toHaveProperty("checked", false);
+  expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+  expect(finish()).toHaveProperty("disabled", true);
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(box);
   fireEvent.click(finish());
   expect((await screen.findByRole("alert")).textContent).toContain("does not match");
   expect(router.replace).not.toHaveBeenCalled();
@@ -62,5 +80,6 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
   for (const [url, options] of submit.mock.calls) {
     expect(url).toBe(`/api/pbos/onboarding/${slug}`);
     expect(options.method).toBe("POST");
+    expect(options.headers["X-Playbook-Safety-Receipt"]).toBe(receipt);
   }
 }, 10_000);

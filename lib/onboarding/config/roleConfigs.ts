@@ -620,11 +620,11 @@ const ATHLETE_ABROAD_CONTEXT: OnboardingStep = {
 
 const USER_AGREEMENT: OnboardingStep = {
   id: "community-safety",
-  phase: "Final Step · User Agreement",
+  phase: "Final Step · Community safety",
   title: "Review and agree before your profile is created.",
-  body: "This agreement covers community safety, minors, student data, NCAA-related expectations, privacy, and platform terms.",
+  body: "Review the safety rules for your role. You can decline and pause setup.",
   fields: [
-    { key: "community_safety_agreed", label: "I have read and agree to The Playbook User Agreement.", type: "safety-agreement" },
+    { key: "community_safety_agreed", label: "I have read and agree to The Playbook Community Safety Agreement.", type: "safety-agreement" },
   ],
 };
 

@@ -6,7 +6,7 @@ const { from, replace, upsert } = vi.hoisted(() => ({ from: vi.fn(), replace: vi
 vi.mock("next/navigation", () => { const router = { replace }; return { useRouter: () => router, useSearchParams: () => ({ get: (key: string) => key === "role" ? "scholar-athlete" : key === "first" ? "1" : null }) }; });
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/components/brand/PlaybookLogo", () => ({ default: () => null }));
-vi.mock("@/lib/supabaseClient", () => ({ supabase: { from, auth: { getUser: async () => ({ data: { user: { id: "owner" } } }) } } }));
+vi.mock("@/lib/supabaseClient", () => ({ supabase: { from, auth: { onAuthStateChange: () => ({data:{subscription:{unsubscribe(){}}}}), getUser: async () => ({ data: { user: { id: "owner" } } }) } } }));
 vi.mock("@/lib/onboarding", async importOriginal => {
  const actual = await importOriginal<typeof import("@/lib/onboarding")>();
  return { ...actual, getOnboardingSteps: (role: string) => actual.getOnboardingSteps(role).filter(step => step.id === "athlete-profile") };

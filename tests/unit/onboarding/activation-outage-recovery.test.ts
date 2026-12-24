@@ -12,8 +12,9 @@ vi.mock("@/lib/pbos/scholar-onboarding-service", () => ({
 }));
 import { POST } from "@/app/api/pbos/scholar/onboarding/route";
 
-const request = () => new NextRequest("http://localhost/api/pbos/onboarding/scholar", {
-  method: "POST", body: JSON.stringify({ displayName: "Example", goalTitle: "Graduate" }),
+const receipt = "11111111-1111-4111-8111-111111111111";
+const request = (token = receipt) => new NextRequest("http://localhost/api/pbos/onboarding/scholar", {
+  method: "POST", headers: { "X-Playbook-Safety-Receipt": token }, body: JSON.stringify({ displayName: "Example", goalTitle: "Graduate" }),
 });
 
 beforeEach(() => {
@@ -27,7 +28,11 @@ beforeEach(() => {
     single: vi.fn().mockResolvedValue({ data: { onboarding_completed_at: "2026-10-26T00:00:00Z" }, error: null }),
   };
   mocks.requireUser.mockResolvedValue({ user: { id: "synthetic-owner" },
-    supabase: { from: vi.fn().mockReturnValue(query), rpc: mocks.rpc } });
+    supabase: { from: vi.fn().mockReturnValue(query),
+      rpc: (name: string, args: Record<string, string>) => name === "onboarding_safety_choice"
+        ? Promise.resolve({error:null,data:{owner:"synthetic-owner",role:"scholar",decision:"accept",
+            receipt,at:"2026-12-24T00:00:00Z",version:args.expected_version}})
+        : mocks.rpc(name,args) } });
   for (const key of ["PBOS_API_URL", "PBOS_ORGANIZATION_ID", "PBOS_CONNECTOR_ID", "PBOS_CONNECTOR_KEY_ID",
     "PBOS_CONNECTOR_SECRET_BASE64", "PBOS_SCHOLAR_IDENTITY_APPROVAL_ID", "PBOS_SCHOLAR_EXCHANGE_APPROVAL_ID"]) {
     vi.stubEnv(key, key === "PBOS_API_URL" ? "https://pbos.example/pbos/v1" : "test-only");
@@ -69,6 +74,11 @@ describe("saved profile versus independent PBOS activation", () => {
     expect((await POST(request())).status).toBe(500);
   });
 
+  it.each(["", "22222222-2222-4222-8222-222222222222"])("rejects missing or stale safety receipts before activation (%s)", async token => {
+    expect((await POST(request(token))).status).toBe(409);
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("rejects anonymous calls before contacting PBOS or completing a profile", async () => {
     mocks.requireUser.mockResolvedValue({ user: null, supabase: {} });
     expect((await POST(request())).status).toBe(401);

@@ -1,3 +1,4 @@
+import { hasSafetyAcceptance } from "@/lib/onboarding/safetyChoice";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getRoleOnboardingCompletionContract,
@@ -78,6 +79,10 @@ export async function POST(request: NextRequest) {
       profileResult.data.profile_mode ?? profileResult.data.role
     );
     const contract = getRoleOnboardingCompletionContract(normalizedRole);
+
+    if (!await hasSafetyAcceptance(supabase, user.id, normalizedRole, request.headers.get("X-Playbook-Safety-Receipt"))) {
+      return NextResponse.json({ error: "Review the current community safety agreement in Start Here." }, { status: 409 });
+    }
 
     // Compatibility gateway for older callers. Durable role is resolved from
     // the authenticated profile; profile authority mutation still goes through

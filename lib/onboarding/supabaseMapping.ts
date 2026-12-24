@@ -1,4 +1,3 @@
-import { COMMUNITY_POLICY_VERSION } from "@/lib/trust/communityStandards";
 import type { OnboardingData } from "./types";
 
 export function mapOnboardingToProfilePayload(input: {
@@ -40,12 +39,6 @@ export function mapOnboardingToProfilePayload(input: {
     public_profile_complete: Boolean(
       fullName && input.data.username && input.data.bio
     ),
-    community_safety_agreed: Boolean(input.data.community_safety_agreed),
-    community_safety_agreed_at: input.data.community_safety_agreed
-      ? new Date().toISOString()
-      : null,
-    community_safety_policy_version: input.data.community_safety_agreed
-      ? COMMUNITY_POLICY_VERSION
-      : null,
+    // Only the explicit safety choice RPC can record a version or timestamp.
   };
 }

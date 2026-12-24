@@ -555,3 +555,11 @@ Community and permissions engineering own [public story reads](../supabase/migra
 The [permalink](../app/story/%5Bid%5D/page.tsx) rechecks on focus, account change and restored history. It links back to /news. Active readers [refresh](../lib/feed/usePublicStoryRefresh.ts) on a 25-second interval with a five-second allowance for an answer. Missing or uncertain results remove the affected public items. Private drafts remain available. Browser suspension and network scheduling make this a local target, not a delivery guarantee.
 
 The [media handler](../lib/supabase/story-reader.server.ts) checks permission before opening storage and again before returning an image or video stream. It cancels an unopened stream on failed or uncertain permission. It cannot recall already delivered bytes, revoke an existing legacy storage URL or stop an already handed-off stream. The new public lookup is required for these readers. Missing procedures fail closed. Verify isolated schema compatibility, latency, request volume, browser lifecycle and two-reader withdrawal before adoption. No shared migration or hosted proof.
+
+## Community safety during onboarding
+
+2026-12-24 · Playbook Engineering and Consent · QA only, release review pending
+
+The proposed [onboarding migration](../supabase/migrations/20261224001500_onboarding_safety_choice.sql) stores each decision with its owner, pathway, version, server time and receipt in `private.onboarding_safety_events`. An owner and descending sequence index locates the latest event. RLS is enabled with no direct client grants. The authenticated RPC checks identity, active profile, role and version and compares the previous receipt under lock. Selected context changes record an invalidation. Draft JSON and profile mirrors cannot substitute for an event.
+
+The owner key cascades on profile deletion. Confirm retention and disposal with the privacy owner before adoption. Do not backfill from checkboxes. Coordinate the policy version in SQL and the client, upgrade both API callers, validate clean and upgrade paths and prove rollback compatibility in isolation before promotion. An older client cannot supply a receipt. Keep completion closed if the client and database disagree. See [the API contract](ARCHITECTURE.md#community-safety-during-onboarding).

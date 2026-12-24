@@ -1,3 +1,4 @@
+import { hasSafetyAcceptance } from "@/lib/onboarding/safetyChoice";
 import { NextRequest, NextResponse } from "next/server";
 import { POST as completeScholarRecord } from "@/app/api/pbos/scholar/onboarding/route";
 import {
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (contract.state !== "implemented") {
+      if (!await hasSafetyAcceptance(supabase, user.id, durableRole, request.headers.get("X-Playbook-Safety-Receipt"))) {
+        return NextResponse.json({ error: "Review the current community safety agreement in Start Here." }, { status: 409 });
+      }
       const completion = await supabase.rpc("complete_playbook_onboarding", {
         expected_role: endpointRole,
         mark_verification_pending: true,
