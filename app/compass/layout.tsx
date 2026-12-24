@@ -56,6 +56,7 @@ export default function CompassLayout({ children }: { children: ReactNode }) {
     });
     window.addEventListener("pagehide", clear);
     window.addEventListener("pageshow", load);
+    window.addEventListener("focus", load);
     document.addEventListener("visibilitychange", load);
     load();
     return () => {
@@ -64,6 +65,7 @@ export default function CompassLayout({ children }: { children: ReactNode }) {
       data.subscription.unsubscribe();
       window.removeEventListener("pagehide", clear);
       window.removeEventListener("pageshow", load);
+      window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", load);
     };
   }, [refresh]);

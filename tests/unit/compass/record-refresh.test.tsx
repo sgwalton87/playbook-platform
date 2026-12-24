@@ -54,3 +54,20 @@ it("ignores an old response after sign-out and checks permission again on return
   expect(screen.queryByText("Academic panel")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("hides prior guidance during focus revalidation and after a withdrawn grant",async()=>{
+  let resolve!: (r:Response)=>void;
+  const read=vi.fn().mockResolvedValueOnce(Response.json({record:{summary:"Fictional guidance"}}))
+    .mockReturnValueOnce(new Promise<Response>(done=>{resolve=done;}));
+  mount(read);
+  await screen.findByText("Fictional guidance");
+  fireEvent.focus(window);
+  expect(screen.queryByText("Fictional guidance")).toBeNull();
+  expect(screen.queryByText("Academic panel")).toBeNull();
+  await waitFor(()=>expect(read).toHaveBeenCalledTimes(2));
+  await act(async()=>resolve(new Response(null,{status:403})));
+  await screen.findByText(/Private guidance is hidden/);
+  expect(screen.queryByText("Academic panel")).toBeNull();
+  expect(read.mock.calls.every(([url,init])=>url==="/api/record/summary" &&
+    init.cache==="no-store" && (init.method ?? "GET")==="GET")).toBe(true);
+});
