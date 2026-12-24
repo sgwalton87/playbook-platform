@@ -12,14 +12,37 @@ import { ALL_COLLEGE_OPTIONS, profileSuggestions, CAREER_OPTIONS, ACTIVITY_OPTIO
 import { normalizeRole } from "@/lib/onboarding/pathwayMap";
 import { resolveOnboardingRoleBinding } from "@/lib/onboarding/roleBinding";
 import { PLAYBOOK_HERO_VISUALS } from "@/lib/brand-story";
-import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
+import { PLAYBOOK_ROLES, PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 
 export default function StartPage() {
   return (
     <Suspense fallback={<main style={{ padding: 40 }}>Loading Start Here...</main>}>
-      <StartContent />
+      <StartPathway />
     </Suspense>
   );
+}
+
+function isPublicPathway(value: string) {
+  if (!value.trim()) return false;
+  try {
+    return PUBLIC_ONBOARDING_ROLES.includes(normalizeRole(value));
+  } catch {
+    return false;
+  }
+}
+
+function StartPathway() {
+  const params = useSearchParams();
+  const requestedRole = params.get("role");
+  const first = params.get("first") === "1";
+  if (requestedRole !== null && !isPublicPathway(requestedRole)) {
+    return <main style={{ padding: 32 }}>
+      <p role="alert">This onboarding link doesn’t match a supported pathway.</p>
+      <a href="/start">Open my saved pathway</a>
+    </main>;
+  }
+  // Do not render a prior account form while the new role binding is still loading.
+  return <StartContent key={JSON.stringify([requestedRole, first])} requestedRole={requestedRole} first={first} />;
 }
 
 // A restored draft can still carry the index from the beginning of this session.
@@ -28,9 +51,8 @@ function draftKey(answers: Record<string, unknown>, position: number) {
   return JSON.stringify({ ...answers, onboarding_step_index: position });
 }
 
-function StartContent() {
+function StartContent({ requestedRole, first }: { requestedRole: string | null; first: boolean }) {
   const router = useRouter();
-  const params = useSearchParams();
   const [user, setUser] = useState<LegacyValue>(null);
   const [profile, setProfile] = useState<LegacyValue>(null);
   const [stepIndex, setStepIndex] = useState(0);
@@ -46,9 +68,8 @@ function StartContent() {
   const lastSavedFormRef = useRef("");
   const persistRef = useRef<LegacyValue>(null);
 
-  const requestedRole = params.get("role");
   const role = normalizeRole(
-    params.get("first") === "1"
+    first
       ? requestedRole || profile?.profile_mode || profile?.role
       : profile?.profile_mode || profile?.role || requestedRole
   );
@@ -453,9 +474,9 @@ function StartContent() {
         </div>
       </section>
 
-      <section style={progressWrap}>
+      <section aria-label="Setup steps" style={progressWrap}>
         {steps.map((item, index) => (
-          <div key={item.id} style={stepPill(index <= stepIndex)}>
+          <div key={item.id} aria-current={index === stepIndex ? "step" : undefined} style={stepPill(index === stepIndex)}>
             <span>{index + 1}</span>
             <strong>{item.title.split(".")[0]}</strong>
           </div>
@@ -463,7 +484,7 @@ function StartContent() {
       </section>
 
       <section style={card}>
-        <p style={formEyebrow}>{step.id}</p>
+        <p aria-live="polite" aria-atomic="true" style={formEyebrow}>Step {stepIndex + 1} of {steps.length}</p>
         <h2 style={formTitle}>{step.title}</h2>
         <p style={formBody}>{step.body}</p>
 

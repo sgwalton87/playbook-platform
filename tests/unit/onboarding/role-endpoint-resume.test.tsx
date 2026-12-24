@@ -322,3 +322,43 @@ it("keeps both final saves on the agreement step when activation fails after nav
   expect(await screen.findByRole("checkbox", { name: /I have read and agree/i })).toHaveProperty("checked", true);
   expect(submit).toHaveBeenCalledTimes(1);
 });
+
+it("clears the previous draft before checking a changed role and never saves it to that pathway", async () => {
+  const steps = getOnboardingSteps("scholar");
+  const start = steps.findIndex(step => step.id === "scholar-activities");
+  const fixture = resumeFixture(start);
+  const view = render(<StartPage />);
+  await screen.findByRole("heading", { name: steps[start].title });
+  params.set("role", "mentor");
+  view.rerender(<StartPage />);
+  expect(screen.queryByText(steps[start].title)).toBeNull();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login?error=role_mismatch"));
+  expect(screen.getByRole("alert").textContent).toContain("different registered pathway");
+  expect(screen.queryByRole("button", { name: /Next Play|Finish/ })).toBeNull();
+  expect(fixture.upsert).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it.each(["unknown-pathway", "admin"])("shows a safe recovery link for unsupported onboarding role %s", role => {
+  params.set("first", "1");
+  params.set("role", role);
+  render(<StartPage />);
+  expect(screen.getByRole("alert").textContent).toContain("onboarding link");
+  expect(screen.getByRole("link", { name: "Open my saved pathway" }).getAttribute("href")).toBe("/start");
+  expect(from).not.toHaveBeenCalled();
+});
+
+it("identifies the current role step without marking skipped steps complete", async () => {
+  const steps = getOnboardingSteps("scholar");
+  const start = steps.findIndex(step => step.id === "scholar-academic");
+  resumeFixture(start);
+  const view = render(<StartPage />);
+  await screen.findByRole("heading", { name: steps[start].title });
+  fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+  await screen.findByRole("heading", { name: steps[start + 1].title });
+  expect(screen.getByText(`Step ${start + 2} of ${steps.length}`)).toBeTruthy();
+  const active = view.container.querySelectorAll('[aria-current="step"]');
+  expect(active).toHaveLength(1);
+  expect(active[0].textContent).toContain(steps[start + 1].title.split(".")[0]);
+  expect(screen.queryByText(/% complete/i)).toBeNull();
+});
