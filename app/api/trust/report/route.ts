@@ -48,6 +48,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid report." }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid report." }, { status: 400 });
+  }
   const targetType = String(body.targetType ?? "");
   const targetId = String(body.targetId ?? "").trim();
   const reason = String(body.reason ?? "").trim();
@@ -87,6 +90,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (targetType === "post") {
+    const viewer = req.headers.get("x-feed-viewer");
+    if (viewer !== null && viewer !== user.id) {
+      return NextResponse.json({ error: "Your account changed." }, { status: 403 });
+    }
     const { data: post, error: postError } = await supabase
       .from("feed_posts")
       .select("id")
@@ -95,12 +102,12 @@ export async function POST(req: NextRequest) {
       .eq("moderation_state", "visible")
       .maybeSingle();
 
-    if (postError || !post) {
+    if (postError || !post || post.id !== targetId) {
       return NextResponse.json({ error: "This story is not available to report." }, { status: 404 });
     }
   }
 
-  const { data, error } = await supabase
+  const insert = supabase
     .from("moderation_reports")
     .insert({
       reporter_id: user.id,
@@ -108,10 +115,19 @@ export async function POST(req: NextRequest) {
       target_id: targetId,
       reason,
       detail: detail || null,
-    })
-    .select()
-    .single();
+    });
 
+  if (targetType === "post") {
+    const { data, error } = await insert.select("id,target_type,target_id").single();
+    if (error || typeof data?.id !== "string" || !UUID_PATTERN.test(data.id) ||
+        data.target_type !== "post" || data.target_id !== targetId) {
+      return NextResponse.json({ error: "Could not confirm this report." }, { status: 503 });
+    }
+    return NextResponse.json({ ok: true, report: { id: data.id, targetId } },
+      { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  const { data, error } = await insert.select().single();
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

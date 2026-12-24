@@ -1,0 +1,162 @@
+import { POST } from "@/app/api/trust/report/route";
+import { NextRequest } from "next/server";
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import PublicFeed from "@/components/public/PublicNewsFeed";
+import Feed from "@/app/feed/page";
+import { readableStories } from "@/lib/feed/audience";
+
+const fake = vi.hoisted(() => ({
+  rpc: vi.fn(), from: vi.fn(), router: { replace: vi.fn() },
+  auth: { getUser: vi.fn(), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
+  storage: { from: () => ({ list: async () => ({ data: [] }) }) },
+}));
+vi.mock("@/lib/supabaseClient", () => ({ supabase: fake }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/feed", useRouter: () => fake.router }));
+vi.mock("@/components/feed/RecordAccomplishmentStories", () => ({ default: () => null }));
+vi.mock("@/lib/supabase/story-upload", () => ({ uploadStoryMedia: vi.fn() }));
+
+const row = (id: string, visibility: string | null, user_id = "other", moderation_state = "visible") =>
+  ({ id, visibility, user_id, moderation_state, created_at: "2026-01-01T00:00:00Z", body: id, title: "Example" });
+const mixed = [row("Public", "public"), row("Own draft", "private", "owner"),
+  row("Other draft", "private"), row("No scope", null), row("Unknown", "school"),
+  row("Removed", "public", "owner", "hidden"), row("No moderation", "public", "other", "")];
+let more: (() => void) | undefined;
+const interactions = vi.fn();
+beforeEach(() => {
+  more = undefined;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private callback: (entries: {isIntersecting:boolean}[]) => void) {}
+    observe() { more = () => this.callback([{ isIntersecting: true }]); }
+    disconnect() { more = undefined; }
+  });
+  fake.auth.getUser.mockResolvedValue({data:{user:{id:"owner"}}});
+  fake.rpc.mockImplementation(async name => ({data:name === "get_feed_page" ? mixed : []}));
+  fake.from.mockImplementation(() => {
+    const query = {
+      select: () => query, eq: () => query, like: () => query, order: () => query,
+      in: (_: string, ids: string[]) => { interactions(ids); return query; },
+      single: async () => ({data:{id:"owner", first_name:"Test"}}), limit: async () => ({data:[]}), data: [],
+    };
+    return query;
+  });
+});
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
+
+it("distinguishes two owners and denies unknown audience or moderation state", () => {
+  expect(readableStories(mixed).map(p=>p.id)).toEqual(["Public"]);
+  expect(readableStories(mixed,"owner").map(p=>p.id)).toEqual(["Public","Own draft"]);
+  expect(readableStories(mixed,"other").map(p=>p.id)).toEqual(["Public","Other draft"]);
+});
+
+it("public news never requests author identities for excluded rows", async () => {
+  render(<PublicFeed/>);
+  await screen.findByText("Public");
+  expect(screen.getAllByTestId("public-news-post")).toHaveLength(1);
+  expect(fake.rpc).toHaveBeenLastCalledWith("get_public_member_identities", { requested_ids:["other"] });
+  expect(screen.queryByText("Own draft")).toBeNull();
+});
+
+it("advances past a page of private posts without using any of them as public cards", async () => {
+  fake.rpc.mockResolvedValueOnce({data:Array.from({length:20},(_,i)=>row("draft-"+i,"private","owner"))});
+  render(<PublicFeed/>);
+  await waitFor(()=>expect(more).toBeDefined());
+  expect(screen.queryAllByTestId("public-news-post")).toHaveLength(0);
+  expect(fake.rpc).toHaveBeenCalledTimes(1);
+  await act(async()=>more?.());
+  expect(fake.rpc).toHaveBeenNthCalledWith(2,"get_feed_page",expect.objectContaining({p_cursor_id:"draft-19"}));
+  expect(await screen.findByText("Public")).toBeTruthy();
+});
+
+it("filters before fetching interactions and shares a revocable link without a text copy",async()=>{
+  const share = vi.fn().mockResolvedValue(undefined);
+  const send = vi.fn().mockResolvedValue(Response.json({ok:true}));
+  vi.stubGlobal("fetch",send);
+  const original=Object.getOwnPropertyDescriptor(navigator,"share");
+  Object.defineProperty(navigator,"share",{configurable:true,value:share});
+  try {
+    render(<Feed/>);
+    await screen.findByText("Own draft");
+    expect(screen.queryByText("Other draft")).toBeNull();
+    expect(interactions.mock.calls).toEqual([[["Public","Own draft"]],[["Public","Own draft"]]]);
+    fireEvent.click(screen.getByRole("button",{name:"Share"}));
+    await screen.findByText("Story shared.");
+    expect(share).toHaveBeenCalledWith({title:"Playbook story",url:location.origin+"/story/Public"});
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    if(original) Object.defineProperty(navigator,"share",original);
+    else Reflect.deleteProperty(navigator,"share");
+  }
+});
+
+const session = vi.hoisted(()=>vi.fn());
+vi.mock("@/lib/supabase/server",()=>({requireUser:session}));
+
+async function reportForm(options: {hidden?:boolean; user?:string; wrongReceipt?:boolean} = {}) {
+  const submitted = vi.fn();
+  const receipt = { id: crypto.randomUUID(), target_type:"post", target_id:options.wrongReceipt?"different":"Public" };
+  const filters: Record<string,string> = {};
+  const query = {
+    select: () => query,
+    eq: (key:string, value:string) => { filters[key]=value; return query; },
+    maybeSingle: async()=>({data:options.hidden?null:{id:"Public"}}),
+    insert: (payload:unknown) => { submitted(payload); return query; },
+    single: async()=>({data:{...receipt, detail:"private", reporter_id:"owner"}}),
+  };
+  session.mockResolvedValue({user:{id:options.user ?? "owner"},supabase:{from:()=>query}});
+  const replies: {status:number; body:unknown}[]=[];
+  const request=vi.fn(async (path:string,init:RequestInit)=>{
+    if(path!=="/api/trust/report")throw new Error("unexpected endpoint");
+    const response=await POST(new NextRequest("https://example.invalid"+path,{...init,signal:init.signal ?? undefined}));
+    replies.push({status:response.status,body:await response.clone().json()});
+    return response;
+  });
+  vi.stubGlobal("fetch",request);
+  fake.rpc.mockResolvedValueOnce({data:[...mixed,row("My public story","public","owner")]});
+  render(<Feed/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Report story"}));
+  fireEvent.change(screen.getByLabelText(/Additional detail/),{target:{value:"Example concern"}});
+  const send=screen.getByRole("button",{name:"Submit report"});
+  return {send,submitted,filters,request,replies,receipt};
+}
+
+it("sends one report for someone else's public story and returns no reporter or detail",async()=>{
+  const {send,submitted,filters,request,replies,receipt}=await reportForm();
+  fireEvent.click(send);
+  fireEvent.click(send);
+  await screen.findByText("Report submitted to Playbook Trust & Safety.");
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(filters).toEqual({id:"Public",visibility:"public",moderation_state:"visible"});
+  expect(submitted.mock.calls).toEqual([[{reporter_id:"owner",target_type:"post",target_id:"Public",reason:"Safety concern",detail:"Example concern"}]]);
+  expect(replies).toEqual([{status:200,body:{ok:true,report:{id:receipt.id,targetId:"Public"}}}]);
+});
+
+it("refuses a withdrawn story at submit and clears detail on cancel",async()=>{
+  const {send,submitted,replies}=await reportForm({hidden:true});
+  fireEvent.click(send);
+  await screen.findByText(/no longer available to report/);
+  expect(replies[0].status).toBe(404);
+  expect(submitted).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(screen.getByText("Report story"));
+  expect(screen.getByLabelText(/Additional detail/)).toHaveProperty("value","");
+});
+
+it("blocks a server-side account change before inserting",async()=>{
+  const {send,submitted,replies}=await reportForm({user:"second"});
+  fireEvent.click(send);
+  await screen.findByText(/Check your sign-in/);
+  expect(replies[0].status).toBe(403);
+  expect(submitted).not.toHaveBeenCalled();
+});
+
+it("does not confirm or automatically resend a report with a mismatched receipt",async()=>{
+  const {send,submitted,replies}=await reportForm({wrongReceipt:true});
+  fireEvent.click(send);
+  await screen.findByText(/couldn’t confirm your report/);
+  expect(replies[0].status).toBe(503);
+  expect(screen.queryByText(/Report submitted/)).toBeNull();
+  expect(submitted).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText(/Additional detail/)).toHaveProperty("value","Example concern");
+});

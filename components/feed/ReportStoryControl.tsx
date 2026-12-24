@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 
 const REASONS = ["Safety concern", "Harassment", "Spam", "Misleading content", "Other"] as const;
 
-export function ReportStoryControl({ postId }: { postId: string }) {
+export function ReportStoryControl({ postId, viewerId }: { postId: string; viewerId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<(typeof REASONS)[number]>("Safety concern");
@@ -15,7 +15,11 @@ export function ReportStoryControl({ postId }: { postId: string }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const sending = useRef(false);
+
   async function submit() {
+    if (sending.current || message) return;
+    sending.current = true;
     setBusy(true); setError(""); setMessage("");
     try {
       const { data } = await supabase.auth.getUser();
@@ -23,40 +27,55 @@ export function ReportStoryControl({ postId }: { postId: string }) {
         router.push(`/login?next=/story/${postId}`);
         return;
       }
+      if (viewerId && viewerId !== data.user.id) {
+        setError("Your account changed. Reopen the Feed before reporting.");
+        return;
+      }
       const response = await fetch("/api/trust/report", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-feed-viewer": data.user.id },
         body: JSON.stringify({ targetType: "post", targetId: postId, reason, detail }),
       });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error || "Report could not be submitted.");
+      if (response.status === 404) {
+        setError("This story is no longer available to report.");
+        return;
+      }
+      if (response.status === 401 || response.status === 403) {
+        setError("Check your sign-in and reopen this story before reporting.");
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (result?.ok !== true || result.report?.targetId !== postId ||
+          typeof result.report.id !== "string" || !result.report.id.trim()) throw new Error();
       setMessage("Report submitted to Playbook Trust & Safety.");
       setDetail("");
       setOpen(false);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Report could not be submitted.");
+    } catch {
+      setError("We couldn’t confirm your report. Your details are still here. Check with Playbook Support before sending again.");
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
 
   return (
     <section style={shell} aria-label="Report this Playbook story">
-      {!open ? <button type="button" onClick={() => { setOpen(true); setError(""); }} style={linkButton}>Report story</button> : (
+      {message ? null : !open ? <button type="button" onClick={() => { setOpen(true); setError(""); }} style={linkButton}>Report story</button> : (
         <div style={panel}>
           <strong style={title}>Report this story</strong>
           <p style={copy}>Send this story to Playbook Trust & Safety for human review.</p>
           <label style={label}>Reason
-            <select value={reason} onChange={(event) => setReason(event.target.value as (typeof REASONS)[number])} style={input}>
+            <select value={reason} disabled={busy} onChange={(event) => setReason(event.target.value as (typeof REASONS)[number])} style={input}>
               {REASONS.map((value) => <option key={value}>{value}</option>)}
             </select>
           </label>
           <label style={label}>Additional detail (optional)
-            <textarea value={detail} onChange={(event) => setDetail(event.target.value)} maxLength={2000} style={textarea} />
+            <textarea disabled={busy} value={detail} onChange={(event) => setDetail(event.target.value)} maxLength={2000} style={textarea} />
           </label>
           <div style={actions}>
             <button type="button" onClick={() => void submit()} disabled={busy} style={primary}>{busy ? "Submitting…" : "Submit report"}</button>
-            <button type="button" onClick={() => setOpen(false)} disabled={busy} style={secondary}>Cancel</button>
+            <button type="button" onClick={() => { setOpen(false); setDetail(""); setReason("Safety concern"); setError(""); }} disabled={busy} style={secondary}>Cancel</button>
           </div>
         </div>
       )}

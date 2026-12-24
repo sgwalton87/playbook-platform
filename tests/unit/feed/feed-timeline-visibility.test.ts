@@ -12,7 +12,8 @@ describe("Feed Timeline Visibility", () => {
     expect(publicFeed).toContain('rpc("get_feed_page"');
     expect(pagerMigration).toContain("security invoker");
     expect(pagerMigration).toContain("from public.feed_posts fp");
-    expect(feedPage).toContain('visibility: post.visibility === "private" ? "private" : "public"');
+    expect(feedPage).toContain("readableStories(page, viewerId)");
+    expect(publicFeed).toContain("readableStories(rows)");
   });
 
   it("persists a clear Public / Only me audience choice", () => {

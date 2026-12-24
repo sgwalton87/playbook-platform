@@ -1,10 +1,11 @@
 "use client";
+import { pageEnd, readableStories } from "@/lib/feed/audience";
 import { useFeedBoundary } from "@/lib/feed/useFeedBoundary";
 
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FEED_PAGE_SIZE, appendUniqueFeedRows, chunkFeedIds, cursorFromLast, type FeedCursor } from "@/lib/feed/pagination";
+import { FEED_PAGE_SIZE, appendUniqueFeedRows, chunkFeedIds, type FeedCursor } from "@/lib/feed/pagination";
 import { supabase } from "@/lib/supabaseClient";
 
 type RawPublicPost = {
@@ -18,6 +19,7 @@ type RawPublicPost = {
   created_at: string;
   post_type: string | null;
   visibility: string | null;
+  moderation_state: string | null;
 };
 
 type PublicPost = {
@@ -95,6 +97,7 @@ export default function PublicNewsFeed() {
 
 function Timeline({resetViewer}: {resetViewer: () => void}) {
   const generation = useRef(0);
+  const nextCursor = useRef<FeedCursor | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [posts, setPosts] = useState<PublicPost[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -105,13 +108,14 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     const ticket = ++generation.current;
     try {
       const rows = await fetchPublicPage(null);
-      const current = await hydratePublicRows(rows);
+      const current = await hydratePublicRows(readableStories(rows));
       if (ticket !== generation.current || document.hidden) return;
       setPosts(current);
+      nextCursor.current = pageEnd(rows);
       setHasMore(rows.length === FEED_PAGE_SIZE);
       setState("ready");
     } catch {
-      setState("error");
+      if (ticket === generation.current) setState("error");
     }
   }, []);
 
@@ -122,6 +126,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
 
   const clearRows = useCallback(() => {
     generation.current++;
+    nextCursor.current = null;
     setPosts([]);
     setLoadingMore(false);
     setHasMore(false);
@@ -133,23 +138,24 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   useFeedBoundary(clearRows, reload, resetViewer);
 
   const loadMore = useCallback(async () => {
-    if (!hasMore || loadingMore || posts.length === 0) return;
+    if (!hasMore || loadingMore || !nextCursor.current) return;
     const ticket = generation.current;
     setLoadingMore(true);
     try {
-      const cursor = cursorFromLast(posts);
+      const cursor = nextCursor.current;
       if (!cursor) return;
       const rows = await fetchPublicPage(cursor);
-      const hydrated = await hydratePublicRows(rows);
+      const hydrated = await hydratePublicRows(readableStories(rows));
       if (ticket !== generation.current || document.hidden) return;
       setPosts((current) => appendUniqueFeedRows(current, hydrated));
+      nextCursor.current = pageEnd(rows);
       setHasMore(rows.length === FEED_PAGE_SIZE);
     } catch {
-      setState("error");
+      if (ticket === generation.current) setState("error");
     } finally {
-      setLoadingMore(false);
+      if (ticket === generation.current) setLoadingMore(false);
     }
-  }, [hasMore, loadingMore, posts]);
+  }, [hasMore, loadingMore]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -163,7 +169,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
 
   if (state === "loading") return <FeedState label="Loading published community stories…" />;
   if (state === "error" && posts.length === 0) return <FeedState label="The public feed is temporarily unavailable. No sample stories have been substituted." error />;
-  if (posts.length === 0) return <FeedState label="No community stories have been published yet. Sign in to build the first verified story." />;
+  if (!hasMore && posts.length === 0) return <FeedState label="No community stories have been published yet. Sign in to build the first verified story." />;
 
   return (
     <>

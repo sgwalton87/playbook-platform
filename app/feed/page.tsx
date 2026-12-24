@@ -1,5 +1,7 @@
 "use client";
+import { ReportStoryControl } from "@/components/feed/ReportStoryControl";
 import RecordAccomplishmentStories from "@/components/feed/RecordAccomplishmentStories";
+import { pageEnd, readableStories } from "@/lib/feed/audience";
 import { useFeedBoundary } from "@/lib/feed/useFeedBoundary";
 
 import { uploadStoryMedia } from "@/lib/supabase/story-upload";
@@ -9,7 +11,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PlaybookCard, PlaybookGrid, PlaybookHero, PlaybookMetric, PlaybookMetrics, PlaybookPage, PlaybookPill } from "@/components/ui";
-import { FEED_PAGE_SIZE, appendUniqueFeedRows, chunkFeedIds, cursorFromLast, type FeedCursor } from "@/lib/feed/pagination";
+import { FEED_PAGE_SIZE, appendUniqueFeedRows, chunkFeedIds, type FeedCursor } from "@/lib/feed/pagination";
 import { supabase } from "@/lib/supabaseClient";
 
 const CATEGORIES = ["All", "Leadership", "Finance", "Civic", "SEL", "College", "NIL", "Community"] as const;
@@ -47,6 +49,7 @@ type RawFeedPost = {
   media_type: string | null;
   created_at: string;
   visibility: string | null;
+  moderation_state: string | null;
 };
 
 type FeedPost = {
@@ -118,7 +121,8 @@ async function resolveIdentities(ids: Array<string | null | undefined>) {
   return identities;
 }
 
-async function hydrateFeedRows(rows: RawFeedPost[], viewerId: string, ownIdentity: PublicIdentity) {
+async function hydrateFeedRows(page: RawFeedPost[], viewerId: string, ownIdentity: PublicIdentity) {
+  const rows = readableStories(page, viewerId);
   if (rows.length === 0) return [] as FeedPost[];
   const postIds = rows.map((post) => post.id);
   const [reactionResult, commentResult] = await Promise.all([
@@ -173,7 +177,7 @@ async function hydrateFeedRows(rows: RawFeedPost[], viewerId: string, ownIdentit
       imageUrl: video ? null : (post.image_url || post.media_url || null),
       mediaUrl: video ? post.media_url : null,
       mediaType: post.media_type || (post.image_url ? "image" : null),
-      visibility: post.visibility === "private" ? "private" : "public",
+      visibility: post.visibility,
       createdAt: post.created_at,
       category: categoryFromPostType(post.post_type),
       likes: reaction.count,
@@ -191,6 +195,7 @@ export default function FeedPage() {
 
 function Timeline({resetViewer}: {resetViewer: () => void}) {
   const generation = useRef(0);
+  const nextCursor = useRef<FeedCursor | null>(null);
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const feedSentinelRef = useRef<HTMLDivElement>(null);
@@ -254,6 +259,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     const hydrated = await hydrateFeedRows(rows, user.id, ownIdentity);
     if (ticket !== generation.current || document.hidden) return;
     setPosts(hydrated);
+    nextCursor.current = pageEnd(rows);
     setHasMore(rows.length === FEED_PAGE_SIZE);
 
     const prefix = `${user.id}/gallery`;
@@ -266,7 +272,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     if (ticket !== generation.current || document.hidden) return;
     setGallery([...(galleryPosts.data || []).map(row => row.image_url), ...legacy]);
 
-    setMessage(rows.length ? "Your timeline is current." : "No stories yet. Publish the first one.");
+    setMessage(hydrated.length ? "Your timeline is current." : "No visible stories on this page.");
     setLoading(false);
   }, [router]);
 
@@ -280,6 +286,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
 
   const clearRows = useCallback(() => {
     generation.current++;
+    nextCursor.current = null;
     setRecordListEpoch(current => current + 1);
     setPosts([]);
     setLoadingMore(false);
@@ -296,25 +303,26 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
   useFeedBoundary(clearRows, reload, resetViewer);
 
   const loadMore = useCallback(async () => {
-    if (!hasMore || loadingMore || !userId || !userIdentity || posts.length === 0) return;
+    if (!hasMore || loadingMore || !userId || !userIdentity || !nextCursor.current) return;
     const ticket = generation.current;
     setLoadingMore(true);
     setError("");
     try {
-      const cursor = cursorFromLast(posts);
+      const cursor = nextCursor.current;
       if (!cursor) return;
       const rows = await fetchFeedPage(cursor);
       const hydrated = await hydrateFeedRows(rows, userId, userIdentity);
       if (ticket !== generation.current || document.hidden) return;
       setPosts((current) => appendUniqueFeedRows(current, hydrated));
+      nextCursor.current = pageEnd(rows);
       setHasMore(rows.length === FEED_PAGE_SIZE);
       setMessage(rows.length ? "More stories loaded." : "You reached the end of the timeline.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "More stories could not be loaded.");
     } finally {
-      setLoadingMore(false);
+      if (ticket === generation.current) setLoadingMore(false);
     }
-  }, [hasMore, loadingMore, posts, userId, userIdentity]);
+  }, [hasMore, loadingMore, userId, userIdentity]);
 
   useEffect(() => {
     const sentinel = feedSentinelRef.current;
@@ -432,7 +440,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     try {
       if (typeof navigator.share === "function") {
         try {
-          await navigator.share({ title: post.title || "Playbook story", text: post.body.slice(0, 240), url });
+          await navigator.share({ title: "Playbook story", url });
           channel = "native";
         } catch (cause) {
           if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -589,7 +597,7 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
             {CATEGORIES.map((value) => <button key={value} onClick={() => setFilter(value)} aria-pressed={filter === value} style={filter === value ? activeFilter : filterButton}>{value}</button>)}
           </section>
 
-          {!loading && visible.length === 0 ? <PlaybookCard eyebrow="Feed" title="No stories in this category yet"><p style={copy}>Choose another category or publish the first story here.</p></PlaybookCard> :
+          {!loading && !hasMore && visible.length === 0 ? <PlaybookCard eyebrow="Feed" title="No stories in this category yet"><p style={copy}>Choose another category or publish the first story here.</p></PlaybookCard> :
             <PlaybookGrid min={330}>
               {visible.map((post) => (
                 <PlaybookCard key={post.id} eyebrow={`${post.category} · ${post.role}${post.visibility === "private" ? " · Only me" : ""}`} title={post.title || post.author}>
@@ -622,6 +630,8 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
                     {post.userId === userId && editingPost !== post.id && <button onClick={() => beginPostEdit(post)} disabled={busy !== null} style={textButton}>Edit post</button>}
                     {post.userId === userId && <button onClick={() => void deletePost(post)} disabled={busy === `delete:${post.id}`} style={dangerButton}>{busy === `delete:${post.id}` ? "Deleting…" : "Delete post"}</button>}
                   </div>
+                  {post.visibility === "public" && userId && post.userId !== userId &&
+                    <ReportStoryControl postId={post.id} viewerId={userId} />}
 
                   <div style={comments}>
                     {post.comments.map((comment) => <article key={comment.id} style={commentCard}>
