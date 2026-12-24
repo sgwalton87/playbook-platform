@@ -16,11 +16,10 @@ Feature flag INSTITUTIONAL_CONTRACT_DRAFTS and separate server-only
 INSTITUTIONAL_CONTRACT_DRAFTS_KEY stay off/unset; never configure on production
 without explicit independent review. The route is /admin/institutional-contracts
 and its server command is /api/institutional-contracts. No link is shown in the
-general admin UI pending role/authority review. No durable PDF or browser proof
-is claimed. A future clean partner copy requires counsel approval and separate
+general admin UI pending role/authority review. The operator review screen has a draft-only PDF download from the exact persisted quote/revision/draft ID/document digest. It also rechecks the database authority, template digest and current revision after rendering before returning bytes. It uses the existing server-side React PDF renderer with built-in Helvetica; unsupported glyphs or oversized uninterrupted tokens fail closed instead of risking silent corruption. The PDF has a fixed draft/not-executed watermark on every page, private no-store response and generic attachment filename. Synthetic multipage PDF bytes were text-extracted locally. Browser, visual layout, accessibility/tagged PDF, deployment and real template export have not been verified. A future clean partner copy requires counsel approval and separate
 versioning; draft never becomes executable.
 
-Standalone synthetic integration: node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs
+Standalone synthetic integration: node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs scripts/qa/launch/isolated/institutional-contract-pdf.mjs
 (PGlite disposable DB, real SQL function and HTTP Request handler, simulated
 authenticated identity, no provider or network). Full application build,
 browser usability, production-schema compatibility, hosted signatory proof and

@@ -1,0 +1,37 @@
+{
+  "gate": "HOLD",
+  "parent": "59f823fcce57ce2ebee5e8a3d464b8dc2c05af8e",
+  "scope": "synthetic PGlite SQL and Request handler with simulated identity; actual React PDF bytes",
+  "command": "node --test scripts/qa/launch/isolated/institutional-contract-draft.mjs scripts/qa/launch/isolated/institutional-contract-pdf.mjs scripts/qa/launch/isolated/institutional-quote-intake.mjs",
+  "passed": 4,
+  "failed": 0,
+  "skipped": 0,
+  "verifiedDateUtc": "2026-12-24",
+  "syntheticPdf": {
+    "pages": 6,
+    "orderedMarkers": 80,
+    "bytes": 9857,
+    "watermarkEveryPage": true
+  },
+  "privateTemplateOrPdfStored": false,
+  "notVerified": [
+    "full application build",
+    "actual signed-in browser",
+    "tagged accessible PDF",
+    "full Unicode beyond WinAnsi",
+    "hosted schema",
+    "authority/legal approval",
+    "send/sign/invoice/payment/activation",
+    "independent review"
+  ],
+  "sha256": {
+    "app/admin/institutional-contracts/DraftRegister.tsx": "cf4cdfc6fd7bda672cf7007e0637b74da0caf99a936208fcb3ad2dbef77c814e",
+    "app/api/institutional-contracts/pdf/route.ts": "7b6ca41f38257ea0c9bbc959fbd355661d967bb735fba2620e604b2eaf52ffac",
+    "lib/institutional-contracts/pdf.mjs": "ecc0528355ac5a0cf5b174c8498ff22e0085682bb630e52f10568ccab2bedad8",
+    "lib/institutional-contracts/pdf-handler.mjs": "9c5c67fadd3f5ac1db9b40b2815a33449b8f152ad02fbb4d98d2c822e83e11ef",
+    "lib/institutional-contracts/pdf-handler.d.mts": "b51a77dd28091e54580170a738c4da273b46f3eccefe4bc6c01fa89e3adda5a8",
+    "scripts/qa/launch/isolated/institutional-contract-pdf.mjs": "7982e261c2fbd3e2b8941a17274d89a8a940027a0c8e5910ef26f6e52a6d08a5",
+    "supabase/migrations/20261224210000_institutional_contract_pdf.sql": "3e5a155ba01ab014af432af94e600b2574fab0071fb864688d0e8c1fdd6f5a54",
+    "docs/releases/institutional-contract-drafts.md": "875074b1b4c8ff05c6af201c927c3868f355d109dcdbeffbf232295cf1747e2b"
+  }
+}
