@@ -899,7 +899,10 @@
       ],
       "risk": "isolated",
       "test_entrypoint": "review-receipts",
-      "evidence_hooks": [],
+      "evidence_hooks": [
+        "tests/unit/home/ask-playbook.test.tsx",
+        "scripts/qa/launch/isolated/ask-mobile.mjs"
+      ],
       "consume": [],
       "procedure": "Use one allowed file, one restricted original with approved releasable fact, one forbidden fact, one stale source and one instruction-like external text; ask from different roles/tenants and after permission change; student surface remains separated from staff retrieval, no model provider activated until approved.",
       "expected_assertions": [

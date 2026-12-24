@@ -40,6 +40,9 @@ it.each(roles)("keeps the correct Feed destination discoverable for %s",async ro
   expect(links(side).filter(x=>["/feed","/news"].includes(x))).toEqual([destination]);
   expect(links(primary)).toContain("/profile");
   expect(links(primary).length).toBeLessThanOrEqual(5);
+  expect(links(side).filter(x=>x==="/home")).toHaveLength(1);
+  expect(links(primary)).not.toContain("/home");
+  expect(document.querySelector('details nav a[href="/home"]')?.textContent).toBe("Ask Playbook");
   if(scholar)expect(links(primary)[1]).toBe("/feed");
   else {
     expect(links(primary)).not.toContain("/feed");

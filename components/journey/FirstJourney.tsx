@@ -170,8 +170,8 @@ export default function FirstJourney() {
           <JourneyPanel
             label="Step 8"
             title="Playbook Home evolves"
-            body="The learner returns home and sees updated guidance, stronger trust signals, saved opportunities, and a clearer next step."
-            action={<Link href="/home" style={primaryBtn}>Open Playbook Home →</Link>}
+            body="Ask Playbook where to find your next step, then open the tool for your role."
+            action={<Link href="/home" style={primaryBtn}>Ask Playbook →</Link>}
           />
         )}
       </section>

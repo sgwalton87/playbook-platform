@@ -5,6 +5,7 @@ export type NavItem = { label: string; href: string; icon: string };
 export type RoleNavigation = { home: string; label: string; items: NavItem[]; primaryItems?: NavItem[] };
 
 // Public reading is separate from permission to compose or interact.
+const ASK_PLAYBOOK: NavItem = { label: "Ask Playbook", href: "/home", icon: "?" };
 const PUBLIC_NEWS: NavItem = { label: "Public news", href: "/news", icon: "▤" };
 const SHARED_PROFILE: NavItem = { label: "Profile", href: "/profile", icon: "👤" };
 const SHARED_MESSAGES: NavItem = { label: "Messages", href: "/messages", icon: "💬" };
@@ -117,7 +118,7 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
         { label: "Mission atlas", href: "/admin/mission-atlas", icon: "◎" },
         { label: "Verification Documents", href: "/admin/verification#brand-verification-documents", icon: "▤" },
         { label: "Founder Dashboard", href: "/founder", icon: "◉" },
-        SHARED_MESSAGES, SHARED_PROFILE, SHARED_EXPLORE, PUBLIC_NEWS,
+        SHARED_MESSAGES, SHARED_PROFILE, SHARED_EXPLORE, PUBLIC_NEWS, ASK_PLAYBOOK,
       ],
     };
   }
@@ -135,7 +136,7 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
   const items = [...navigation.items, ...operatorItems, SHARED_EXPLORE];
   if (!normalized) return { ...navigation, items };
   if (normalized !== "scholar" && normalized !== "scholar-athlete") {
-    return { ...navigation, items: [...items, PUBLIC_NEWS] };
+    return { ...navigation, items: [...items, PUBLIC_NEWS, ASK_PLAYBOOK] };
   }
 
   const primaryItems: NavItem[] = [
@@ -147,6 +148,6 @@ export function getRoleNavigation(profileMode?: string | null, role?: string | n
   ];
   const primaryPaths = new Set(primaryItems.map(item => item.href));
   const tools = items.filter(item => !primaryPaths.has(item.href));
-  tools.push({ label: "Starting Five", href: "/support-network", icon: "★" });
+  tools.push(ASK_PLAYBOOK, { label: "Starting Five", href: "/support-network", icon: "★" });
   return { ...navigation, primaryItems, items: [...primaryItems, ...tools] };
 }

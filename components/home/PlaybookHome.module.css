@@ -1,0 +1,17 @@
+.page { width:100%; max-width:760px; margin:auto; padding:clamp(12px,4vw,32px) clamp(12px,4vw,32px) calc(120px + env(safe-area-inset-bottom)); color:#102840; overflow-wrap:anywhere; }
+.page, .page * { box-sizing:border-box; min-width:0; }
+.hero, .card { padding:clamp(18px,4vw,32px); border-radius:24px; }
+.hero { color:white; background:linear-gradient(125deg,#071b35,#172c4e 55%,#41273b); }
+.hero p { color:#ffbd77; font-size:.8rem; font-weight:850; letter-spacing:.16em; margin:0; }
+.hero h1 { font-size:clamp(1.8rem,6vw,3rem); line-height:1.1; margin:12px 0; }
+.page a { color:inherit; display:block; padding:12px 0; text-underline-offset:4px; font-weight:700; }
+.card { margin-top:14px; background:white; border:1px solid #dce3ed; box-shadow:0 12px 28px #1028400d; }
+.card label, .card h2 { font-weight:800; font-size:1.15rem; }
+.card p { line-height:1.55; color:#354860; margin:8px 0 14px; }
+.card input, .card button { display:block; width:100%; min-height:48px; padding:12px 16px; border-radius:14px; font:inherit; font-size:1rem; }
+.card input { color:inherit; background:white; border:1px solid #64748b; }
+.card button { margin-top:10px; color:white; background:#a63a06; font-weight:750; border:0; cursor:pointer; }
+.card button:disabled { background:#e0e6ee; color:#46566a; cursor:default; }
+.card .example { text-align:left; color:inherit; border:1px solid #ccd6e3; background:#f7f9fc; white-space:normal; }
+.result { margin-top:16px; border-left:4px solid #007665; background:#eef8f7; padding:16px 16px 4px; }
+.page :focus-visible { outline:3px solid #3273cf; outline-offset:3px; }

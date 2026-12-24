@@ -3,5 +3,5 @@
 import PlaybookHome from "@/components/home/PlaybookHome";
 
 export default function HomePage() {
-  return <PlaybookHome name="Scholar" />;
+  return <PlaybookHome />;
 }
