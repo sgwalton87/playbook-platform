@@ -72,3 +72,19 @@ rechecks identities, row digests and both owners' access without an owner filter
 Scope is limited to the learning schema through its badge policy, the visibility
 migration and the résumé view. Auth, profiles, reward inputs and store dependencies
 are stand-ins. This provides no hosted, full database or production certification.
+
+## T03 source-connection parity diagnostic · December 24, 2026
+
+The corrected hosted fresh [run 51702457639](https://github.com/sgwalton87/playbook-platform/actions/runs/51702457639/job/159826883728) passed the 14 previously failing permission checks but exited during an unlabelled restore guard. The observed provider tag is 17.12.0.012. Its [initialization defaults](https://github.com/supabase/postgres/blob/17.12.0.012/migrations/db/init-scripts/00000000000003-post-setup.sql) differ for postgres and supabase_admin. [SET ROLE](https://www.postgresql.org/docs/17/sql-set-role.html) retains the session login settings. Thus the same effective role can deparse an identical foreign-key constraint differently by schema visibility. This exact class of mismatch reproduced in both native paths using those role defaults, not the actual Docker image.
+
+The snapshot now explicitly uses deterministic connection-local formatting; it retains the complete existing data, policy, column, grant, RLS and constraint projection. The administrative source-binding check and all restore isolation requirements are unchanged. A fixed named guard label identifies failure without printing a database URL or digest. Review the candidate before launching even one hosted fresh run; if any guard fails, stop rather than rerun or start legacy.
+
+Reproduce offline with the PostgreSQL 17 toolchain and pg_cron extension:
+```bash
+bash scripts/qa/launch/isolated/t03-native-rehearsal.sh fresh
+bash scripts/qa/launch/isolated/t03-native-rehearsal.sh legacy
+bash scripts/qa/launch/isolated/t03-hosted-guard-negative.sh
+node scripts/qa/launch/isolated/record-relationship-hosted-local-check.mjs
+(cd scripts/qa/launch && python3 -B -m unittest test_ci test_db_pair test_record_restore_pair)
+```
+The guard test uses mocks only; the native rehearsal uses fictional provider schema and no externally supplied database. It proves the source-connection formatting correction and separate native recovery, not exact hosted runtime behavior, hosted acceptance, managed Auth, or launch. See [source-pinned local evidence](t03-source-connection-parity-evidence.json). Keep T03 HOLD pending fresh and legacy hosted receipts and independent verdict.

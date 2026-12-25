@@ -37,14 +37,16 @@ try{
  await db.exec(upgrade+grant);
  await db.exec(sql("record-relationship-exercise.sql"));
  await db.exec(sql("record-relationship-check.sql"));
- const result=await db.query(sql("record-relationship-snapshot.sql"));
+ const result=(await db.exec(sql("record-relationship-snapshot.sql"))).at(-1);
+ assert.equal(result.rows.length,1);
  console.log("Hosted fixture SQL validated on same SQL slice",result.rows);
  await db.exec("checkpoint");
  const backup=await db.dumpDataDir();
  const restored=new PGlite({loadDataDir:backup});
  try {
  await restored.exec(sql("record-relationship-check.sql"));
- const readback=await restored.query(sql("record-relationship-snapshot.sql"));
+ const readback=(await restored.exec(sql("record-relationship-snapshot.sql"))).at(-1);
+ assert.equal(readback.rows.length,1);
  assert.deepEqual(result.rows,readback.rows);
  console.log("Hosted SQL snapshot comparison passed in separate local instance");
  } finally { await restored.close(); }

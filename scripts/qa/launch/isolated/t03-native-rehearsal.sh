@@ -37,6 +37,9 @@ postgres --version | grep -E 'PostgreSQL\) 17\.'
 start_cluster "$work/source" "$src_port"
 source_started=1
 psql -U supabase_admin -X -v ON_ERROR_STOP=1 -f "$files/t03-native-bootstrap.sql" >"$work/bootstrap.log" 2>&1 || { tail -20 "$work/bootstrap.log"; exit 1; }
+# Mirror the effective login defaults from Supabase PostgreSQL image 17.12.0.012.
+# Only this fictional source cluster is modified.
+psql -U supabase_admin -X -v ON_ERROR_STOP=1 -c 'ALTER ROLE supabase_admin SET search_path TO "$user",public,auth,extensions; ALTER ROLE postgres SET search_path TO public,extensions;' >/dev/null
 export RUNNER_TEMP=$work
 export LOCAL_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$src_port/postgres"
 mkdir -p "$work/staged/supabase" "$work/staged/scripts"
@@ -91,6 +94,44 @@ for test in $(sed -n 's/.* -f \(supabase\/tests\/[^ ]*\.sql\)$/\1/p' "$repo/.git
 done
 printf 'NATIVE %s preflights: %s passed %s failed\n' "$mode" "$pass" "$fail"
 test "$fail" = 0
+# Diagnostic-only baseline before deterministic formatting: identical projection.
+fixed="$files/record-relationship-snapshot.sql"
+sed -n '/^-- One digest/,$p' "$fixed" > "$work/raw-snapshot.sql"
+test -s "$work/raw-snapshot.sql"
+p() { psql -X -Aqt -v ON_ERROR_STOP=1 "$@"; }
+a() { psql -U supabase_admin -X -Aqt -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' "$@"; }
+ordinary_path=$(p -c 'show search_path')
+admin_path=$(a -c 'show search_path')
+test "$ordinary_path" != "$admin_path"
+echo 'PASS effective login paths differ'
+original_direct=$(p -f "$work/raw-snapshot.sql")
+original_role=$(a -f "$work/raw-snapshot.sql")
+test "$original_direct" != "$original_role"
+echo 'PASS original entire snapshot differs for same source and effective role'
+constraint_sql="select encode(sha256(convert_to(string_agg(conname||':'||pg_get_constraintdef(oid),E'\n' order by conname,pg_get_constraintdef(oid)),'UTF8')),'hex') from pg_constraint where conrelid in ('public.playbook_records'::regclass,'public.achievements'::regclass,'public.support_relationships'::regclass,'public.active_support_scholar_contexts'::regclass,'public.support_context_invalidations'::regclass,'private.record_summary_receipts'::regclass)"
+test "$(p -c "$constraint_sql")" != "$(a -c "$constraint_sql")"
+echo 'PASS original constraint-only mismatch reproduced'
+fixed_direct=$(p -f "$fixed")
+fixed_role=$(a -f "$fixed")
+test "$fixed_direct" = "$fixed_role"
+echo 'PASS deterministic entire snapshot equality across effective role paths'
+# Real constraint change on a disposable empty test predicate; remove afterward.
+p -c 'alter table public.playbook_records add constraint t03_parity_negative check (id is not null)' >/dev/null
+test "$(p -f "$fixed")" != "$fixed_direct"
+echo 'PASS changed constraint still changes snapshot'
+p -c 'alter table public.playbook_records drop constraint t03_parity_negative' >/dev/null
+test "$(p -f "$fixed")" = "$fixed_direct"
+echo 'PASS reset constraint recovers unchanged snapshot'
+# New unrelated role and grant only in disposable cluster, compare ownership digest after role created.
+p -c 'create role t03_parity_negative nologin' >/dev/null
+acl_before=$(psql -U supabase_admin -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-ownership.sql")
+p -c 'grant select on public.playbook_records to t03_parity_negative' >/dev/null
+test "$(psql -U supabase_admin -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-ownership.sql")" != "$acl_before"
+echo 'PASS actual additional grant still changes ownership and ACL digest'
+p -c 'revoke select on public.playbook_records from t03_parity_negative; drop role t03_parity_negative' >/dev/null
+test "$(p -f "$fixed")" = "$fixed_direct"
+echo 'PASS baseline equality restored after grant rollback'
+
 pre=$(psql -Aqt -v ON_ERROR_STOP=1 -X -f "$files/record-relationship-snapshot.sql")
 psql -v ON_ERROR_STOP=1 -X -f "$files/record-relationship-exercise.sql" >/dev/null
 psql -v ON_ERROR_STOP=1 -X -f "$files/record-relationship-check.sql" >/dev/null

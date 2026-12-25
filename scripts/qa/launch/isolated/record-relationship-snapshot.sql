@@ -1,3 +1,11 @@
+-- Force deterministic deparsing and serialized timestamps on direct, SET ROLE,
+-- and restored sessions. SET ROLE does not load target role login defaults.
+-- These settings are connection-local only; do not alter grants, roles or rows.
+SET search_path TO pg_catalog;
+SET timezone TO 'UTC';
+SET datestyle TO 'ISO, YMD';
+SET intervalstyle TO 'postgres';
+SET extra_float_digits TO 3;
 -- One digest over fixture rows and relevant catalog definitions. No raw values returned.
 -- Normalize only the intentionally different local database identifier;
 -- catalog locality and nullness, all column definitions and grants remain.

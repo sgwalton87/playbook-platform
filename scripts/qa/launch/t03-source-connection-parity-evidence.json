@@ -1,0 +1,57 @@
+{
+  "base": "14becdebb1d41b2779b5be78e218ff41667a862b",
+  "source_hosted_run": 51702457639,
+  "source_hosted_job": 159826883728,
+  "observed_hosted_tag": "17.12.0.012",
+  "observed_registry_digest": "sha256:407e2a430da86b95e9bd135dc2fab113265a6074d9c64b20e4f098829c98f626",
+  "scope": "Actual native PostgreSQL 17.12/pg_cron 1.6.5 and full repository migrations, synthetic Auth/Storage. Hosted Docker not executed. Candidate hypothesis reproduced, exact hosted failure guard not yet proved.",
+  "workflow_sha256": "1f762c251f4290234ba3497e779fd6aec4ba6fe480d9923f1fb4f7ecf4d70bca",
+  "source_sha256": {
+    "scripts/qa/launch/isolated/record-relationship-snapshot.sql": "456d704b7dcf057bd10eda4342873cadf15791730a38beb0e93d1237215c37c4",
+    "scripts/qa/launch/isolated/record-relationship-hosted.sh": "78f8e4d5e028be0c55549bea60a40488915091e8b4547c579aaf4833a818ac21",
+    "scripts/qa/launch/isolated/record-relationship-hosted-local-check.mjs": "d3153880df0ee5fd6f0c22e4155602b04da2bd1e97e666344ffc9570ed75e950",
+    "scripts/qa/launch/isolated/t03-native-rehearsal.sh": "d30a1869e44d89a0ce34c6aaf522dc812da721c03ed63f99fabe40645623a850",
+    "scripts/qa/launch/isolated/t03-hosted-guard-negative.sh": "3d45fed91d23c9f184681111f4707a4a6d5f2d55487e111db7c9e57a54f03884",
+    "scripts/qa/launch/DB-PAIR.md": "6e1c17c7857738b1f4c20dfad5beebd3180f37227ef2d869667d2d05df7c734d"
+  },
+  "native": {
+    "fresh": {
+      "preflight_pass": 58,
+      "preflight_fail": 0,
+      "parity_negative_checks": 8,
+      "source_catalog": "52838f6145d8fb861f2ebc9183fcdb8e34b0297b721264cb81715fe71a315af8",
+      "restored_catalog": "52838f6145d8fb861f2ebc9183fcdb8e34b0297b721264cb81715fe71a315af8",
+      "pre_mutation": "b76504a4aa3f0650980bbe99750bf2a51eec0c671fe3be20e2e62b6293132241",
+      "post_mutation": "546b87bc8d17999b86524ab361170e48203c2a53ba73e7576c1099d2e2cf7402",
+      "restored": "546b87bc8d17999b86524ab361170e48203c2a53ba73e7576c1099d2e2cf7402",
+      "log_sha256": "c4625eb8f7e7655e02e786899aff2d0c41275d104adddda6f10f3ba2afb9d366"
+    },
+    "legacy": {
+      "preflight_pass": 58,
+      "preflight_fail": 0,
+      "parity_negative_checks": 8,
+      "source_catalog": "52838f6145d8fb861f2ebc9183fcdb8e34b0297b721264cb81715fe71a315af8",
+      "restored_catalog": "52838f6145d8fb861f2ebc9183fcdb8e34b0297b721264cb81715fe71a315af8",
+      "pre_mutation": "29fa97568702c5d09a85a2f65f46e2c758e514b0fa9fbe131fd5989c892df026",
+      "post_mutation": "fb04a65d768cbd1d16d3107a4952cf9fcb4d321ed6d36f4da662572f4223edab",
+      "restored": "fb04a65d768cbd1d16d3107a4952cf9fcb4d321ed6d36f4da662572f4223edab",
+      "log_sha256": "0313940f5b088fb048c7e58a95037a3aa83a736a4ab8b6903e243c753a60aa2a"
+    }
+  },
+  "guard_mock": {
+    "failures": 9,
+    "cleanup_passed": true,
+    "log_sha256": "905d7035eb90987d0935b99960a8cea6d8f4a772906e72b984e6e781b459ecd1"
+  },
+  "pglite": {
+    "node": "24.24.0",
+    "snapshot_readback_passed": true,
+    "log_sha256": "fa128b9e0fd271e87352cb567d7cf66388b3df84a8533013d47c17edbebb1ec9"
+  },
+  "receipt_tests": {
+    "count": 69,
+    "passed": 69,
+    "scope": "offline synthetic workflow receipt checks"
+  },
+  "hosted": "NOT RUN; T03 HOLD; no release or production acceptance"
+}
