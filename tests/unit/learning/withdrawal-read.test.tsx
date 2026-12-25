@@ -21,7 +21,7 @@ const mock = vi.hoisted(() => {
         },
         in() { return this; },
         maybeSingle: async () => ({ data: { role: "scholar", onboarding_completed: true } }),
-        order() { return { ...result(), limit: async () => result() }; },
+        order() { return { ...result(), limit: async () => ({...result(),count:result().data.length}) }; },
       };
     },
   };

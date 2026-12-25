@@ -34,7 +34,7 @@ it("exports only the active learner's fields and rechecks authority after revoca
       if (table!=="profiles") {expect(column).toBe("user_id");reads.push(table);if(revokeDuringRead) role="mentor";}
       return q;
     },maybeSingle:async()=>({data:{role,onboarding_completed:true}}),order:()=>q,
-      limit:async()=>({data:[{id:"a",badge_name:"Art",notes:"private",evidence:"private",user_id:"owner"}]})};
+      limit:async()=>({count:1,data:[{id:"a",badge_name:"Art",notes:"private",evidence:"private",user_id:"owner"}]})};
     return q;
   };
   current.mockResolvedValue({user:{id:"owner"},supabase:{from}});

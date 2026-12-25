@@ -15,7 +15,20 @@ function setup(mode="normal", rpc=vi.fn()){
       is:(key:string)=>{filters.push(table+"."+key);return q;},
       single:async()=>({data:{full_name:"王小明 Школа"}}),
       maybeSingle:async()=>({data:{role:++checks===2 && mode==="revoked"?"mentor":"scholar",onboarding_completed:true}}),
-      then:(resolve:(result:unknown)=>void)=>{
+      then:(finish:(result:unknown)=>void)=>{
+        const resolve=(result:{data?:unknown[],error?:unknown,count?:number|null})=>
+          finish({count:result.data?.length,...result});
+        if(table==="achievements" && mode.startsWith("capped-")) {
+          if(!after) return resolve({data:[{id:"a",title:"First"}],count:2});
+          expect(after).toBe("a");
+          if(mode==="capped-empty") return resolve({data:[],count:1});
+          if(mode==="capped-repeat") return resolve({data:[{id:"a",title:"First"}],count:1});
+          return resolve({data:[{id:"b",title:"Last"}],count:mode==="capped-drift"?2:1});
+        }
+        if(table==="playbook_records" && mode==="masked-duplicate")
+          return resolve({data:[{id:"parent"}],count:2});
+        if(table==="learning_credentials" && mode==="no-count")
+          return resolve({data:[],count:null});
         if(table==="playbook_records") return resolve({data:mode==="empty" || (++parents===2 && mode==="removed") ?
           [] : [{id:"parent",summary:"Saved",updated_at:"t1"}]});
         if(mode==="missing" && table==="achievement_badges")return resolve({error:true});
@@ -23,6 +36,12 @@ function setup(mode="normal", rpc=vi.fn()){
           id:"c",credential_name:"Leadership",issued_at:"2026-10-01T10:30:00Z",course_slug:"team",
           verification:"current",issuer:mode==="untrusted"?"Unknown":"Playbook Learning",outcome:"completed",evidence:"private",
         }]});
+        if(table==="student_activities" && mode==="late-schema-change"){
+          if(!after) return resolve({data:[{id:"a",activity_name:"Service",total_hours:1}],count:2});
+          if(fields.includes("volunteer_hours"))
+            return resolve({error:{code:"42703",message:"column volunteer_hours does not exist"}});
+          return resolve({data:[{id:"b",activity_name:"Other",total_hours:2}]});
+        }
         if(table==="student_activities" && mode==="missing-store")
           return resolve({error:{code:"PGRST205"}});
         const common={id:"x",notes:"private",evidence:"private",activity_name:"Music",total_hours:0};
@@ -45,7 +64,7 @@ function setup(mode="normal", rpc=vi.fn()){
           ];
           return resolve({data:rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>fields.includes(key))))});
         }
-        if(table==="achievements" && !after)return resolve({data:Array.from({length:100},(_,i)=>({...common,id:String(i+100)}))});
+        if(table==="achievements" && !after)return resolve({count:101,data:Array.from({length:100},(_,i)=>({...common,id:String(i+100)}))});
         resolve({data:[{...common,title:"Last"}]});
       }};
     return q;
@@ -166,3 +185,18 @@ it.each([
   expect(response.status).toBe(status);
   if(status===200) expect((await response.json()).activities).toEqual([]);
 });
+
+it("continues through a server cap below the requested export page size",async()=>{
+  setup("capped-page");
+  const result=await get();
+  expect(result.status).toBe(200);
+  expect((await result.json()).achievements).toHaveLength(2);
+});
+
+it.each(["capped-drift","capped-empty","capped-repeat","no-count","late-schema-change","masked-duplicate"])(
+  "withholds the download on %s",async mode=>{
+    setup(mode);
+    const result=await get();
+    expect(result.status).toBe(mode==="masked-duplicate"?409:503);
+    expect(result.headers.has("content-disposition")).toBe(false);
+  });

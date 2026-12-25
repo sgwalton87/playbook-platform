@@ -50,7 +50,7 @@ function client(tx, absent, legacy) {
   return {
     rpc:async name=>({data:absent && name==="record_activity_store_absent"}),
     from(table) {
-      let fields, order=" ", limit;
+      let fields, order=" ", limit, exact;
       const clauses=[], values=[];
       const filter=(key, op, val)=>{
         values.push(val);
@@ -58,7 +58,7 @@ function client(tx, absent, legacy) {
         return q;
       };
       const q={
-        select(x){fields=x;return q;},
+        select(x,options){fields=x;exact=options?.count==="exact";return q;},
         eq:(k,v)=>filter(k,"=",v),gt:(k,v)=>filter(k,">",v),
         is(k,v){expect(v).toBeNull();clauses.push(k+" is null");return q;},
         order(k){order=" order by "+k;return q;},limit(n){limit=n;return q;},
@@ -68,8 +68,14 @@ function client(tx, absent, legacy) {
           if(legacy && table==="student_activities" && fields.includes("volunteer_hours")){
             return resolve({error:{code:"42703",message:"column volunteer_hours does not exist"}});
           }
-          tx.query(`select ${fields} from ${table} where ${clauses.join(" and ")}${order} limit ${limit}`,values)
-            .then(r=>resolve({data:r.rows}),reject);
+          // Cap the transport below the request size. Compute the count before the cap.
+          tx.query(`select ${fields}, count(*) over()::int as fixture_count from ${table}
+            where ${clauses.join(" and ")}${order} limit ${Math.min(limit,37)}`,values)
+            .then(({rows})=>{
+              const count=exact ? rows[0]?.fixture_count ?? 0 : null;
+              const data=rows.map(row=>{const copy={...row};delete copy.fixture_count;return copy;});
+              resolve({data,count});
+            },reject);
         }
       };
       return q;

@@ -1,3 +1,4 @@
+import { exportRows } from "@/lib/scholar/exportRows";
 import { requireUser } from "@/lib/supabase/server";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import { ownerCredentials, sourceRecord } from "@/lib/scholar/source-record";
@@ -14,24 +15,12 @@ export async function GET(request:Request) {
   try {
     await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
   } catch { return fail(403); }
-  async function rows(table:string,fields:string) {
-    const result:Record<string,unknown>[] = [];
-    let cursor = "";
-    for (;;) {
-      let query = supabase.from(table).select(fields).eq("user_id",user!.id).order("id").limit(100);
-      if (cursor) query = query.gt("id",cursor);
-      const {data,error} = await query;
-      if (error || !data) throw new Error("Read failed");
-      if (!data.length) return result;
-      const batch:unknown[] = data;
-      for (const item of batch) {
-        if (!item || typeof item !== "object" || !("id" in item) || typeof item.id !== "string" || item.id<=cursor)
-          throw new Error("Invalid cursor");
-        cursor = item.id;
-        result.push(item as Record<string,unknown>);
-      }
-      if (data.length<100) return result;
-    }
+  const learnerId=user.id;
+  function rows(table:string,fields:string) {
+    return exportRows(cursor => {
+      const query=supabase.from(table).select(fields,{count:"exact"}).eq("user_id",learnerId).order("id").limit(100);
+      return cursor ? query.gt("id",cursor) : query;
+    });
   }
   try {
     const [agProgress,certificates,badges] = await Promise.all([

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // @vitest-environment node
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
@@ -14,7 +15,7 @@ async function signIn(db:PGlite, actor:string, session=actor) {
   await db.query("select set_config('test.uid',$1,false),set_config('test.session',$2,false)",[actor,session]);
   await db.exec("set role authenticated");
 }
-async function setup(db:PGlite) {
+async function setup(db:PGlite, beforeUpgrade?: () => Promise<void>) {
     await db.exec(`create role anon; create role authenticated; create schema auth; create schema private;
       grant usage on schema auth,private to authenticated;
       create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
@@ -32,11 +33,12 @@ async function setup(db:PGlite) {
     await db.exec(sql("20261215202000_learner_role_convergence"));
     await db.exec(sql("20261214210000_current_achievement_evidence").split("create policy no_self")[0]);
     await db.exec(sql("20261217015500_private_feed_session_revocation").split("-- Compose")[0]);
+    await beforeUpgrade?.();
     await db.exec(sql("20261223170500_record_session_boundary"));
     await db.exec(sql("20261223171000_record_summary_read"));
-    await db.exec(`insert into playbook_records(id,profile_id,updated_at) values ('${record}','${owner}','2020-01-01');
-      insert into achievements(id,record_id,title) values ('${achievement}','${record}','Reading');
-      grant select,update on playbook_records to authenticated;
+    if (!beforeUpgrade) await db.exec(`insert into playbook_records(id,profile_id,updated_at) values ('${record}','${owner}','2020-01-01');
+      insert into achievements(id,record_id,title) values ('${achievement}','${record}','Reading');`);
+    await db.exec(`grant select,update on playbook_records to authenticated;
       grant select on achievements to authenticated;
       grant select,insert,update,delete on verifications to authenticated;`);
 }
@@ -236,3 +238,70 @@ it("makes an active portfolio link unreadable immediately after owner revocation
     expect((await resolve()).rows).toEqual([]);
   } finally { await db.close(); }
 }, 30000);
+
+it("preserves historical Record IDs, receipt replay and mentor boundaries after upgrade and restore", async () => {
+  const initial = new PGlite();
+  const link = "00000000-0000-4000-8000-000000000009";
+  const revision = "2020-01-01T00:00:00Z";
+  const summary = "Historic summary";
+  const change = {id:record, revision, summary, consent:true, requestId:key};
+  async function fingerprints(db:PGlite) {
+    await db.exec("reset role");
+    const digests: string[] = [];
+    for (const table of ["playbook_records","achievements","private.record_summary_receipts","support_relationships"]) {
+      const {rows} = await db.query(`select to_jsonb(t)::text as value from ${table} t order by 1`);
+      expect(rows).toHaveLength(1);
+      digests.push(createHash("sha256").update(JSON.stringify(rows)).digest("hex"));
+    }
+    return digests;
+  }
+  let original: string[] = [];
+  async function verify(db:PGlite) {
+    expect(await fingerprints(db)).toEqual(original);
+    for (const actor of [owner, other, mentor]) {
+      await signIn(db, actor);
+      const api = recordClient(db,actor);
+      const response = await api.read();
+      if (actor === owner) {
+        expect(response.status).toBe(200);
+        expect((await response.json()).record).toMatchObject({id:record,summary});
+        expect((await api.save(change)).status).toBe(200);
+        expect((await api.save({...change,summary:"Changed replay"})).status).toBe(409);
+      } else {
+        expect(response.status).toBe(actor === mentor ? 403 : 200);
+        if (actor === other) expect(await response.json()).toEqual({record:null});
+        expect((await api.save(change)).status).toBe(403);
+      }
+      expect((await db.query("select id from playbook_records")).rows)
+        .toEqual(actor === owner ? [{id:record}] : []);
+      expect((await db.query("select id,record_id from achievements")).rows)
+        .toEqual(actor === owner ? [{id:achievement,record_id:record}] : []);
+      expect((await db.query("select id from support_relationships")).rows)
+        .toEqual(actor === other ? [] : [{id:link}]);
+      await expect(db.query("select * from private.record_summary_receipts")).rejects.toMatchObject({code:"42501"});
+    }
+    expect(await fingerprints(db)).toEqual(original);
+  }
+  let backup: Blob;
+  try {
+    await setup(initial, async () => {
+      await initial.exec(sql("20260704_support_relationships"));
+      await initial.exec(`
+        insert into playbook_records(id,profile_id,updated_at) values ('${record}','${owner}','${revision}');
+        insert into achievements(id,record_id,title) values ('${achievement}','${record}','Reading');
+        insert into support_relationships(id,scholar_id,supporter_id,supporter_email,relationship)
+          values ('${link}','${owner}','${mentor}','mentor@example.invalid','mentor');
+        grant select (id,role,profile_mode,onboarding_completed) on profiles to authenticated;`);
+      await signIn(initial,owner);
+      await initial.query("select public.correct_record_summary($1,$2,$3,$4,true)",[record,revision,key,summary]);
+      original = await fingerprints(initial);
+      await initial.exec(sql("202608160016_support_relationship_rls_hardening"));
+    });
+    await verify(initial);
+    await initial.exec("checkpoint");
+    backup = await initial.dumpDataDir();
+  } finally { vi.resetAllMocks(); await initial.close(); }
+  const restored = new PGlite({loadDataDir:backup});
+  try { await verify(restored); }
+  finally { vi.resetAllMocks(); await restored.close(); }
+}, 45000);
