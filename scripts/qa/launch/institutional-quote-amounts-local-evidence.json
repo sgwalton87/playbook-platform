@@ -1,0 +1,51 @@
+{
+  "schema": "t29-quote-amount-entry-local-v1",
+  "base": "83ac0cfc37cd122c82b28ac8aaf2f311895e9d4f",
+  "source_sha256": {
+    "app/admin/institutional-contracts/quotes/QuoteRegister.tsx": "68198edc0c47fdfdb18e6e4d19b6a771365e99e15b23edfeb421138df209429c",
+    "lib/institutional-contracts/quote-amounts.mjs": "354f9ace10c236271cdb82e2c89086d9928ae9d16c4a5710e37bd0216223484e",
+    "lib/institutional-contracts/quote-amounts.d.mts": "c84d4ff74ed38bfa433e5b03d33ab383f9c0c03f5e23f362d39b93b6e769be0a",
+    "scripts/qa/launch/isolated/institutional-quote-amounts.mjs": "d01ae9af210ac07470b8ec1fab720df1f0a95000cc32c8a6ad88415f19ef6474",
+    "scripts/qa/launch/isolated/institutional-quote-amounts-browser.mjs": "7a1aa6ab9ad1f31fa1c7032a5bbb069ff28b9a7dbed17c492dacbae135681054",
+    "docs/releases/institutional-contract-drafts.md": "29a350d68e3ce6d0ef13417cc6e8f49b274fa175a1ff1ce509aa07862fd5bb73"
+  },
+  "scope": "isolated local fake identity, real SQL/HTTP handlers, actual intake and review components in stub shell; no application hosting or real signatory scope",
+  "fixture": {
+    "licenseCents": 5000000,
+    "implementationCents": 750025,
+    "servicesCents": 0,
+    "discountCents": 500010,
+    "taxCents": 12505,
+    "subtotalCents": 5750025,
+    "totalCents": 5262520
+  },
+  "result": {
+    "pure_tests": {
+      "passed": 2,
+      "failed": 0
+    },
+    "mobile_chromium_fixture": {
+      "passed": 1,
+      "failed": 0,
+      "viewport": "iPhone 13 emulation",
+      "app_switch": "synthetic visibilitychange event",
+      "pre_save_saves": 0,
+      "persistent_storage_empty": true,
+      "saved_revision": 1,
+      "revision_count": 1,
+      "approved": false,
+      "current_revision": false,
+      "review_queue_total_cents": 5262520
+    },
+    "prior_suite_tests_passed": 5,
+    "prior_suite_tests_failed": 0,
+    "prior_quote_review_assertions": 172
+  },
+  "runtime": "Node 24.24.0, existing PGlite and React packages, local cached Chromium, no new install",
+  "limits": [
+    "No full app build or live Safari",
+    "No actual authority, template, signing, invitation, invoice, payment or activation",
+    "No managed hosted/production validation or independent review",
+    "No T29 or G09 completion credit"
+  ]
+}

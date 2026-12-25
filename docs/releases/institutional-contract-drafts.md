@@ -54,3 +54,34 @@ independent review not run. The three historical suites were rerun on their pinn
 pre-review migration scopes; the new quote review suite applies all four
 migrations and exercises the new end-to-end synthetic draft-to-PDF path and
 negative authority, revision, and legacy gates. No T29 or G09 acceptance.
+
+## T29 intake dollar-entry and privacy regression
+The operator enters USD dollar strings, not raw cents. Exact decimal parsing
+requires all five explicit nonnegative values, rejects more than two decimals,
+exponents, currency symbols, separators and over-limit values rather than
+rounding or implicitly treating a blank as zero. The live line/subtotal,
+discount, tax and total preview precedes the save. The existing API, private SQL
+and approval snapshot still use integer cents; no authority, sign, send,
+invoice or payment gates changed. Reload converts persisted cents back to
+display dollars. Visibility changes clear draft state without browser storage;
+the user is told to reload the last saved revision and confirm any in-flight
+save. The author and separate reviewer still need to compare against a trusted
+source; the amount preview is not authoritative ingestion.
+
+Regression fixture: 50,000.00 + 7,500.25 + 0.00 - 5,000.10 + 125.05 =
+52,625.20 USD (5,262,520 cents). The exact intake and review components
+were bundled in a minimal local shell and exercised in mobile Chromium against
+the existing real HTTP handler and four SQL migrations in disposable PGlite
+with synthetic identities. An emulated visibility event cleared the screen;
+reload restored only the saved revision. This is not live iPhone Safari,
+integrated site styling, managed Auth, hosted certification or legal approval.
+No paid activity or new dependency was provisioned.
+
+Run the pure test with `node --test scripts/qa/launch/isolated/institutional-quote-amounts.mjs`.
+Run the optional local browser fixture with the existing React, React DOM,
+PGlite and Playwright dependencies plus an isolated esbuild install and local
+Chromium. Set T29_ESBUILD_MODULE, T29_PLAYWRIGHT_MODULE, T29_REACT_MODULES or
+T29_CHROMIUM to the installed module/executable paths if not resolved by default;
+then `node --test scripts/qa/launch/isolated/institutional-quote-amounts-browser.mjs`.
+Do not use a production database, browser session, account, private template,
+or payment provider for the fixture.
