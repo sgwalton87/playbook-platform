@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir feed_public_authority_fixture.sql
 
 do $$
 declare
@@ -51,6 +52,8 @@ values
  ('00000000-0000-0000-0000-00000000f702','feed-share-other','Feed Share Other','private')
 on conflict(id) do update set username=excluded.username,full_name=excluded.full_name;
 
+select pg_temp.prepare_verified_feed_actor('00000000-0000-0000-0000-00000000f701');
+
 insert into public.feed_posts(id,user_id,post_type,body,visibility)
 values
  ('00000000-0000-0000-0000-00000000f711','00000000-0000-0000-0000-00000000f701','community','Public share preflight','public'),
@@ -59,6 +62,7 @@ on conflict(id) do nothing;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000f701',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','00000000-0000-0000-0000-00000000f701','role','authenticated','session_id',md5('00000000-0000-0000-0000-00000000f701')::uuid)::text,true);
 
 insert into public.feed_post_shares(post_id,user_id,channel)
 values ('00000000-0000-0000-0000-00000000f711','00000000-0000-0000-0000-00000000f701','copy_link');
@@ -90,5 +94,17 @@ begin
 end;
 $$;
 
+reset role;
+update private.feed_public_authority set revoked_at=statement_timestamp()
+where actor='00000000-0000-0000-0000-00000000f701';
+set local role authenticated;
+do $$ begin
+  begin
+    insert into public.feed_post_shares(post_id,user_id,channel)
+    values ('00000000-0000-0000-0000-00000000f711','00000000-0000-0000-0000-00000000f701','native');
+    raise exception 'Withdrawn story allowed a new share even though owner retains historical read access';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
 reset role;
 rollback;

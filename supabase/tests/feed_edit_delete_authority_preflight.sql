@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 
 begin;
+\ir feed_public_authority_fixture.sql
 
 create temporary table feed_edit_delete_test_ids (
   owner_id uuid,
@@ -28,6 +29,7 @@ begin
     (owner_id, 'feed_edit_owner'),
     (other_id, 'feed_edit_other');
 
+  perform pg_temp.prepare_verified_feed_actor(owner_id);
   insert into public.feed_posts(id,user_id,post_type,body,visibility)
   values(post_id,owner_id,'community','Original story','public');
 
@@ -80,6 +82,7 @@ begin
   select * into ids from feed_edit_delete_test_ids;
   perform set_config('request.jwt.claim.role','authenticated',true);
   perform set_config('request.jwt.claim.sub',ids.owner_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.owner_id,'role','authenticated','session_id',md5(ids.owner_id::text)::uuid)::text,true);
   select * into edited from public.update_feed_post_owner(ids.post_id,'Edited story','leadership');
 
   if edited.user_id <> ids.owner_id or edited.visibility <> 'public' or edited.post_type <> 'leadership' or edited.body <> 'Edited story' or edited.updated_at is null then
@@ -95,6 +98,7 @@ declare
 begin
   select * into ids from feed_edit_delete_test_ids;
   perform set_config('request.jwt.claim.sub',ids.other_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.other_id,'role','authenticated','session_id',md5(ids.other_id::text)::uuid)::text,true);
   begin
     perform public.update_feed_post_owner(ids.post_id,'Unauthorized','civic');
   exception when others then denied := true;
@@ -136,6 +140,7 @@ declare
 begin
   select * into ids from feed_edit_delete_test_ids;
   perform set_config('request.jwt.claim.sub',ids.owner_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.owner_id,'role','authenticated','session_id',md5(ids.owner_id::text)::uuid)::text,true);
   select public.delete_feed_post_owner(ids.post_id) into result;
 
   if result->>'id' <> ids.post_id::text then raise exception 'Delete RPC did not return deleted post id'; end if;

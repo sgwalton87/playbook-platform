@@ -23,15 +23,16 @@ begin
    raise exception 'Unexpected legacy activity fixture. Reconcile before proceeding.';
  end if;
 end $$;
--- Match fresh provenance ownership. No second direct cascade from auth.users.
+-- Match fresh provenance ownership and canonical constraint names.
+-- No second direct cascade from auth.users; predicates are unchanged.
 alter table public.student_activities
  drop constraint student_activities_student_id_fkey,
  alter column student_id set not null,
  alter column created_at set not null,
  alter column activity_type drop not null,
- add constraint student_activity_owner_profile foreign key (student_id) references public.profiles(id),
- add constraint student_activity_name_required check (activity_name ~ '[^[:space:]]'),
- add constraint student_total_hours_valid check (total_hours >= 0 and total_hours < 'Infinity'::numeric),
+ add constraint student_activities_student_id_fkey foreign key (student_id) references public.profiles(id),
+ add constraint student_activities_activity_name_check check (activity_name ~ '[^[:space:]]'),
+ add constraint student_activities_total_hours_check check (total_hours >= 0 and total_hours < 'Infinity'::numeric),
  add column volunteer_hours numeric check (volunteer_hours >= 0 and volunteer_hours < 'Infinity'::numeric),
  add column reflection text,
  add column outcome text,

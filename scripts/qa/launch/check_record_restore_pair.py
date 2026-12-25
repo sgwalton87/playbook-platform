@@ -38,6 +38,8 @@ ANCHORS = (
     (SEED_BLOCK, b"      - name: Upgrade the disposable production-code baseline with four existing patches\n"),
     (RESTORE_BLOCK, b"      - name: Stop isolated local Supabase\n"),
 )
+LATE_STAGE = b'          # Later Feed/consent migrations depend on these staged session, Record and block functions.\n          mkdir "$RUNNER_TEMP/late-upgrade"\n          mv supabase/migrations/20261223191500_feed_write_session.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261223192100_feed_public_authority.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261223201500_feed_consent_withdrawal.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261223211700_public_story_read.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261224001500_onboarding_safety_choice.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql "$RUNNER_TEMP/late-upgrade/"\n'
+LATE_REPLAY = b'          files=("$RUNNER_TEMP"/late-upgrade/*.sql)\n          test "${#files[@]}" -eq 6\n          expected=(\n            20261223191500_feed_write_session.sql\n            20261223192100_feed_public_authority.sql\n            20261223201500_feed_consent_withdrawal.sql\n            20261223211700_public_story_read.sql\n            20261224001500_onboarding_safety_choice.sql\n            20261224235000_feed_binding_visibility_boundary.sql\n          )\n          args=()\n          for i in "${!expected[@]}"; do\n            file="${files[$i]}"\n            test "${file##*/}" = "${expected[$i]}"\n            args+=(-f "$file")\n          done\n          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 "${args[@]}"\n'
 MARKER = re.compile(
     r"\S+Z T03 historical Record and support restore scope passed: "
     r"candidate=([0-9a-f]{40}) pre_mutation_source=([0-9a-f]{64}) "
@@ -45,9 +47,22 @@ MARKER = re.compile(
 )
 
 
+OWNERSHIP_MARKER = re.compile(
+    r"\S+Z T03 restored ownership and ACL parity: source=([0-9a-f]{64}) restored=([0-9a-f]{64})"
+)
+
+
 def original_workflow(source):
     """Remove only the exact, correctly positioned additions for the old contract."""
     old = source
+    # Later source migrations require deferral on the legacy path. Only the
+    # explicitly listed append blocks and their precise positions are allowed.
+    stage_anchor = b'          mv supabase/migrations/20261223171000_record_summary_read.sql "$RUNNER_TEMP/record-upgrade/"\n'
+    replay_anchor = b'          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 "${args[@]}"\n'
+    for anchor, late in ((stage_anchor, LATE_STAGE), (replay_anchor, LATE_REPLAY)):
+        if old.count(late) != 1 or old.count(anchor + late) != 1:
+            raise ValueError("Unexpected late migration stage or replay contract")
+        old = old.replace(anchor + late, anchor, 1)
     for block, anchor in ANCHORS:
         if old.count(block) != 1 or old.count(block + anchor) != 1:
             raise ValueError("Unexpected T03 workflow placement or condition")
@@ -124,7 +139,11 @@ def restore_facts(log, head):
     candidate, pre, post, restored = matches[0].groups()
     if candidate != head or pre == post or post != restored:
         raise ValueError("Unbound or inconsistent recovery digests")
-    return dict(pre_mutation_source=pre, post_mutation_source=post, restored_target=restored)
+    ownership = [m for line in log.splitlines() if (m := OWNERSHIP_MARKER.fullmatch(line))]
+    if len(ownership) != 1 or ownership[0].group(1) != ownership[0].group(2):
+        raise ValueError("Missing, ambiguous or mismatched owner/ACL parity marker")
+    return dict(pre_mutation_source=pre, post_mutation_source=post, restored_target=restored,
+                ownership_acl_source=ownership[0].group(1), ownership_acl_restored=ownership[0].group(2))
 
 
 def collect(head, branch, review_id, fresh, legacy):
@@ -158,8 +177,29 @@ def collect(head, branch, review_id, fresh, legacy):
         if not record["blockers"]:
             record["historical_record_restore"] = True
             record["legacy_activities"] = legacy_mode
+    # Do not accept overlapping jobs even if both ended green. The workflow
+    # has cancel-in-progress for this branch; a subsequent run must wait until
+    # the first job has completed all steps including cleanup. Read job
+    # timestamps from GitHub, not the operator or log echo.
+    for run, jid, record in ((a, jid1, one), (b, jid2, two)):
+        job = pair.get(f"actions/jobs/{jid}")
+        if (job["id"] != jid or job["run_id"] != run["id"]
+                or job["head_sha"] != head or job["run_attempt"] != 1
+                or job["status"] != "completed" or job["conclusion"] != "success"):
+            raise ValueError("Unbound completed job timestamps")
+        start, end = timestamp(job["started_at"]), timestamp(job["completed_at"])
+        if not timestamp(run["created_at"]) <= start < end:
+            raise ValueError("Inconsistent job timestamps")
+        record["completed_at"] = job["completed_at"]
     if not timestamp(a["created_at"]) < timestamp(b["created_at"]):
         two["blockers"].append("missing-or-reversed-dispatch-order")
+    if not timestamp(one["completed_at"]) < timestamp(b["created_at"]):
+        two["blockers"].append("fresh-cleanup-not-complete-before-legacy-dispatch")
+    # Both independent paths must converge on the same effective catalog.
+    # Separate seed timestamps may make row digests differ across paths.
+    if ("digests" in one and "digests" in two
+            and one["digests"]["ownership_acl_source"] != two["digests"]["ownership_acl_source"]):
+        two["blockers"].append("fresh-legacy-catalog-parity-mismatch")
     keys = ("created_at", "id", "head_sha", "head_branch", "event", "path", "workflow_id", "check_suite_id",
             "run_attempt", "status", "conclusion", "updated_at", "actor", "triggering_actor")
     for run in (a, b):

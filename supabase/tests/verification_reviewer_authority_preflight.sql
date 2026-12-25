@@ -87,8 +87,8 @@ begin
   select count(*) into count_exec
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='private' and has_function_privilege('anon',p.oid,'EXECUTE');
-  if count_exec <> 4 then
-    raise exception 'anonymous private EXECUTE boundary changed: expected 4 allowlisted projection helpers, got %',count_exec;
+  if count_exec <> 5 then
+    raise exception 'anonymous private EXECUTE boundary changed: expected 5 allowlisted projection/token/feed helpers, got %',count_exec;
   end if;
 
   select count(*) into unexpected_count
@@ -99,7 +99,8 @@ begin
        'private.get_public_scholar_profile(text)'::regprocedure,
        'private.get_public_scholar_identities(uuid[])'::regprocedure,
        'private.get_public_member_identities(uuid[])'::regprocedure,
-       'private.resolve_portfolio_share(text)'::regprocedure
+       'private.resolve_portfolio_share(text)'::regprocedure,
+       'private.feed_public_binding_current(uuid,uuid)'::regprocedure
      );
   if unexpected_count <> 0 then
     raise exception 'anonymous private EXECUTE includes a helper outside the explicit public projection allowlist';

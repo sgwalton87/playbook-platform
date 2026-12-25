@@ -11,11 +11,16 @@ from test_ci import HEAD
 
 PRE, POST = "1" * 64, "2" * 64
 REVIEW = 112233
+OWNERSHIP = "4"*64
 
 
 def marker(head=HEAD, pre=PRE, post=POST, restored=POST):
     return (STAMP + "T03 historical Record and support restore scope passed: "
             f"candidate={head} pre_mutation_source={pre} post_mutation_source={post} restored_target={restored}")
+
+
+def owner_marker(source=OWNERSHIP, restored=OWNERSHIP):
+    return STAMP + f"T03 restored ownership and ACL parity: source={source} restored={restored}"
 
 
 class RestoreTests(unittest.TestCase):
@@ -37,7 +42,10 @@ class RestoreTests(unittest.TestCase):
             job["steps"] = [dict(name=name, status="completed",
                                  conclusion="skipped" if legacy_only and n == 1 else "success")
                             for name, legacy_only in self.expected.items()]
-            self.logs[f"actions/jobs/{n+10}/logs"] = LOG + SIGNAL + "\n" + marker()
+            job.update(started_at=f"2026-12-24T0{n}:00:01Z",
+                       completed_at=f"2026-12-24T0{n}:05:00Z")
+            self.data[f"actions/jobs/{n+10}"] = job
+            self.logs[f"actions/jobs/{n+10}/logs"] = LOG + SIGNAL + "\n" + owner_marker() + "\n" + marker()
         self.fresh, self.legacy = fixture.fresh, fixture.legacy
 
     def inspect(self, fresh=1, legacy=2):
@@ -57,6 +65,8 @@ class RestoreTests(unittest.TestCase):
         self.assertTrue(result["legacy"]["legacy_activities"])
         self.assertTrue(result["fresh"]["historical_record_restore"])
         self.assertEqual(result["fresh"]["digests"]["pre_mutation_source"], PRE)
+        self.assertEqual(result["fresh"]["digests"]["ownership_acl_source"], OWNERSHIP)
+        self.assertEqual(result["fresh"]["digests"]["ownership_acl_restored"], OWNERSHIP)
 
     def test_old_pin_unchanged(self):
         old = t.original_workflow(self.source)
@@ -72,6 +82,20 @@ class RestoreTests(unittest.TestCase):
     def test_changed_original_step_fails(self):
         with self.assertRaises(ValueError):
             t.contract(self.source.replace(b"ON_ERROR_STOP=1", b"ON_ERROR_STOP=0"))
+
+    def test_missing_late_feed_stage_fails(self):
+        changed = self.source.replace(b'          mv supabase/migrations/20261223191500_feed_write_session.sql "$RUNNER_TEMP/late-upgrade/"\n', b'')
+        with self.assertRaises(ValueError):
+            t.contract(changed)
+
+    def test_late_replay_order_or_count_drift_fails(self):
+        changed = self.source.replace(b'test "${#files[@]}" -eq 6', b'test "${#files[@]}" -eq 5')
+        with self.assertRaises(ValueError):
+            t.contract(changed)
+
+    def test_no_late_replay_fails(self):
+        with self.assertRaises(ValueError):
+            t.contract(self.source.replace(t.LATE_REPLAY, b''))
 
     def test_wrong_reviewer_fails(self):
         self.review["user"]["id"] = 123
@@ -130,20 +154,49 @@ class RestoreTests(unittest.TestCase):
         self.assertFalse(self.inspect()["pair_complete"])
 
     def test_digest_unchanged_fails(self):
-        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + marker(pre=POST)
+        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + owner_marker() + "\n" + marker(pre=POST)
         self.assertFalse(self.inspect()["pair_complete"])
 
     def test_restore_target_changed_fails(self):
-        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + marker(restored="3"*64)
+        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + owner_marker() + "\n" + marker(restored="3"*64)
         self.assertFalse(self.inspect()["pair_complete"])
 
     def test_wrong_marker_head_fails(self):
-        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + marker(head="b"*40)
+        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + owner_marker() + "\n" + marker(head="b"*40)
         self.assertFalse(self.inspect()["pair_complete"])
 
     def test_script_echo_fails(self):
-        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + STAMP + "echo " + marker()
+        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + owner_marker() + "\n" + STAMP + "echo " + marker()
         self.assertFalse(self.inspect()["pair_complete"])
+
+    def test_missing_ownership_marker_fails(self):
+        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + marker()
+        self.assertFalse(self.inspect()["pair_complete"])
+
+    def test_mismatched_ownership_fails(self):
+        self.logs["actions/jobs/11/logs"] = LOG + SIGNAL + "\n" + owner_marker(restored="5"*64) + "\n" + marker()
+        self.assertFalse(self.inspect()["pair_complete"])
+
+    def test_duplicate_ownership_fails(self):
+        self.logs["actions/jobs/11/logs"] += "\n" + owner_marker()
+        self.assertFalse(self.inspect()["pair_complete"])
+
+    def test_cross_path_catalog_mismatch_fails(self):
+        self.logs["actions/jobs/12/logs"] = LOG + SIGNAL + "\n" + owner_marker(source="5"*64,restored="5"*64) + "\n" + marker()
+        result = self.inspect()
+        self.assertFalse(result["pair_complete"])
+        self.assertIn("fresh-legacy-catalog-parity-mismatch", result["legacy"]["blockers"])
+
+    def test_overlapping_runs_fail(self):
+        self.fresh["completed_at"] = "2026-12-24T02:00:01Z"
+        result = self.inspect()
+        self.assertFalse(result["pair_complete"])
+        self.assertIn("fresh-cleanup-not-complete-before-legacy-dispatch", result["legacy"]["blockers"])
+
+    def test_unbound_job_timestamps_fail(self):
+        self.data["actions/jobs/11"] = dict(self.fresh, run_id=2)
+        with self.assertRaises(ValueError):
+            self.inspect()
 
     def test_wrong_branch_fails(self):
         self.data["actions/runs/2"]["head_branch"] = "main"

@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 
 begin;
+\ir feed_public_authority_fixture.sql
 
 do $$
 declare
@@ -66,6 +67,7 @@ begin
     (owner_id,'feed_mod_owner','scholar'),
     (reporter_id,'feed_mod_reporter','scholar'),
     (moderator_id,'feed_mod_moderator','founder');
+  perform pg_temp.prepare_verified_feed_actor(owner_id);
   insert into public.feed_posts(id,user_id,post_type,body,visibility,created_at) values
     (post_id,owner_id,'community','Moderation target','public','2099-02-01T00:00:00Z');
   insert into public.moderation_reports(id,reporter_id,target_type,target_id,reason) values
@@ -80,6 +82,7 @@ declare ids feed_moderation_ids%rowtype; projection_denied boolean:=false; moder
 begin
   select * into ids from feed_moderation_ids;
   perform set_config('request.jwt.claim.sub',ids.reporter_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.reporter_id,'role','authenticated','session_id',md5(ids.reporter_id::text)::uuid)::text,true);
   begin
     perform * from public.get_moderation_feed_posts(array[ids.post_id]);
   exception when sqlstate '42501' then projection_denied:=true;
@@ -100,6 +103,7 @@ declare ids feed_moderation_ids%rowtype; projected_state text; state text;
 begin
   select * into ids from feed_moderation_ids;
   perform set_config('request.jwt.claim.sub',ids.moderator_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.moderator_id,'role','authenticated','session_id',md5(ids.moderator_id::text)::uuid)::text,true);
   select moderation_state into projected_state from public.get_moderation_feed_posts(array[ids.post_id]) where id=ids.post_id;
   if projected_state <> 'visible' then raise exception 'Moderator projection did not return visible Feed state'; end if;
   select moderation_state into state from public.moderate_feed_post(ids.post_id,'hide_content',ids.report_id,'Policy review complete');
@@ -128,7 +132,9 @@ declare ids feed_moderation_ids%rowtype; visible_count int;
 begin
   select * into ids from feed_moderation_ids;
   select count(*) into visible_count from public.get_feed_page(null,null,50) where id=ids.post_id;
-  if visible_count <> 0 then raise exception 'Hidden Feed post leaked through public pager'; end if;
+  if visible_count <> 0 or private.feed_public_binding_current(ids.post_id,ids.owner_id) then
+    raise exception 'Hidden Feed post leaked through public pager or direct binding predicate';
+  end if;
 end $$;
 reset role;
 
@@ -139,6 +145,7 @@ declare ids feed_moderation_ids%rowtype; owner_count int;
 begin
   select * into ids from feed_moderation_ids;
   perform set_config('request.jwt.claim.sub',ids.owner_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.owner_id,'role','authenticated','session_id',md5(ids.owner_id::text)::uuid)::text,true);
   select count(*) into owner_count from public.feed_posts where id=ids.post_id and moderation_state='hidden';
   if owner_count <> 1 then raise exception 'Owner lost transparency access to hidden Feed post'; end if;
 end $$;
@@ -151,6 +158,7 @@ declare ids feed_moderation_ids%rowtype; state text;
 begin
   select * into ids from feed_moderation_ids;
   perform set_config('request.jwt.claim.sub',ids.moderator_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.moderator_id,'role','authenticated','session_id',md5(ids.moderator_id::text)::uuid)::text,true);
   select moderation_state into state from public.moderate_feed_post(ids.post_id,'restore_content',null,'Restored after review');
   if state <> 'visible' then raise exception 'Moderator restore did not persist visible state'; end if;
 end $$;

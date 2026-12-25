@@ -91,6 +91,14 @@ jobs:
           mv supabase/migrations/20261222150100_activity_store_presence.sql "$RUNNER_TEMP/record-upgrade/"
           mv supabase/migrations/20261223170500_record_session_boundary.sql "$RUNNER_TEMP/record-upgrade/"
           mv supabase/migrations/20261223171000_record_summary_read.sql "$RUNNER_TEMP/record-upgrade/"
+          # Later Feed/consent migrations depend on these staged session, Record and block functions.
+          mkdir "$RUNNER_TEMP/late-upgrade"
+          mv supabase/migrations/20261223191500_feed_write_session.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261223192100_feed_public_authority.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261223201500_feed_consent_withdrawal.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261223211700_public_story_read.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261224001500_onboarding_safety_choice.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql "$RUNNER_TEMP/late-upgrade/"
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
@@ -219,6 +227,23 @@ jobs:
             20261222150100_activity_store_presence.sql
             20261223170500_record_session_boundary.sql
             20261223171000_record_summary_read.sql
+          )
+          args=()
+          for i in "${!expected[@]}"; do
+            file="${files[$i]}"
+            test "${file##*/}" = "${expected[$i]}"
+            args+=(-f "$file")
+          done
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 "${args[@]}"
+          files=("$RUNNER_TEMP"/late-upgrade/*.sql)
+          test "${#files[@]}" -eq 6
+          expected=(
+            20261223191500_feed_write_session.sql
+            20261223192100_feed_public_authority.sql
+            20261223201500_feed_consent_withdrawal.sql
+            20261223211700_public_story_read.sql
+            20261224001500_onboarding_safety_choice.sql
+            20261224235000_feed_binding_visibility_boundary.sql
           )
           args=()
           for i in "${!expected[@]}"; do

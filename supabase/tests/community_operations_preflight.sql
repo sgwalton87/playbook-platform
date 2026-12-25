@@ -217,7 +217,7 @@ DO $$ BEGIN RAISE EXCEPTION 'Certification assertion failed; see diagnostic abov
 
 \endif
 
-select count(*) = 4 and bool_and(p.oid in ('private.get_public_scholar_profile(text)'::regprocedure,'private.get_public_scholar_identities(uuid[])'::regprocedure,'private.get_public_member_identities(uuid[])'::regprocedure,'private.resolve_portfolio_share(text)'::regprocedure)) as anon_private_execute_still_bounded
+select count(*)=5 and bool_and(p.oid in ('private.get_public_scholar_profile(text)'::regprocedure,'private.get_public_scholar_identities(uuid[])'::regprocedure,'private.get_public_member_identities(uuid[])'::regprocedure,'private.resolve_portfolio_share(text)'::regprocedure,'private.feed_public_binding_current(uuid,uuid)'::regprocedure)) as anon_private_execute_still_bounded
 from pg_proc p
 join pg_namespace n on n.oid=p.pronamespace
 where n.nspname='private'

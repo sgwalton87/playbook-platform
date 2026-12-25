@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir feed_public_authority_fixture.sql
 
 do $$
 declare
@@ -92,8 +93,13 @@ begin
   end if;
 end $$;
 
+insert into auth.users(id,email) values ('11111111-1111-4111-8111-111111111111','feed-image-certified@example.invalid');
+insert into public.profiles(id,username) values ('11111111-1111-4111-8111-111111111111','feed_image_certified') on conflict(id) do update set username=excluded.username;
+select pg_temp.prepare_verified_feed_actor('11111111-1111-4111-8111-111111111111');
+
 set local role authenticated;
 set local request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
+select set_config('request.jwt.claims',jsonb_build_object('sub','11111111-1111-4111-8111-111111111111','role','authenticated','session_id',md5('11111111-1111-4111-8111-111111111111')::uuid)::text,true);
 do $$
 declare
   path text := auth.uid()::text || '/feed/' || gen_random_uuid()::text;

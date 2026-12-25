@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 
 begin;
+\ir feed_public_authority_fixture.sql
 
 -- Function must be SECURITY INVOKER, fixed-search-path, and executable only by
 -- anonymous/authenticated API roles. PostgreSQL PUBLIC is a pseudo-role, so
@@ -68,10 +69,13 @@ begin
     (owner_id,'feed_scroll_owner'),
     (other_id,'feed_scroll_other');
 
+  perform pg_temp.prepare_verified_feed_actor(other_id);
   insert into public.feed_posts(id,user_id,post_type,body,visibility,created_at) values
     (newest_id,other_id,'community','Newest public','public','2099-01-04T00:00:00Z'),
+    (third_id,other_id,'community','Third public','public','2099-01-02T00:00:00Z');
+  perform pg_temp.prepare_verified_feed_actor(owner_id,owner_session);
+  insert into public.feed_posts(id,user_id,post_type,body,visibility,created_at) values
     (second_id,owner_id,'community','Second public','public','2099-01-03T00:00:00Z'),
-    (third_id,other_id,'community','Third public','public','2099-01-02T00:00:00Z'),
     (private_id,owner_id,'community','Owner private','private','2099-01-01T00:00:00Z');
 
   insert into feed_scroll_ids values(owner_id,other_id,owner_session,newest_id,second_id,third_id,private_id);

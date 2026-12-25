@@ -17,34 +17,108 @@ case "$mode" in
   ;;
  restore)
   test "$(psql "$LOCAL_DATABASE_URL" -X -Aqt -v ON_ERROR_STOP=1 -c "select count(*) from public.playbook_records where id::text like 'f03c0000-%'")" = 3
+  # The published local port belongs to this exact Supabase CLI project.
+  # The Supabase application postgres login is deliberately not a superuser;
+  # preserve ownership by restoring through the disposable container's
+  # existing privileged local socket, not by granting postgres more rights.
+  container=supabase_db_playbook-platform-local
+  test "$(docker inspect --format '{{.State.Running}}' "$container")" = true
+  docker inspect --format '{{range (index .NetworkSettings.Ports "5432/tcp")}}{{println .HostPort}}{{end}}' "$container" | grep -Fxq 54322
+  privileged() {
+    docker exec -i --user postgres "$container" "$@" --host=/var/run/postgresql --port=5432 --username=supabase_admin --no-password
+  }
+  admin_sql() {
+    privileged psql -X -v ON_ERROR_STOP=1 "$@"
+  }
+  test "$(admin_sql -Aqt --dbname=postgres -c "select current_user = 'supabase_admin' and rolsuper from pg_roles where rolname=current_user")" = t
+  # Bind the container socket to the seeded source used by the ordinary checks.
+  # Count + snapshot compare before any privileged mutation or backup.
+  image_id="$(docker inspect --format '{{.Image}}' "$container")"
+  [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+  # Use a second network-disabled container with the exact already-local image.
+  # No ports, volume mounts or network access; never pull another image.
+  target_name="pbos_t03_restore_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+  target_socket=/tmp/pbos-t03-target/socket
+  bootstrap_role=supabase_admin
   tmp="$(mktemp -d "$RUNNER_TEMP/t03-restore.XXXXXX")"
-  db="pbos_t03_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
-  target="postgresql://postgres:postgres@127.0.0.1:54322/$db"
-  created=0
+  target_id=""
   cleanup() {
     rc=$?
-    if [[ "$created" = 1 ]]; then
-      psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "drop database $db" >/dev/null || rc=1
+    if [[ -n "$target_id" ]]; then
+      docker rm -f -v "$target_id" >/dev/null || rc=1
+      if docker inspect "$target_id" >/dev/null 2>&1; then rc=1; fi
     fi
     rm -rf -- "$tmp" || rc=1
     exit "$rc"
   }
   trap cleanup EXIT
+  target_exec() {
+    docker exec -i --user postgres "$target_id" "$@"
+  }
+  target_admin() {
+    target_exec psql -X -v ON_ERROR_STOP=1 --host="$target_socket" --port=55431 --username="$bootstrap_role" --no-password "$@"
+  }
+  target_user() {
+    target_exec psql -X -v ON_ERROR_STOP=1 --host="$target_socket" --port=55431 --username=postgres --no-password "$@"
+  }
   # The snapshot projection accepts the seeded state: receipt rows and
   # invalidations may legitimately be absent before the public commands run.
   pre_mutation_source="$(psql "$LOCAL_DATABASE_URL" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
   [[ "$pre_mutation_source" =~ ^[0-9a-f]{64}$ ]]
+  test "$pre_mutation_source" = "$(admin_sql -Aqt --dbname=postgres -c "set role postgres" -f /dev/stdin < "$files/record-relationship-snapshot.sql")"
   psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$files/record-relationship-exercise.sql"
   psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$files/record-relationship-check.sql"
   post_mutation_source="$(psql "$LOCAL_DATABASE_URL" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
   [[ "$post_mutation_source" =~ ^[0-9a-f]{64}$ ]]
   test "$pre_mutation_source" != "$post_mutation_source"
-  pg_dump --format=custom --file="$tmp/source.dump" "$LOCAL_DATABASE_URL"
-  psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "create database $db template template0"
-  created=1
-  pg_restore --exit-on-error --single-transaction --dbname="$target" "$tmp/source.dump"
-  psql "$target" -X -v ON_ERROR_STOP=1 -f "$files/record-relationship-check.sql"
-  restored_target="$(psql "$target" -X -Aqt -v ON_ERROR_STOP=1 -f "$files/record-relationship-snapshot.sql")"
+  source_catalog="$(admin_sql -Aqt --dbname=postgres -f /dev/stdin < "$files/record-relationship-ownership.sql")"
+  [[ "$source_catalog" =~ ^[0-9a-f]{64}$ ]]
+  privileged pg_dumpall --roles-only --no-role-passwords > "$tmp/roles.sql"
+  privileged pg_dump --format=custom --dbname=postgres > "$tmp/source.dump"
+  test -s "$tmp/roles.sql" && test -s "$tmp/source.dump"
+  # pg_cron requires extension creation in cron.database_name=postgres.
+  # Restore the original database name in a completely separate server.
+  # Cron jobs stay inactive; no external network and no network listener.
+  if docker inspect "$target_name" >/dev/null 2>&1; then
+    echo "T03 target name already exists; refusing to mutate it" >&2; exit 1
+  fi
+  target_id="$(docker create --pull never --name "$target_name" --network none --user postgres \
+    --entrypoint bash "$image_id" -ceu '
+      umask 077
+      mkdir -p /tmp/pbos-t03-target/data /tmp/pbos-t03-target/socket
+      initdb -D /tmp/pbos-t03-target/data -U supabase_admin -A trust --no-locale --encoding=UTF8 >/dev/null
+      exec postgres -D /tmp/pbos-t03-target/data -c listen_addresses="" -c port=55431 \
+        -c unix_socket_directories=/tmp/pbos-t03-target/socket \
+        -c shared_preload_libraries=pg_cron -c cron.database_name=postgres -c cron.launch_active_jobs=off -c wal_level=logical
+    ')"
+  [[ "$target_id" =~ ^[0-9a-f]{64}$ ]]
+  test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$target_id")" = none
+  test "$(docker inspect --format '{{.Image}}' "$target_id")" = "$image_id"
+  test -z "$(docker inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Destination}}{{end}}{{end}}' "$target_id")"
+  docker start "$target_id" >/dev/null
+  ready=0
+  for ((i=0;i<60;i++)); do
+    if target_admin -Aqt --dbname=template1 -c "select current_user = 'supabase_admin' and current_setting('listen_addresses') = '' and current_setting('cron.launch_active_jobs') = 'off'" 2>/dev/null | grep -Fxq t; then
+      ready=1; break
+    fi
+    sleep 1
+  done
+  test "$ready" = 1
+  # initdb's sole custom role is the exact source bootstrap superuser. Replay
+  # all role attributes and membership statements as that existing grantor;
+  # omit only its one literal CREATE statement to avoid the collision.
+  test "$(grep -Fxc 'CREATE ROLE supabase_admin;' "$tmp/roles.sql")" = 1
+  awk '$0 != "CREATE ROLE supabase_admin;"' "$tmp/roles.sql" \
+    | target_admin --dbname=template1 -f /dev/stdin >/dev/null
+  target_admin --dbname=template1 -c "drop database postgres with (force)" >/dev/null
+  target_exec pg_restore --exit-on-error --create --dbname=template1 \
+    --host="$target_socket" --port=55431 --username=supabase_admin --no-password < "$tmp/source.dump"
+  restored_catalog="$(target_admin -Aqt --dbname=postgres -f /dev/stdin < "$files/record-relationship-ownership.sql")"
+  [[ "$restored_catalog" =~ ^[0-9a-f]{64}$ ]]
+  test "$source_catalog" = "$restored_catalog"
+  printf 'T03 restored ownership and ACL parity: source=%s restored=%s\n' "$source_catalog" "$restored_catalog"
+  target_user --dbname=postgres -f /dev/stdin < "$files/record-relationship-check.sql"
+  restored_target="$(target_user -Aqt --dbname=postgres -f /dev/stdin < "$files/record-relationship-snapshot.sql")"
   [[ "$restored_target" =~ ^[0-9a-f]{64}$ ]]
   test "$post_mutation_source" = "$restored_target"
   printf 'T03 historical Record and support restore scope passed: candidate=%s pre_mutation_source=%s post_mutation_source=%s restored_target=%s\n' "$GITHUB_SHA" "$pre_mutation_source" "$post_mutation_source" "$restored_target"
