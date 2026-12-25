@@ -1,0 +1,81 @@
+{
+  "schema": "t03-ci-auxiliary-port-isolation-v1",
+  "base": "c4843b1d5a7c567d90412eb8c3e0391ca8fd7808",
+  "run_failure": {
+    "run_id": 51862935964,
+    "job_id": 160341906071,
+    "review_id": 6510904279,
+    "actor": "sgwalton87",
+    "attempt": 1,
+    "step": "Start isolated local Supabase",
+    "terminal": "failed to bind host port 0.0.0.0:54326/tcp: address already in use",
+    "cleanup": "success",
+    "recovery_step": "skipped",
+    "prior_reviewer_diagnostic_excluded": 51857705071
+  },
+  "source_sha256": {
+    ".github/workflows/database-certification.yml": "1e24794c6c685fef6c0045c82731641cb000b79d2b473282d7be00c4b09535ef",
+    "scripts/qa/launch/check_record_restore_pair.py": "9c09ea0b36812b4fdab5a7b8fc87d9fe835f62d0ef6f3941063f5fb17cbc46c8",
+    "scripts/qa/launch/test_record_restore_pair.py": "fa01ca76a3ab4ca29bf8f3c30b3cce78969dab4e77de02f14a5fc6cabaaa4e2c",
+    "scripts/qa/launch/isolated/database-certification-ports.py": "e3745007e6955f2090265e886f2e861322928ebfdcb0fa26b79b8bf149f1f82d",
+    "scripts/qa/launch/test_database_certification_ports.py": "46ae82698daa92d86f05eeba75b14ca721f819ac06335f5e278952ee96f8ac50",
+    "scripts/qa/launch/DB-PAIR.md": "c67e7d86610be941c6ca13a1dea2c2dce3ad301a829cd0f8974095017a63e2f6"
+  },
+  "preserved_files": {
+    "supabase/config.toml": "2e7ae086222c99d504210cd033e450830316ac5a",
+    ".github/workflows/profile-recovery-isolated.yml": "c92ac6cc85508a1b359e434c9941c528d4ed3bae",
+    "scripts/qa/launch/check_db_pair.py": "b419655d621b61adc970bc7164626a355bbe7f90"
+  },
+  "result": {
+    "offline_receipt_and_socket_tests": 80,
+    "failures": 0,
+    "old_pop3_port_occupied": 54326,
+    "first_candidate_port_occupied_test": true,
+    "all_six_corrected_ports_bind": true,
+    "non_ephemeral_example": {
+      "ephemeral": [
+        32768,
+        60999
+      ],
+      "auxiliary": [
+        25420,
+        25421,
+        25422,
+        25423,
+        25424,
+        25425
+      ]
+    },
+    "fixed_db_port": 54322,
+    "blocked_db_exhaustion_config_unchanged": true,
+    "exact_workflow_shell_mock_supabase_start": true,
+    "upstream_mailpit_spec": {
+      "version": "v3.8.0 latest observed, exact runner version not printed",
+      "source": "https://github.com/supabase/cli/blob/v3.8.0/apps/cli/src/commands/start/services/mailpit.service.ts",
+      "source_sha256": "e8d75b71b43f29aa33faabe29ecfa9cec5fa73477732d0c4f07b3f18983eadda",
+      "original_host_ports": [
+        54324,
+        54325,
+        54326
+      ],
+      "corrected_host_ports": [
+        25423,
+        25424,
+        25425
+      ],
+      "container_ports": [
+        8025,
+        1025,
+        1110
+      ],
+      "same_container_name": true
+    }
+  },
+  "limits": [
+    "No actual Docker or hosted run performed on successor",
+    "Socket probes released before actual start; concurrent external reservation can still fail closed",
+    "No legacy execution, new independent authorizing review or T03 acceptance yet",
+    "No schema, policy, managed provider or production change",
+    "No new paid task"
+  ]
+}

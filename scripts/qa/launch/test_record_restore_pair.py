@@ -12,6 +12,7 @@ from test_ci import HEAD
 PRE, POST = "1" * 64, "2" * 64
 REVIEW = 112233
 OWNERSHIP = "4"*64
+PORTS = STAMP + "T03 CI auxiliary ports isolated: database=54322 ephemeral=32768-60999 auxiliary=25420,25421,25422,25423,25424,25425"
 
 
 def marker(head=HEAD, pre=PRE, post=POST, restored=POST):
@@ -45,7 +46,7 @@ class RestoreTests(unittest.TestCase):
             job.update(started_at=f"2026-12-24T0{n}:00:01Z",
                        completed_at=f"2026-12-24T0{n}:05:00Z")
             self.data[f"actions/jobs/{n+10}"] = job
-            self.logs[f"actions/jobs/{n+10}/logs"] = LOG + SIGNAL + "\n" + owner_marker() + "\n" + marker()
+            self.logs[f"actions/jobs/{n+10}/logs"] = LOG + SIGNAL + "\n" + owner_marker() + "\n" + marker() + "\n" + PORTS
         self.fresh, self.legacy = fixture.fresh, fixture.legacy
 
     def inspect(self, fresh=1, legacy=2):
@@ -67,6 +68,7 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(result["fresh"]["digests"]["pre_mutation_source"], PRE)
         self.assertEqual(result["fresh"]["digests"]["ownership_acl_source"], OWNERSHIP)
         self.assertEqual(result["fresh"]["digests"]["ownership_acl_restored"], OWNERSHIP)
+        self.assertEqual(result["fresh"]["isolation"]["auxiliary"], list(range(25420,25426)))
 
     def test_old_pin_unchanged(self):
         old = t.original_workflow(self.source)
@@ -74,6 +76,30 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(len(t.pair.contract(old, t.pair.REVIEWED_HEAD)), 69)
         with self.assertRaises(ValueError):
             t.pair.contract(self.source, t.pair.REVIEWED_HEAD)
+
+    def test_missing_isolation_startup_fails(self):
+        with self.assertRaises(ValueError):
+            t.contract(self.source.replace(t.START_ISOLATED, t.START_OLD))
+
+    def test_changed_isolation_startup_command_fails(self):
+        with self.assertRaises(ValueError):
+            t.contract(self.source.replace(b"python3 scripts/qa/launch/isolated/database-certification-ports.py", b"true"))
+
+    def test_isolation_log_missing_fails(self):
+        self.logs["actions/jobs/11/logs"] = self.logs["actions/jobs/11/logs"].replace(PORTS, "")
+        self.assertFalse(self.inspect()["pair_complete"])
+
+    def test_duplicate_port_fails(self):
+        with self.assertRaises(ValueError):
+            t.isolation_facts(PORTS.replace("25425", "25424"))
+
+    def test_ephemeral_port_fails(self):
+        with self.assertRaises(ValueError):
+            t.isolation_facts(PORTS.replace("32768-60999", "25425-60999"))
+
+    def test_port_marker_must_not_be_script_echo(self):
+        with self.assertRaises(ValueError):
+            t.isolation_facts(STAMP + "echo " + PORTS.split("Z ", 1)[1])
 
     def test_changed_condition_fails(self):
         with self.assertRaises(ValueError):

@@ -102,7 +102,10 @@ jobs:
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
-        run: supabase start
+        run: |
+          set -euo pipefail
+          python3 scripts/qa/launch/isolated/database-certification-ports.py
+          supabase start
       - name: Replay full migration chain from zero
         run: supabase db reset --local
       - name: Verify migration history is local only

@@ -38,6 +38,9 @@ ANCHORS = (
     (SEED_BLOCK, b"      - name: Upgrade the disposable production-code baseline with four existing patches\n"),
     (RESTORE_BLOCK, b"      - name: Stop isolated local Supabase\n"),
 )
+START_OLD = b'      - name: Start isolated local Supabase\n        run: supabase start\n'
+START_ISOLATED = b'      - name: Start isolated local Supabase\n        run: |\n          set -euo pipefail\n          python3 scripts/qa/launch/isolated/database-certification-ports.py\n          supabase start\n'
+START_NEXT = b"      - name: Replay full migration chain from zero\n"
 LATE_STAGE = b'          # Later Feed/consent migrations depend on these staged session, Record and block functions.\n          mkdir "$RUNNER_TEMP/late-upgrade"\n          mv supabase/migrations/20261223191500_feed_write_session.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261223192100_feed_public_authority.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261223201500_feed_consent_withdrawal.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261223211700_public_story_read.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261224001500_onboarding_safety_choice.sql "$RUNNER_TEMP/late-upgrade/"\n          mv supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql "$RUNNER_TEMP/late-upgrade/"\n'
 LATE_REPLAY = b'          files=("$RUNNER_TEMP"/late-upgrade/*.sql)\n          test "${#files[@]}" -eq 6\n          expected=(\n            20261223191500_feed_write_session.sql\n            20261223192100_feed_public_authority.sql\n            20261223201500_feed_consent_withdrawal.sql\n            20261223211700_public_story_read.sql\n            20261224001500_onboarding_safety_choice.sql\n            20261224235000_feed_binding_visibility_boundary.sql\n          )\n          args=()\n          for i in "${!expected[@]}"; do\n            file="${files[$i]}"\n            test "${file##*/}" = "${expected[$i]}"\n            args+=(-f "$file")\n          done\n          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 "${args[@]}"\n'
 MARKER = re.compile(
@@ -55,6 +58,11 @@ OWNERSHIP_MARKER = re.compile(
 def original_workflow(source):
     """Remove only the exact, correctly positioned additions for the old contract."""
     old = source
+    # This exact CI-only startup change is reviewed separately; preserve the
+    # pinned T02 workflow contract by stripping only the exact anchored block.
+    if old.count(START_ISOLATED) != 1 or old.count(START_ISOLATED + START_NEXT) != 1:
+        raise ValueError("Unexpected or missing reviewed auxiliary-port isolation")
+    old = old.replace(START_ISOLATED + START_NEXT, START_OLD + START_NEXT, 1)
     # Later source migrations require deferral on the legacy path. Only the
     # explicitly listed append blocks and their precise positions are allowed.
     stage_anchor = b'          mv supabase/migrations/20261223171000_record_summary_read.sql "$RUNNER_TEMP/record-upgrade/"\n'
@@ -132,6 +140,23 @@ def approval(review_id, head, branch, workflow_digest):
     return review
 
 
+PORT_MARKER = re.compile(
+    r"\S+Z T03 CI auxiliary ports isolated: database=54322 ephemeral=(\d+)-(\d+) auxiliary=([0-9,]+)"
+)
+
+
+def isolation_facts(log):
+    matches = [m for line in log.splitlines() if (m := PORT_MARKER.fullmatch(line))]
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous auxiliary port isolation marker")
+    low, high = map(int, matches[0].groups()[:2])
+    ports = list(map(int, matches[0].group(3).split(",")))
+    if (not 1 <= low <= high <= 65535 or len(ports) != 6 or len(set(ports)) != 6
+            or any(not 25420 <= p < 32000 or low <= p <= high for p in ports)):
+        raise ValueError("Unexpected auxiliary port assignments")
+    return dict(database=54322, ephemeral=[low, high], auxiliary=ports)
+
+
 def restore_facts(log, head):
     matches = [m for line in log.splitlines() if (m := MARKER.fullmatch(line))]
     if len(matches) != 1:
@@ -171,9 +196,11 @@ def collect(head, branch, review_id, fresh, legacy):
         # fresh/legacy condition outcomes; an input flag echoed in text alone
         # cannot earn credit. Both cleanup steps must also succeed.
         try:
-            record["digests"] = restore_facts(pair.ci.read(f"actions/jobs/{jid}/logs"), head)
+            log = pair.ci.read(f"actions/jobs/{jid}/logs")
+            record["digests"] = restore_facts(log, head)
+            record["isolation"] = isolation_facts(log)
         except ValueError:
-            record["blockers"].append("missing-or-invalid-recovery-marker")
+            record["blockers"].append("missing-or-invalid-recovery-marker-or-port-isolation")
         if not record["blockers"]:
             record["historical_record_restore"] = True
             record["legacy_activities"] = legacy_mode
