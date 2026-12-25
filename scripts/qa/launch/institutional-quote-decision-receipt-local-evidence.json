@@ -1,0 +1,43 @@
+{
+  "schema": "t29-exact-interrupted-review-receipt-local-v1",
+  "base": "08c772cc3c32c7da9eb4d28d3d263ae51e4ab2ff",
+  "source_sha256": {
+    "app/admin/institutional-contracts/quotes/review/QuoteReview.tsx": "b29c5e715569db3665327bada82120ea99d189af42d492b758feeffb10a417d3",
+    "docs/releases/institutional-contract-drafts.md": "71a9a140d9864562818cbb44e560d34b232b9e11e4fd497ac6dce33c1617f571",
+    "lib/institutional-contracts/quote-review.mjs": "47b0eab338d5a82876668dac2f46fcf85dc45088891e6c16443a3c6da40b8cc6",
+    "scripts/qa/launch/isolated/institutional-quote-receipt-browser.mjs": "51dc1ee91494ee47a785fbcbb9842e8225ac7c6c5e4217a8ff73bb28c941c07e",
+    "supabase/migrations/20261225205000_institutional_quote_decision_receipt.sql": "a5998cf3140e4dd7c5ecc8ad7b5a80ec62f4e61b1f7c81028d9a8a82397c79f6"
+  },
+  "baseline_source_blob_matches": 32,
+  "result": {
+    "full_local_suite": {
+      "pass": 9,
+      "fail": 0
+    },
+    "existing_review_assertions": 172,
+    "mobile_lifecycle_fixture": {
+      "browser": "Chromium iPhone 13 emulation",
+      "app_switch": "synthetic visibilitychange, document.hidden toggled",
+      "decision_attempts": 3,
+      "decisions_committed": 2,
+      "approved_current_rows": 1,
+      "recorded_approve_readback": true,
+      "recorded_return_readback": true,
+      "no_commit_receipt_unavailable": true,
+      "return_superseded_receipt_unchanged": true,
+      "no_browser_storage": true,
+      "wrong_reviewer_and_author_unavailable": true,
+      "inactive_revoked_unassigned_and_wrong_capability_denied": true,
+      "malformed_direct_rpc_and_anonymous_denied": true,
+      "external_action_flags_false": true
+    }
+  },
+  "limits": [
+    "Private historical receipt, not present authority; no sign/send/invoice/payment/activation",
+    "Synthetic local SQL/HTTP and actual components in stub shell, not full Next build or live Safari",
+    "No hosted Auth/provider, real authority, independent acceptance, or release",
+    "No production migration or paid task"
+  ],
+  "runtime": "Node 24.24.0, cached PGlite 0.5.10 and Chromium; no new dependencies",
+  "security_reference": "https://supabase.com/docs/guides/database/functions"
+}
