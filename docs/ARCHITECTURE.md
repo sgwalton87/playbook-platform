@@ -599,3 +599,11 @@ Records Engineering owns [share history and creation](../app/api/portfolio/share
 On 1be0e1ca the first 28 [local cases](../tests/unit/portfolio-sharing/share-api-owner.test.ts) exposed 26 failures. After repair all 28 passed. Two of four added cases exposed missing or changed expiration values. The affected subset passed after correction, including equivalent UTC offsets. Total 32 distinct cases. Targeted lint, isolated types and diff passed. Auth, data and RPCs were simulated. This change covers the API only. The separate direct media kit RPC flow, hosted access and connected role journeys remain unverified here.
 
 Local SHA-256 logs · initial `ea17a556d80db8681e8f7df2b66e71d58be35de8484f155a7ee37164f027b565` · repaired `d40d2180f7056b66333d50956c17bf49d563792c44eeabb3211c571a0ced82e9` · expiry `e66d0300e45b8c98c87466e58fa915025d2f7dd0c6e6a0cab4f459be42f5c511` · corrected `8a589155e9b7ccdb8ce0a6f6d9178383dab8534233cd321716ad2aacb2a8be50`.
+
+## Media kit link creation · December 26, 2026
+
+Athletics and Records Engineering own [the media kit screen](../app/recruiting/nil/media-kit/page.tsx) and [owner-bound API](../app/api/portfolio/shares/route.ts). Creation now sends the signed-in owner, section selection and expiration to the same-origin API. Require a matching active link receipt and check saved links before presenting the link. Reconcile uncertain submissions before another attempt.
+
+At 06cd38df three [new cases](../tests/unit/portfolio-sharing/owner-revocation.test.tsx) failed. After repair all 20 cases passed locally, including the screen calling the actual POST handler through a test adapter with simulated authentication and database. Direct database access, hosted operation and physical devices remain unverified. No commercial activation.
+
+Local SHA-256 logs · initial `d5ea78e2dfd9498238a468526d242d12d7beeaed696d2010aefe47c2a00217f2` · final `16f1d430084674b793e4194c681e4248f740e440ad0462e09862b0bca8e8bc67`.

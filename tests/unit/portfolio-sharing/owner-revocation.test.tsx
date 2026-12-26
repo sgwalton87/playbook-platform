@@ -1,6 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import NILMediaKitPage from "@/app/recruiting/nil/media-kit/page";
+
+import { NextRequest } from "next/server";
+import { POST } from "@/app/api/portfolio/shares/route";
+
+const serverAuth = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({ requireUser: serverAuth }));
 
 const { rpc, list, router } = vi.hoisted(() => ({
   rpc: vi.fn(), list: vi.fn(), router: { replace: vi.fn() },
@@ -33,7 +39,27 @@ vi.mock("@/lib/supabaseClient", () => ({
 const share = { share_id: "a".repeat(64), status: "active", expires_at: null,
   created_at: "2026-12-20T00:00:00Z", packet: {}, target_use: "nil" };
 
-afterEach(() => { cleanup(); list.mockReset(); rpc.mockReset(); });
+const transport = vi.fn(async (path: string, init: RequestInit) => {
+  if (path !== "/api/portfolio/shares" || init.method !== "POST") throw new Error("Unexpected request");
+  return POST(new NextRequest("https://example.invalid" + path, {method:"POST",headers:init.headers,body:init.body}));
+});
+const profile = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal("fetch", transport);
+  profile.mockResolvedValue({data:{id:"fixture",role:"scholar-athlete",onboarding_completed:true,is_active:true}});
+  serverAuth.mockResolvedValue({user:{id:"fixture"},supabase:{
+    rpc, from:()=>({select:()=>({eq:()=>({maybeSingle:profile})})}),
+  }});
+});
+afterEach(() => {
+  cleanup();
+  list.mockReset();
+  rpc.mockReset();
+  profile.mockReset();
+  serverAuth.mockReset();
+  transport.mockClear();
+  vi.unstubAllGlobals();
+});
 
 async function start() {
   list.mockResolvedValueOnce({ data: [share] });
@@ -100,7 +126,7 @@ it.each(["stale", "offline"])("checks %s results without publishing twice", asyn
   list.mockResolvedValueOnce({ data: [share] });
   if (reason === "offline") list.mockRejectedValueOnce(new Error("private detail"));
   else list.mockResolvedValueOnce({ data: [share] });
-  rpc.mockResolvedValueOnce({ data: [current] });
+  rpc.mockImplementationOnce(async (_,args) => ({data:[{...current,expires_at:args.requested_expires_at}]}));
   await createKit();
   expect(screen.queryByText(/your link is ready/i)).toBeNull();
   expect(screen.queryByText(/private detail/)).toBeNull();
@@ -115,7 +141,7 @@ it.each(["stale", "offline"])("checks %s results without publishing twice", asyn
 it.each(["expired", "revoked"])("never promotes %s links", async reason => {
   const row = reason === "expired" ? {...share, expires_at:"2001-01-01T00:00:00Z"} : {...share, status:reason};
   list.mockResolvedValueOnce({data:[]}).mockResolvedValueOnce({data:[row]});
-  rpc.mockResolvedValueOnce({data:[share]});
+  rpc.mockImplementationOnce(async (_,args) => ({data:[{...share,expires_at:args.requested_expires_at}]}));
   await createKit();
   expect(screen.queryByText(/your link is ready/i)).toBeNull();
   expect(screen.getByRole("alert").textContent).toMatch(/no longer active/);
@@ -178,4 +204,30 @@ it("removes sharing actions at expiry while the page stays open and leaves perma
     expect(screen.getAllByRole("button",{name:"Copy link"})).toHaveLength(1);
     expect(rpc).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
+});
+
+it.each(["disabled", "switched"])("prevents creation for a %s account at the server", async reason => {
+  list.mockResolvedValue({data:[]});
+  if (reason === "disabled") profile.mockResolvedValue({data:{id:"fixture",role:"scholar-athlete",onboarding_completed:true,is_active:false}});
+  else serverAuth.mockResolvedValue({user:{id:"another"},supabase:{rpc}});
+  await createKit();
+  expect(rpc).not.toHaveBeenCalled();
+  expect(transport).toHaveBeenCalledOnce();
+  expect(screen.getByRole("alert").textContent).toMatch(/active learner account/);
+  expect(screen.queryByText(/your link is ready/i)).toBeNull();
+});
+
+it("does not promote a link with a missing expiration or repeat the command",async()=>{
+  list.mockResolvedValueOnce({data:[]}).mockResolvedValue({data:[share]});
+  rpc.mockResolvedValueOnce({data:[share]});
+  await createKit();
+  expect(screen.queryByText(/your link is ready/i)).toBeNull();
+  expect(transport).toHaveBeenCalledOnce();
+  const body=JSON.parse(String(transport.mock.calls[0][1].body));
+  expect(body).toMatchObject({scholarId:"fixture",targetUse:"nil",packet:{include_bio:true}});
+  expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now());
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Check saved links"})));
+  expect(transport).toHaveBeenCalledOnce();
+  expect(rpc).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/your link is ready/i)).toBeNull();
 });

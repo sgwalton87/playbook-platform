@@ -249,15 +249,21 @@ export default function NILMediaKitPage() {
       }
       const expiresAt = expiry === "never" ? null : new Date(Date.now()+Number(expiry)*86400000).toISOString();
       submitted = true;
-      const {data,error:problem} = await supabase.rpc("create_nil_media_kit_share", {
-        requested_packet:packet, requested_expires_at:expiresAt,
+      const response = await fetch("/api/portfolio/shares", {
+        method: "POST", cache: "no-store", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scholarId: ownerId, targetUse: "nil", packet, expiresAt }),
       });
-      if (problem && "code" in problem && problem.code === "42501") {
-        setError("Sign in and complete your learner profile before sharing.");
+      if (response.status === 401 || response.status === 403) {
+        setPending({id:null});
+        setError("Open your active learner account and check saved links before sharing again.");
         return;
       }
-      const id = Array.isArray(data) && data[0]?.share_id;
-      if (problem || typeof id !== "string" || !id) throw new Error();
+      if (response.status !== 201) throw new Error();
+      const result = await response.json();
+      const id = result?.share?.share_id;
+      if (result?.ok !== true || typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id) ||
+          result.share.status !== "active" || result.shareUrl !== "/portfolio/" + id) throw new Error();
       setPending({id});
       await checkSavedLinks(id);
     } catch {
