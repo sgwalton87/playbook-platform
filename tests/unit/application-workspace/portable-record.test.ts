@@ -14,7 +14,7 @@ function setup(mode="normal", rpc=vi.fn()){
       gt:(_:string,value:string)=>{after=value;return q;},
       is:(key:string)=>{filters.push(table+"."+key);return q;},
       single:async()=>({data:{full_name:"王小明 Школа"}}),
-      maybeSingle:async()=>({data:{role:++checks===2 && mode==="revoked"?"mentor":"scholar",onboarding_completed:true}}),
+      maybeSingle:async()=>({data:{id:"owner",is_active:true,role:++checks===2 && mode==="revoked"?"mentor":"scholar",onboarding_completed:true}}),
       then:(finish:(result:unknown)=>void)=>{
         const resolve=(result:{data?:unknown[],error?:unknown,count?:number|null})=>
           finish({count:result.data?.length,...result});

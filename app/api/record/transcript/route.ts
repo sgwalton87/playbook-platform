@@ -19,8 +19,9 @@ export async function POST(request:Request) {
   if (!form || form.get("owner") !== user.id) return fail(403);
   const mode = form.get("mode");
   if (mode !== "inline" && mode !== "attachment") return fail(400);
-  const authorized = () => requireLearnerAuthority(supabase,user.id,{requireOnboarding:true}).catch(() => null);
-  if (!await authorized()) return fail(403);
+  const authorized = () => requireLearnerAuthority(supabase,user.id,{requireOnboarding:true,requireActiveOwner:true}).catch(() => null);
+  const pathway = await authorized();
+  if (!pathway) return fail(403);
   try {
     const [profile, progress, credentials, sourceActivities] = await Promise.all([
       supabase.from("profiles").select("*").eq("id",user.id).single(),
@@ -40,7 +41,7 @@ export async function POST(request:Request) {
         credentials.error || !credentials.data || !activities) return fail(503);
     const record = buildScholarRecord({profile:profile.data, agProgress:progress.data, activities});
     const bytes = await transcriptPdf(record, credentials.data);
-    if (!await authorized()) return fail(403);
+    if (await authorized() !== pathway) return fail(403);
     return new Response(new Uint8Array(bytes),{headers:{
       ...headers,"Content-Type":"application/pdf",
       "Content-Disposition":mode+'; filename="playbook-transcript.pdf"',

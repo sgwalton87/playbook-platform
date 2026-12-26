@@ -9,11 +9,11 @@ export async function GET(request: Request) {
   const { user, supabase } = await requireUser();
   if (!user) return reply(401);
   if (request.headers.get("x-record-owner") !== user.id) return reply(403);
-  try {
-    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
-  } catch {
-    return reply(403);
-  }
+  const allowed = () => requireLearnerAuthority(supabase, user.id, {
+    requireOnboarding: true, requireActiveOwner: true,
+  }).catch(() => null);
+  const pathway = await allowed();
+  if (!pathway) return reply(403);
 
   const fields = new URL(request.url).searchParams.getAll("field");
   if (fields.some(field => field !== "sport" && field !== "position")) return reply(400);
@@ -28,11 +28,7 @@ export async function GET(request: Request) {
     ? SPORT_CONFIG[sport]
     : undefined;
 
-  try {
-    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
-  } catch {
-    return reply(403);
-  }
+  if (await allowed() !== pathway) return reply(403);
 
   return reply(200, {
     ...(fields.includes("sport") && config ? { sport } : {}),

@@ -32,8 +32,9 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
   const owner=user.id;
   const expectedOwner=pdf?.owner ?? request.headers.get("x-record-owner");
   if(expectedOwner!==null && expectedOwner!==owner) return fail(403);
-  const allowed=()=>requireLearnerAuthority(supabase,owner,{requireOnboarding:true}).catch(()=>null);
-  if(!await allowed()) return fail(403);
+  const allowed=()=>requireLearnerAuthority(supabase,owner,{requireOnboarding:true,requireActiveOwner:true}).catch(()=>null);
+  const pathway = await allowed();
+  if (!pathway) return fail(403);
 
   async function read(table:string,fields:string,key:string,id:string):Promise<Record<string,unknown>[]> {
     return exportRows(async cursor => {
@@ -71,7 +72,7 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
       const latest=await active();
       if(latest.error || !latest.data || latest.count!==first.count || latest.data.length!==first.data.length ||
         latest.data[0]?.id!==record?.id || latest.data[0]?.updated_at!==record?.updated_at) return fail(409);
-      if(!await allowed()) return fail(403);
+      if (await allowed() !== pathway) return fail(403);
       const credentials=ownerCredentials(proofs).map((item,i)=>{
         const row=proofs[i];
         if(row.issuer!=="Playbook Learning" || row.verification!=="current" || row.outcome!=="completed" || !item.courseSlug)
@@ -92,7 +93,7 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
     const sources=sourceRecord({activities,agProgress,badges});
     const current=await active();
     if(current.error || !current.data) return fail(503);
-    if(!await allowed()) return fail(403);
+    if (await allowed() !== pathway) return fail(403);
     if(current.count!==first.count || current.data.length!==first.data.length || current.data[0]?.id!==record?.id ||
       current.data[0]?.updated_at!==record?.updated_at) return fail(409);
     const copy = {
@@ -109,7 +110,7 @@ async function prepare(request:Request, pdf?:{mode:"inline"|"attachment";owner:s
       if (!name || ![copy.summary,...copy.achievements,...copy.activities,...copy.requirements,...copy.credentials,...copy.badges].some(Boolean)) return fail(409);
       const {unofficialRecordPdf} = await import("@/lib/scholar/digitalRecordPdf");
       const bytes = await unofficialRecordPdf(name,copy);
-      if (!await allowed()) return fail(403);
+      if (await allowed() !== pathway) return fail(403);
       return new Response(new Uint8Array(bytes),{headers:{...headers,"Content-Type":"application/pdf",
         "Content-Disposition":pdf.mode+'; filename="digital-scholar-record-unofficial.pdf"'}});
     }

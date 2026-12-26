@@ -21,7 +21,7 @@ function session(revoke=false, failRead=false, pageFailure="") {
         expect(column).toBe(table==="profiles"?"id":table==="student_activities"?"student_id":"user_id");
         return query;
       },
-      maybeSingle:()=>({data:{role:++checks>1 && revoke?"mentor":"scholar",onboarding_completed:true}}),
+      maybeSingle:()=>({data:{id:"learner",is_active:true,role:++checks>1 && revoke?"mentor":"scholar",onboarding_completed:true}}),
       single:()=>({data:{full_name:"Example Student",school:"Sample School",gpa:0}}),
       order:()=>query,
       range(start:number) {

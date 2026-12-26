@@ -543,3 +543,11 @@ Guidance and Records Engineering maintain the [list](../components/compass/Compa
 On 0b355a73, two of three [screen-to-handler checks](../tests/unit/compass/record-session.test.tsx) failed. All three passed after the fix, plus three existing evidence regressions. The tests use the actual layout, panel and API handlers with simulated auth, data and transport in jsdom. Changed-file lint, isolated TypeScript and diff passed. No browser, hosted or connected gate claim.
 
 Local SHA-256 logs · initial `666efa40207e8ae3635cdcc864f1c171821b15d383429b2e688760c8a23afc87` · final `4836951bd380dde6e41107152b38958fc3cdc2217d64c78135a7d5bee25a2506`.
+
+## Record delivery permissions · December 26, 2026
+
+Records Engineering owns the [export and résumé](../app/api/record/export/route.ts), [learning copy](../app/api/record/learning/route.ts), [controlled preview](../app/api/record/public-preview/route.ts) and [transcript](../app/api/record/transcript/route.ts). Before private reads, each handler requires an active onboarded owner. Before release it checks the same learner pathway again, including after rendering either PDF. Failed checks withhold the response with a private 403.
+
+On 45966e62 the [six delivery paths](../tests/unit/application-workspace/record-delivery-access.test.ts) passed six stable sessions and failed all 36 denial and access-change cases. After repair, 42/42 passed plus seven learning and preview checks and 23 pagination and export regressions. Four font-dependent cases were excluded because the GitHub connector could not transfer the repository font. Auth, database and new PDF renderer fixtures were simulated. Changed-file lint, isolated TypeScript and diff checks passed. No hosted, independent or release credit.
+
+Local SHA-256 logs · initial `d6f36f8bbd3c2e01288e20bca0b6807b720c673098bb94b8104f438359decf4a` · delivery `5e3703d962df831aa74e4c0c63875ad82abec08c3e8c220bbee0f426041e92e0` · paging `be06e6dc846a0a076e85d731d7566eb8660fb8da785c1270275651d811b69c04`.
