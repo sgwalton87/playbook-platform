@@ -749,3 +749,19 @@ Synthetic Vitest checks using --no-file-parallelism
 - 49/49 passed after the fix. Log SHA-256 38d84eaae53076448252c9038be6dad8315d08c5f7972f1267a84f3d50f33968
 
 Targeted lint and isolated TypeScript passed. Simulated Auth only. Hosted provider rejection, connected session lifecycle and independent T04 acceptance remain open.
+
+### 2026-12-26 · T04 private session return · Auth owner
+
+Pause the private subtree when the document leaves view. Ignore local activity until the current account has been checked again. The same verified identity can resume a draft within the idle window. Drop stale responses and discard the previous draft on an identity conflict. Server authorization remains necessary.
+
+Local Vitest checks using --no-file-parallelism
+
+- tests/unit/auth/session-return.test.tsx
+- tests/unit/auth/session-lock.test.tsx
+- tests/unit/auth/sessionTimeout.test.ts
+- tests/unit/onboarding/private-session-boundary.test.tsx
+- Initial six failures and eight passes. Log SHA-256 06a93106ba8667ec290ee93c45e4db19a4e5e0ec441423ef697ab9a7550a28f2
+- Initial fix 62/62. Log SHA-256 0042216729fc8e682867379cb4915babaaa39c13e801d5c87a6657aebbfb6f6c
+- Final 65/65 including signed-out, changed-account and overlapping history restores. Log SHA-256 cb8f9522fb79a9d58fb147b1579cf59c994b00e8526bb5f7b348b50310c0bb00
+
+Targeted lint and isolated TypeScript passed. Synthetic sessions and simulated browser events only. The DOM simulator cannot follow cross-document navigation. Test real redirects, cookies, multi-tab suspension and provider revocation on an approved isolated target before connected acceptance.

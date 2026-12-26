@@ -6,13 +6,14 @@ import { SESSION_ACTIVITY_STORAGE_KEY as key, SESSION_INACTIVITY_LIMIT_MS as lim
 const fixture = vi.hoisted(() => ({
   path: "/admin",
   signOut: vi.fn(),
+  getUser: vi.fn(),
   privateRead: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => fixture.path }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: { auth: {
     signOut: fixture.signOut,
-    getUser: async () => ({ data: { user: { id: "fixture" } } }),
+    getUser: fixture.getUser,
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
   } },
 }));
@@ -25,11 +26,13 @@ function Workspace() {
 beforeEach(() => {
   vi.useFakeTimers();
   fixture.path = "/admin";
+  fixture.getUser.mockResolvedValue({ data: { user: { id: "fixture" } } });
   fixture.signOut.mockReturnValue(new Promise(() => {}));
   localStorage.setItem(key, String(Date.now() - limit));
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   localStorage.clear();
   vi.useRealTimers();
   vi.resetAllMocks();
@@ -53,4 +56,104 @@ it.each(["/login", "/auth/callback", "/reset-password", "/", "/check-email"])("d
   await act(async () => view.rerender(<SessionGuard><Workspace /></SessionGuard>));
   expect(fixture.privateRead).not.toHaveBeenCalled();
   expect(fixture.signOut).toHaveBeenCalledTimes(1);
+});
+
+function visibility() {
+  const value = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  return (state: DocumentVisibilityState) => {
+    value.mockReturnValue(state);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+}
+
+it.each(["/admin", "/dashboard", "/messages"])("checks identity again before resuming %s", async path => {
+  fixture.path = path;
+  const change = visibility();
+  localStorage.setItem(key, String(Date.now()));
+  await act(async () => { render(<SessionGuard><input aria-label="Draft" /></SessionGuard>); });
+  const draft = screen.getByRole("textbox") as HTMLInputElement;
+  draft.value = "synthetic";
+  let finish!: (result: object) => void;
+  fixture.getUser.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => change("hidden"));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await act(async () => change("visible"));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(fixture.getUser).toHaveBeenCalledTimes(2);
+  await act(async () => finish({ data: { user: { id: "fixture" } } }));
+  expect(screen.getByRole("textbox")).toHaveProperty("value", "synthetic");
+});
+
+it("does not mount private reads when the first check resolves in a background tab", async () => {
+  const change = visibility();
+  localStorage.setItem(key, String(Date.now()));
+  let finish!: (result: object) => void;
+  fixture.getUser.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { render(<SessionGuard><Workspace /></SessionGuard>); });
+  await act(async () => change("hidden"));
+  await act(async () => finish({ data: { user: { id: "fixture" } } }));
+  expect(fixture.privateRead).not.toHaveBeenCalled();
+  await act(async () => change("visible"));
+  expect(fixture.getUser).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("Private records")).toBeTruthy();
+});
+
+it("leaves the old workspace closed after an offline return", async () => {
+  const change = visibility();
+  localStorage.setItem(key, String(Date.now()));
+  await act(async () => { render(<SessionGuard><Workspace /></SessionGuard>); });
+  fixture.getUser.mockRejectedValueOnce(new Error("private failure detail"));
+  await act(async () => change("hidden"));
+  await act(async () => change("visible"));
+  expect(screen.queryByText("Private records")).toBeNull();
+  expect(document.body.textContent).not.toContain("private failure detail");
+});
+
+it("does not renew idle time through hidden activity", async () => {
+  const change = visibility();
+  const start = Date.now();
+  localStorage.setItem(key, String(start));
+  await act(async () => { render(<SessionGuard><Workspace /></SessionGuard>); });
+  await act(async () => change("hidden"));
+  vi.setSystemTime(start + limit - 500);
+  await act(async () => { window.dispatchEvent(new Event("scroll")); });
+  expect(localStorage.getItem(key)).toBe(String(start));
+  vi.setSystemTime(start + limit);
+  await act(async () => change("visible"));
+  expect(fixture.signOut).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Private records")).toBeNull();
+});
+
+it.each(["signed-out", "changed-account"])("drops the prior draft on %s after returning", async mode => {
+  const change = visibility();
+  localStorage.setItem(key, String(Date.now()));
+  await act(async () => { render(<SessionGuard><input aria-label="Private draft" /></SessionGuard>); });
+  const draft = screen.getByRole("textbox") as HTMLInputElement;
+  draft.value = "synthetic";
+  await act(async () => change("hidden"));
+  fixture.getUser.mockResolvedValueOnce({ data: { user: mode === "signed-out" ? null : { id: "replacement" } } });
+  await act(async () => change("visible"));
+  expect(draft.isConnected).toBe(false);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(fixture.signOut).not.toHaveBeenCalled();
+});
+
+it("does not let a previous check expose a page restored twice from history", async () => {
+  localStorage.setItem(key, String(Date.now()));
+  await act(async () => { render(<SessionGuard><button>Private action</button></SessionGuard>); });
+  const restore = () => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  };
+  let first!: (result: object) => void;
+  let second!: (result: object) => void;
+  fixture.getUser.mockReturnValueOnce(new Promise(resolve => { first = resolve; }))
+    .mockReturnValueOnce(new Promise(resolve => { second = resolve; }));
+  await act(async () => restore());
+  await act(async () => restore());
+  await act(async () => first({ data: { user: { id: "fixture" } } }));
+  expect(screen.queryByRole("button")).toBeNull();
+  await act(async () => second({ data: { user: { id: "fixture" } } }));
+  expect(screen.getByRole("button")).toBeTruthy();
+  expect(fixture.getUser).toHaveBeenCalledTimes(3);
 });

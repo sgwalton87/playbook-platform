@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import LearnerScreen from "./LearnerScreen";
@@ -27,34 +27,61 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
   const hasSession = identity === undefined ? null : identity !== null;
   const [lock, setLock] = useState<"pending" | "failed" | null>(null);
   const expiringRef = useRef(false);
+  const pausedRef = useRef(false);
+  const [paused, setPaused] = useState(false);
 
 
   useEffect(() => {
     let generation = 0;
     let verified: string | undefined;
     let active = true;
-    function verify(expected?: string) {
+    let background = document.visibilityState === "hidden";
+    function pause() {
+      background = true;
+      generation++;
+      pausedRef.current = true;
+      setPaused(true);
+    }
+    function verify(expected?: string, resume = false) {
       const ticket = ++generation;
-      verified = undefined;
-      setCheckedPath(null);
-      setIdentity(undefined);
+      if (!resume) {
+        verified = undefined;
+        setCheckedPath(null);
+        setIdentity(undefined);
+      }
+      if (background || expiringRef.current) return;
       // Run outside the auth callback lock. Never mount private content from a cached session alone.
       queueMicrotask(async () => {
-        if (!active || generation !== ticket) return;
+        if (!active || generation !== ticket || expiringRef.current) return;
+        let confirmed: string | undefined;
         try {
           const {data,error} = await supabase.auth.getUser();
           if (!active || generation !== ticket) return;
           const id = data.user?.id;
-          if (!error && id && (!expected || expected === id)) verified = id;
+          if (!error && id && (!expected || expected === id)) confirmed = id;
         } catch {
-          if (active && generation === ticket) verified = undefined;
+          confirmed = undefined;
         } finally {
-          if (active && generation === ticket) setIdentity(verified ?? null);
+          if (active && generation === ticket && !expiringRef.current) {
+            verified = confirmed;
+            setIdentity(confirmed ?? null);
+            pausedRef.current = false;
+            setPaused(false);
+          }
         }
       });
     }
+    function visibility() {
+      if (document.visibilityState === "hidden") {
+        pause();
+      } else if (background) {
+        background = false;
+        verify(verified, true);
+      }
+    }
     function restore(event:PageTransitionEvent) {
-      if (event.persisted) verify();
+      if (event.persisted && !pausedRef.current) pause();
+      visibility();
     }
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
@@ -68,10 +95,14 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       }
     });
     queueMicrotask(() => { if (active && !generation) verify(); });
+    window.addEventListener("pagehide", pause);
+    document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pageshow",restore);
     return () => {
       active = false;
       generation++;
+      window.removeEventListener("pagehide", pause);
+      document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pageshow",restore);
       data.subscription.unsubscribe();
     };
@@ -129,7 +160,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     }
 
     function recordActivity() {
-      if (expiringRef.current) return;
+      if (expiringRef.current || pausedRef.current || document.visibilityState !== "visible") return;
       const now = Date.now();
       // A throttled tab can receive input before its overdue timer fires.
       if (getSessionTimeoutState(lastActivityAt, now) === "expired") {
@@ -201,22 +232,28 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
   if (!identity || checkedPath !== pathname) return <main role="status">Checking your session…</main>;
 
   return (
-    <VerifiedViewerContext.Provider key={identity} value={identity}>
-      {/^\/(record|transcript)\/?$/.test(pathname)
-        ? <LearnerScreen key={pathname} owner={identity}>{children}</LearnerScreen>
-        : children}
-      {showWarning && <div className="playbook-session-warning" role="alertdialog" aria-modal="true" aria-labelledby="session-warning-title" aria-describedby="session-warning-description">
-      <div className="playbook-session-warning__card">
-        <p className="playbook-session-warning__eyebrow">Security check</p>
-        <h2 id="session-warning-title">Are you still there?</h2>
-        <p id="session-warning-description">
-          Your session will end in less than a minute because there has been no activity.
-        </p>
-        <button type="button" autoFocus onClick={() => window.dispatchEvent(new Event("pointerdown"))}>
-          Stay signed in
-        </button>
-      </div>
-    </div>}
-    </VerifiedViewerContext.Provider>
+    <>
+      {paused && <main role="status">Checking your session…</main>}
+      {/* Disconnect effects while hidden. Only the same verified viewer can resume this draft. */}
+      <Activity mode={paused ? "hidden" : "visible"}>
+        <VerifiedViewerContext.Provider key={identity} value={identity}>
+          {/^\/(record|transcript)\/?$/.test(pathname)
+            ? <LearnerScreen key={pathname} owner={identity}>{children}</LearnerScreen>
+            : children}
+          {showWarning && <div className="playbook-session-warning" role="alertdialog" aria-modal="true" aria-labelledby="session-warning-title" aria-describedby="session-warning-description">
+          <div className="playbook-session-warning__card">
+            <p className="playbook-session-warning__eyebrow">Security check</p>
+            <h2 id="session-warning-title">Are you still there?</h2>
+            <p id="session-warning-description">
+              Your session will end in less than a minute because there has been no activity.
+            </p>
+            <button type="button" autoFocus onClick={() => window.dispatchEvent(new Event("pointerdown"))}>
+              Stay signed in
+            </button>
+          </div>
+      </div>}
+        </VerifiedViewerContext.Provider>
+      </Activity>
+    </>
   );
 }
