@@ -13,11 +13,22 @@ export default function PlaybookHome() {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<ReturnType<typeof findGuidance>>();
   const epoch = useRef(0);
+  const deadline = useRef<number | undefined>(undefined);
   const viewer = useRef<string | null>(null);
 
   const check = useCallback(async (prompt = "") => {
     const ticket = ++epoch.current;
     const current = () => ticket === epoch.current && !document.hidden;
+    window.clearTimeout(deadline.current);
+    deadline.current = window.setTimeout(() => {
+      if (!current()) return;
+      // A delayed profile must never reopen a previous account's destinations.
+      epoch.current++;
+      viewer.current = null;
+      setQuestion("");
+      setAnswer(undefined);
+      setView("unavailable");
+    }, 120000);
     try {
       const auth = await supabase.auth.getUser();
       if (!current()) return;
@@ -49,11 +60,13 @@ export default function PlaybookHome() {
       if (!current()) return;
       setQuestion("");
       setView("unavailable");
+    } finally {
+      if (ticket === epoch.current) window.clearTimeout(deadline.current);
     }
   }, []);
 
   useEffect(() => {
-    function invalidate() { epoch.current++; }
+    function invalidate() { epoch.current++; window.clearTimeout(deadline.current); }
     function clear() {
       invalidate();
       viewer.current = null;
@@ -142,7 +155,7 @@ export default function PlaybookHome() {
               <strong>Guidance for {guide.label}</strong>
               <p>{answer.answer}</p>
               <small>Source · Playbook role guide</small>
-              <Link href={answer.source.href} prefetch={false}>Open {answer.source.label} →</Link>
+              <Link href={answer.recordPanel ? "/record#" + answer.recordPanel : answer.source.href} prefetch={false}>Open {answer.source.label} →</Link>
             </div>}
           </div>
           <h2>Try a question</h2>

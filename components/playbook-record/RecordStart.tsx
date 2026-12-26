@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {supabase} from "@/lib/supabaseClient";
 import SealPanel from "./SealPanel";
 import SaveMenu from "./SaveMenu";
@@ -13,6 +13,23 @@ const draft = "mailto:"+contact+"?subject="+encodeURIComponent("Digital Scholar 
 export default function RecordStart({owner}:{owner:string}) {
   const [status,setStatus]=useState<"idle"|"busy"|"ready"|"pending"|"closed"|"unavailable">("idle");
   const [reference,setReference]=useState("");
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Auth may resolve after the browser attempts its initial fragment scroll.
+    function openMenu() {
+      const hash = window.location.hash;
+      if (hash !== "#dsr-unofficial" && hash !== "#dsr-seal" && hash !== "#dsr-help") return;
+      const menu = header.current?.querySelector<HTMLDetailsElement>(hash);
+      if (!menu) return;
+      menu.open = true;
+      menu.querySelector("summary")?.focus();
+      menu.scrollIntoView?.({block:"nearest"});
+    }
+    openMenu();
+    window.addEventListener("hashchange", openMenu);
+    return () => window.removeEventListener("hashchange", openMenu);
+  }, []);
+
   async function review(submit:boolean) {
     if (status==="busy") return;
     setStatus("busy");
@@ -26,7 +43,7 @@ export default function RecordStart({owner}:{owner:string}) {
       setStatus(data.state==="Resolved"?"closed":"pending");
     } catch { setStatus("unavailable"); }
   }
-  return <header className={styles.start}>
+  return <header ref={header} className={styles.start}>
     <div className={styles.banner}>
       <span>MY DSR</span>
       <h1>Digital Scholar Record™</h1>
@@ -35,7 +52,7 @@ export default function RecordStart({owner}:{owner:string}) {
     <div className={styles.options}>
       <SaveMenu owner={owner}/>
       <SealPanel key={owner} owner={owner}/>
-      <details className={styles.review} onToggle={event=>{
+      <details id="dsr-help" className={styles.review} onToggle={event=>{
         if(event.currentTarget.open && status==="idle") void review(false);
       }}>
         <summary>Get help with verification</summary>

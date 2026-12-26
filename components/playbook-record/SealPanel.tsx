@@ -158,6 +158,7 @@ export default function SealPanel({ owner }: { owner: string }) {
   const verified = items.filter((x) => x.status === "verified");
   return (
     <details
+      id="dsr-seal"
       className={styles.review}
       onToggle={(e) => {
         if (e.currentTarget.open) void refresh();

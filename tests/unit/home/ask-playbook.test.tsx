@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import RecordStart from "@/components/playbook-record/RecordStart";
 import Home from "@/app/home/page";
 import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { guideFor, findGuidance } from "@/lib/oracle/roleGuide";
 
 const auth = vi.hoisted(() => ({
-  user: vi.fn(), change: vi.fn(), profile: vi.fn(), unsubscribe: vi.fn(),
+  rpc: vi.fn(), user: vi.fn(), change: vi.fn(), profile: vi.fn(), unsubscribe: vi.fn(),
   select: vi.fn(), eq: vi.fn(), from: vi.fn(),
 }));
 vi.mock("@/lib/supabaseClient", () => ({
@@ -17,7 +18,7 @@ vi.mock("@/lib/supabaseClient", () => ({
         return { data: { subscription: { unsubscribe: auth.unsubscribe } } };
       },
     },
-    from: auth.from,
+    from: auth.from, rpc: auth.rpc,
   },
 }));
 const profile = (role: string) => ({
@@ -205,4 +206,112 @@ it.each(homes)("limits community safety help to the right profile for %s", (role
     expect(findGuidance(guide, prompt).answer).not.toContain("My Agreements");
   }
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(homes)("separates immediate DSR delivery, signatures and final sealing for %s", (role,home)=>{
+  const guide=guideFor(profile(role))!;
+  const learner=["scholar","scholar-athlete","transition-youth"].includes(role);
+  const download=findGuidance(guide,"How do I email my unofficial DSR?");
+  const save=findGuidance(guide,"Can I download my Digital Scholar Record without a seal?");
+  const sign=findGuidance(guide,"How do I get a supervisor signature for my achievement?");
+  const after=findGuidance(guide,"I have a signed DSR. How do I send my official copy?");
+  const help=findGuidance(guide,"My supervisor is missing from my DSR");
+  for(const response of [download,save,sign,after,help]){
+    expect(response.source.href).toBe(learner?"/record":home);
+    if(!learner) expect(response.recordPanel).toBeUndefined();
+    if(!learner) expect(response.answer).not.toMatch(/Open unofficial PDF|Seal and open|Request signature|Send review request/);
+  }
+  if(!learner) return;
+  for(const response of [download,save]){
+    expect(response.answer).toContain("Send or save an unofficial DSR");
+    expect(response.answer).toContain("Open unofficial PDF to send");
+    expect(response.answer).toContain("Download PDF");
+    expect(response.answer).toMatch(/can’t be recalled/);
+    expect(response.answer).not.toMatch(/Request a Playbook seal|Check signatures/);
+  }
+  expect(sign.answer).toContain("Check supervisor");
+  expect(sign.answer).toContain("Request signature");
+  expect(sign.answer).toContain("consent");
+  expect(after.answer).toContain("Check signatures");
+  expect(after.answer).toContain("Seal and open my DSR");
+  expect(after.answer).toMatch(/only verified entries/i);
+  expect(after.answer).not.toContain("Open unofficial PDF to send");
+  expect(help.answer).toContain("Get help with verification");
+  expect(help.answer).toContain("Send review request");
+  expect(help.answer).toMatch(/does not issue a seal/i);
+});
+
+it.each(homes)("does not offer a scholar seal for unrelated signature or ambiguous verification questions for %s",(role,home)=>{
+  const guide=guideFor(profile(role))!;
+  for(const q of ["How do I get a partner contract signature?","Where is my guardian signature?","How do I add an email signature?"]){
+    const response=findGuidance(guide,q);
+    expect(response.source.href).toBe(home);
+    expect(response.answer).not.toMatch(/Request a Playbook seal|Send or save|Request signature/);
+  }
+});
+
+it("keeps sharing withdrawal ahead of download help and distinguishes official copies",()=>{
+  const guide=guideFor(profile("scholar"))!;
+  expect(findGuidance(guide,"How can I stop sharing my unofficial DSR?").answer).toContain("Withdraw public Record link");
+  expect(findGuidance(guide,"How do I download a sealed DSR?").answer).toContain("Seal and open my DSR");
+  expect(findGuidance(guide,"Can I view my unofficial DSR?").recordPanel).toBe("dsr-unofficial");
+  expect(findGuidance(guide,"Can I save my DSR as a PDF?").answer).toContain("Download PDF");
+});
+
+it.each([
+  ["How do I email my unofficial DSR?","dsr-unofficial","Send or save an unofficial DSR"],
+  ["My supervisor is missing from my DSR","dsr-help","Get help with verification"],
+  ["How do I get my DSR sealed?","dsr-seal","Request a Playbook seal"],
+])("hands off %s to the indicated menu without submitting anything",async(prompt,id,label)=>{
+  const home=render(<Home/>);
+  fireEvent.change(await screen.findByRole("textbox"),{target:{value:prompt}});
+  fireEvent.click(screen.getByText("Find guidance"));
+  const link=await screen.findByText(/^Open /);
+  expect(link.getAttribute("href")).toBe("/record#"+id);
+  home.unmount();
+  auth.rpc.mockResolvedValue({data:{state:null,reference:null}});
+  vi.mocked(fetch).mockResolvedValue(Response.json({items:[],unassigned:[]}));
+  history.replaceState(null,"",link.getAttribute("href")!);
+  try {
+    render(<RecordStart owner="owner"/>);
+    expect(screen.getByText(label).closest("details")?.open).toBe(true);
+    expect(document.activeElement).toBe(screen.getByText(label));
+    expect(document.querySelectorAll("details[open]")).toHaveLength(1);
+    if(id==="dsr-help") await screen.findByText("Send review request");
+    if(id==="dsr-seal") await screen.findByText("Add an activity or accomplishment first.");
+    expect(auth.rpc.mock.calls).toEqual(id==="dsr-help"?[["dsr_review",{expected_owner:"owner",submit_request:false}]]:[]);
+    expect(vi.mocked(fetch).mock.calls.map(([path,init])=>[path,JSON.parse(String(init?.body))]))
+      .toEqual(id==="dsr-seal"?[["/api/record/seal",{owner:"owner",action:"list"}]]:[]);
+  } finally {history.replaceState(null,"","/");}
+});
+
+it("ignores arbitrary fragments and never puts typed information in the destination",async()=>{
+  history.replaceState(null,"","/record#dsr-seal%20private");
+  try {
+    render(<RecordStart owner="owner"/>);
+    expect(document.querySelector("details[open]")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(auth.rpc).not.toHaveBeenCalled();
+  } finally {history.replaceState(null,"","/");}
+});
+
+it.each(["session","profile"])("drops a stalled %s check and does not restore a stale learner link after retry",async stage=>{
+  const late=Promise.withResolvers<object>();
+  render(<Home/>);
+  const example=await screen.findByText("How do I get my DSR sealed?");
+  if(stage==="session") auth.user.mockReturnValueOnce(late.promise);
+  else auth.profile.mockReturnValueOnce(late.promise);
+  vi.useFakeTimers();
+  try {
+    await act(async()=>{fireEvent.click(example);});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(120000);});
+    expect(screen.queryByText(/^Open /)).toBeNull();
+    auth.profile.mockResolvedValue({data:profile("family")});
+    await act(async()=>{fireEvent.click(screen.getByText("Try again"));});
+    await act(async()=>late.resolve(stage==="session"?{data:{user:{id:"owner"}}}:{data:profile("scholar")}));
+    expect(screen.getByText(/^Back to Family/)).toBeTruthy();
+    expect(screen.getByRole("textbox")).toHaveProperty("value","");
+    expect(document.querySelector('a[href^="/record"]')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });

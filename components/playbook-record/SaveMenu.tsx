@@ -2,7 +2,7 @@ import RecordDownload from "./RecordDownload";
 import styles from "./SaveMenu.module.css";
 
 export default function SaveMenu({owner,learning=false}:{owner:string;learning?:boolean}) {
-  return <details className={styles.actions}>
+  return <details id={learning ? undefined : "dsr-unofficial"} className={styles.actions}>
     <summary>{learning ? "Save or print" : "Send or save an unofficial DSR"}</summary>
     <form action={learning ? "/api/record/transcript" : "/api/record/export"} method="post">
       <input type="hidden" name="owner" value={owner} />

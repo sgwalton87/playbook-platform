@@ -35,7 +35,36 @@ export function guideFor(profile: Profile) {
 
 export type Guide = NonNullable<ReturnType<typeof guideFor>>;
 
-export function findGuidance(guide: Guide, question: string) {
+// Keep these paths aligned with RecordStart, SaveMenu and SealPanel.
+// Never look up a learner's entries or imply that a signature issued a seal.
+type Guidance = {
+  answer: string;
+  source: {href: string; label: string};
+  recordPanel?: "dsr-help" | "dsr-unofficial" | "dsr-seal";
+};
+
+function recordInstructions(text: string): Omit<Guidance, "source"> {
+  if (/\b(public|visibility|audience|withdraw|revoke|unpublish|stop sharing|can (see|view|read|access))\b/.test(text)
+      || /\bcan\b(?! i\b).*\b(see|view|read|access)\b/.test(text)) {
+    return { answer: "Open Public Record preview to check what a signed-out visitor could read. If you have a public link, choose “Withdraw public Record link” to stop access through that link. This won’t recall downloaded copies. I can’t see who has access." };
+  }
+  if (/\b(missing|not listed|not found|can’t find|can't find|cannot find|community supervisor)\b/.test(text)
+      && /\b(supervisors?|entry|entries|assignment)\b/.test(text)) {
+    return { recordPanel: "dsr-help", answer: "In your Digital Scholar Record™, open “Get help with verification”. Choose “Send review request” if available, or check the status of an existing request. Closing a support case does not issue a seal." };
+  }
+  const unofficial = /\b(unofficial|unsealed|without (a |the )?(seal|signature|verification))\b/.test(text);
+  const official = /\b(official|seal(?:ed)?|verified|sign|signed|signatures?|supervisors?|verification|verify)\b/.test(text);
+  if (unofficial || (!official && /\b(save|download|print|send|email|e-mail|pdf|share|view)\b/.test(text))) {
+    return { recordPanel: "dsr-unofficial", answer: "In your Digital Scholar Record™, choose “Send or save an unofficial DSR”. Choose “Open unofficial PDF to send”, review the copy and use Share, or choose “Download PDF” to save it. No signature is needed. Sent copies can’t be recalled." };
+  }
+  const request = /\b(supervisors?|signatures?|verification|verify|sign)\b/.test(text)
+    ? "Choose an entry and use “Check supervisor”. Review the entry and give consent before choosing “Request signature”. "
+    : "";
+  return { recordPanel: "dsr-seal", answer: "In your Digital Scholar Record™, open “Request a Playbook seal”. " + request +
+    "Choose “Check signatures”. A signature alone doesn’t issue a seal. Once Playbook verifies an entry, choose “Seal and open my DSR”. Only verified entries are included. I haven’t verified your entries." };
+}
+
+export function findGuidance(guide: Guide, question: string): Guidance {
   const text = question.trim().toLowerCase();
   const type = classifyOracleQuery(text);
   const dashboard = { href: guide.home, label: guide.label };
@@ -43,6 +72,9 @@ export function findGuidance(guide: Guide, question: string) {
     answer, source: guide.paths.includes(href) ? { href, label } : dashboard,
   });
   // A generic verification question is not permission to assume a record request.
+  if (/\bsignatures?\b/.test(text) && !/\b(dsr|records?|supervisors?|achievements?|accomplishments?)\b/.test(text)) {
+    return { answer: "I can’t verify a signature here. Use the instructions for the specific document or ask about a Digital Scholar Record™.", source: dashboard };
+  }
   const record = /\b(dsr|records?|seal(ed)?|signatures?|accomplishments?|achievements?|badges?)\b/.test(text);
   const verification = /\b(verify|verified|verifying|verification)\b/.test(text);
   const safety = /\b(my agreements|safety (receipt|terms|agreement|acceptance)|community safety)\b/.test(text);
@@ -73,15 +105,8 @@ export function findGuidance(guide: Guide, question: string) {
       answer: "For a scholar’s record, ask them to share a copy. Supervisors should use their own invitation to review the assigned entry. I can’t check another person’s status.",
       source: dashboard,
     };
-    if (/\b(public|visibility|audience|withdraw|revoke|unpublish|stop sharing|can (see|view|read|access))\b/.test(text)
-        || /\bcan\b.*\b(see|view|read|access)\b/.test(text)) {
-      return {
-        answer: "Open Public Record preview to check what a signed-out visitor could read. If you have a public link, choose “Withdraw public Record link” to stop access through that link. This won’t recall downloaded copies. I can’t see who has access.",
-        source: { href: "/record", label: "Digital Scholar Record™" },
-      };
-    }
     return {
-      answer: "In your Digital Scholar Record™, choose “Request a Playbook seal” and check signatures. Playbook checks each signed entry before it can be sealed. You can send an unofficial PDF now. I haven’t verified your entries.",
+      ...recordInstructions(text),
       source: { href: "/record", label: "Digital Scholar Record™" },
     };
   }
