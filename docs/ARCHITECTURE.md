@@ -765,3 +765,19 @@ Local Vitest checks using --no-file-parallelism
 - Final 65/65 including signed-out, changed-account and overlapping history restores. Log SHA-256 cb8f9522fb79a9d58fb147b1579cf59c994b00e8526bb5f7b348b50310c0bb00
 
 Targeted lint and isolated TypeScript passed. Synthetic sessions and simulated browser events only. The DOM simulator cannot follow cross-document navigation. Test real redirects, cookies, multi-tab suspension and provider revocation on an approved isolated target before connected acceptance.
+
+### 2026-12-26 · T04 abandoned verification callback · Auth owner
+
+Ignore late results after the callback unmounts. The callback cannot cancel an already submitted operation. It must not initiate further profile work, sign out a replacement, renew idle time or redirect after departure. Removing query credentials still permits the original exchange to finish on the mounted page.
+
+Local Vitest checks using --no-file-parallelism
+
+- tests/unit/auth/session-signin.test.tsx
+- tests/unit/auth/email-verification.test.ts
+- tests/unit/auth/callback-role.test.ts
+- tests/unit/auth/verification-handoff.test.tsx
+- tests/unit/onboarding/profile-authority-hardening.test.ts
+- Five selected regressions failed, 58 filtered. Log SHA-256 662bcb505dee5141df7aa41259a6c1630e3e19ebef78d22478fb5665fb298fc2
+- 104/104 passed after changes. Log SHA-256 563665cba99e149acaef411cedbd2f807539f4766eb27c7ad57600d792792ec5
+
+Targeted lint and isolated TypeScript passed. Simulated authentication and browser behavior. T04 needs connected proof against an approved isolated revision. No provider call, mail delivery or release.

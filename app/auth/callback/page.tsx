@@ -25,6 +25,14 @@ export default function AuthCallbackPage() {
 function AuthCallbackContent() {
   const params = useSearchParams();
   const exchangeStarted = useRef(false);
+  const mounted = useRef(false);
+
+  // Cleaning the URL can replace search params without leaving the page.
+  // Track the component lifetime independently of that update.
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (exchangeStarted.current) return;
@@ -54,6 +62,7 @@ function AuthCallbackContent() {
           : input.kind === "code"
             ? await supabase.auth.exchangeCodeForSession(input.code)
             : await supabase.auth.setSession({ access_token: input.access, refresh_token: input.refresh });
+        if (!mounted.current) return;
         signedInUserId = result.data.session?.user.id;
         exchangedToken = result.data.session?.access_token;
         if (result.error || !signedInUserId) {
@@ -63,6 +72,7 @@ function AuthCallbackContent() {
       }
 
       const { data, error } = await supabase.auth.getUser();
+      if (!mounted.current) return;
       // A different tab may have switched accounts during the exchange.
       // Do not route, initialize a profile, or sign out the other account.
       if (error || !data.user || (signedInUserId && signedInUserId !== data.user.id)) {
@@ -70,10 +80,12 @@ function AuthCallbackContent() {
         return;
       }
       async function stop(path: string) {
+        if (!mounted.current) return;
         // Clean up only a session created by this exchange and still current.
         if (signedInUserId && exchangedToken) {
           try {
             const current = await supabase.auth.getSession();
+            if (!mounted.current) return;
             if (current.error) throw current.error;
             const session = current.data.session;
             if (session?.user.id === signedInUserId && session.access_token === exchangedToken) {
@@ -84,13 +96,15 @@ function AuthCallbackContent() {
             path = "/login?error=session_unconfirmed";
           }
         }
-        window.location.replace(withInviteReturn(path, invited));
+        if (mounted.current) window.location.replace(withInviteReturn(path, invited));
       }
       if (!hasVerifiedEmail(data.user)) return stop(failure);
 
       const owner = data.user.id;
       async function stillCurrent() {
+        if (!mounted.current) return false;
         const current = await supabase.auth.getSession();
+        if (!mounted.current) return false;
         const session = current.data.session;
         return !current.error && session?.user.id === owner &&
           (!signedInUserId || (!!exchangedToken && session.access_token === exchangedToken));
@@ -104,10 +118,11 @@ function AuthCallbackContent() {
           .eq("id", data.user.id)
           .maybeSingle();
 
+        if (!mounted.current) return;
         if (profileReadError || (existing && existing.id !== data.user.id)) return stop(unavailable);
 
         if (isBackOfficeProfile(existing)) {
-          if (!await stillCurrent()) return stop(unavailable);
+          if (!await stillCurrent() || !mounted.current) return stop(unavailable);
           if (signedInUserId) startSignedInActivity();
           window.location.replace("/admin");
           return;
@@ -148,13 +163,13 @@ function AuthCallbackContent() {
         // Durable identity creation/confirmation is authority-bearing. The client
         // may request the verified signup role, but only the governed RPC may
         // create the profile or confirm that it matches existing durable identity.
-        if (!await stillCurrent()) return stop(unavailable);
+        if (!await stillCurrent() || !mounted.current) return stop(unavailable);
         const { error: profileWriteError } = await supabase.rpc(
           "initialize_playbook_profile",
           { desired_role: role }
         );
 
-        if (profileWriteError || !await stillCurrent()) return stop(unavailable);
+        if (profileWriteError || !await stillCurrent() || !mounted.current) return stop(unavailable);
         if (signedInUserId) startSignedInActivity();
         if (existing?.onboarding_completed === true) {
           window.location.replace(afterInviteAuth(getRoleDestination(role), invited, existing));
@@ -167,6 +182,7 @@ function AuthCallbackContent() {
     }
 
     void finishAuth().catch(() => {
+      if (!mounted.current) return;
       // Leave the credential-bearing entry even if history replacement failed.
       window.location.replace("/login?error=auth_callback");
     });

@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Callback from "@/app/auth/callback/page";
@@ -304,3 +305,40 @@ it("stops routing a valid profile if the password session changed while reading 
   expect(screen.getByText(/session changed/i)).toBeTruthy();
   expect(localStorage.getItem(key)).toBe("1");
 });
+
+it.each(["exchange", "identity check", "initialization", "cleanup", "rejection"])(
+  "ignores a late callback after leaving during %s", async stage => {
+    const session = { user: { id: "one" }, access_token: "fixture" };
+    const response = { data: { session } };
+    const profile = { data: { id: "one", role: "mentor", is_active: stage !== "cleanup", onboarding_completed: true } };
+    const replace = vi.fn();
+    const browser = Object.create(window);
+    Object.defineProperty(browser, "location", { value: { hash: "", search: "", replace } });
+    vi.stubGlobal("window", browser);
+    mock.params = new URLSearchParams("code=fixture");
+    mock.exchange.mockResolvedValue(response);
+    mock.profile.mockResolvedValue(profile);
+    mock.rpc.mockResolvedValue({ error: null });
+    mock.logout.mockResolvedValue({ error: null });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    if (stage === "exchange" || stage === "rejection") mock.exchange.mockImplementationOnce(async () => {
+      await held;
+      if (stage === "rejection") throw new Error("private provider detail");
+      return response;
+    });
+    if (stage === "identity check" || stage === "cleanup") mock.session.mockReturnValueOnce(held.then(() => response));
+    if (stage === "initialization") mock.rpc.mockReturnValueOnce(held.then(() => ({ error: null })));
+    const view = render(<StrictMode><Callback /></StrictMode>);
+    await act(async () => {});
+    expect(mock.exchange).toHaveBeenCalledTimes(1);
+    if (stage === "initialization") expect(mock.rpc).toHaveBeenCalledTimes(1);
+    if (stage === "cleanup" || stage === "identity check") expect(mock.session).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => release());
+    if (stage === "exchange") expect(mock.profile).not.toHaveBeenCalled();
+    expect(mock.rpc).toHaveBeenCalledTimes(stage === "initialization" ? 1 : 0);
+    expect(mock.logout).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe("1");
+  });
