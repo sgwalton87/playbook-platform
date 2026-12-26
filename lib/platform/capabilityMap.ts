@@ -24,7 +24,7 @@ export const CAPABILITY_GROUPS: CapabilityGroup[] = [
     icon: "◈",
     items: [
       { label: "Private profile", description: "Edit the identity and story behind your Playbook Record.", href: "/profile", status: "available" },
-      { label: "Profile privacy", description: "Publish or revoke the public-safe profile projection with explicit consent.", href: "/profile/privacy", status: "available" },
+      { label: "Profile privacy", description: "Check your profile visibility. Scholars, Scholar-Athletes and Transition-Aged Youth can choose whether to publish or withdraw their public profile.", href: "/profile/privacy", status: "available", roles: ["scholar", "scholar-athlete", "transition-youth"] },
       { label: "Playbook Record", description: "Review the learner-facing record of evidence, milestones, and progress.", href: "/record", status: "available" },
       { label: "Transcript", description: "Upload, review, and activate academic evidence.", href: "/transcript", status: "available" },
       { label: "Albums & media", description: "Organize visual evidence and portfolio media.", href: "/albums", status: "available" },

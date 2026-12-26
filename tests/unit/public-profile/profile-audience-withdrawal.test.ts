@@ -2,6 +2,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
+import { confirmedChange, CONSENT_VERSION, privacyStatus, visibility } from "@/lib/portfolio/publicProfilePrivacy";
 import { expect, it } from "vitest";
 
 async function installProjections(db: PGlite) {
@@ -128,6 +130,48 @@ it("withdraws the same Scholar from Feed links, Network discovery and saved prof
     expect(await profile(oldUsername)).toMatchObject([
       { id: scholar, academic_gpa: "3.8", sat_score: "1240" },
     ]);
+  } finally {
+    await db.close();
+  }
+}, 30_000);
+
+it("checks the privacy screen's receipt contract against the 17 synthetic profile roles", async () => {
+  const db = new PGlite();
+  const roles = [...PUBLIC_ONBOARDING_ROLES, "founder", "admin"];
+  const permitted = ["scholar", "scholar-athlete", "transition-youth"];
+  const ids = roles.map(() => randomUUID());
+  // PostgreSQL JSON serializes timestamps in the same shape as a table-valued RPC.
+  const status = async () => privacyStatus((await db.query<{ receipt: unknown }>(
+    "select to_jsonb(s) as receipt from public.get_public_profile_privacy_status() s",
+  )).rows.map(row => row.receipt));
+  const change = async (publish: boolean, version: string | null) => privacyStatus((await db.query<{ receipt: unknown }>(
+    "select to_jsonb(s) as receipt from public.set_public_profile_visibility($1, $2) s", [publish, version],
+  )).rows.map(row => row.receipt));
+  try {
+    await installProjections(db);
+    expect(new Set(roles).size).toBe(17);
+    for (const [index, role] of roles.entries()) {
+      await db.query("insert into auth.users values ($1)", [ids[index]]);
+      await db.query("insert into profiles (id, role) values ($1, $2)", [ids[index], role]);
+    }
+    await db.exec("set role authenticated");
+    for (const [index, role] of roles.entries()) {
+      await db.query("select set_config('test.actor', $1, false)", [ids[index]]);
+      const before = await status();
+      expect(visibility(before), role).toBe("Private");
+      if (!permitted.includes(role)) {
+        await expect(change(true, CONSENT_VERSION), role).rejects.toMatchObject({ code: "42501" });
+        expect(await status(), role).toEqual(before);
+        continue;
+      }
+      await expect(change(true, "obsolete"), role).rejects.toMatchObject({ code: "42501" });
+      const published = await change(true, CONSENT_VERSION);
+      const after = await status();
+      expect(confirmedChange(before!, published, after, true), role).toBe(true);
+      const withdrawn = await change(false, null);
+      expect(confirmedChange(after!, withdrawn, await status(), false), role).toBe(true);
+      expect(withdrawn?.revoked_at, role).toBeTruthy();
+    }
   } finally {
     await db.close();
   }
