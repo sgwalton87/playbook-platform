@@ -18,9 +18,11 @@ async function readPathway(owner: string) {
   const { data, error } = await supabase.from("profiles")
     .select("id,is_active,is_admin,role,profile_mode,onboarding_completed")
     .eq("id", owner).maybeSingle();
-  if (error || !data || data.id !== owner || data.is_active !== true || data.is_admin ||
+  if (error || !data || data.id !== owner || data.is_active !== true || data.is_admin !== false ||
       typeof data.onboarding_completed !== "boolean") throw new Error("Profile not confirmed");
-  const role = requirePlaybookRole(data.profile_mode || data.role);
+  // A public mode must never hide a privileged or unsupported account role.
+  if (data.role != null) requirePlaybookRole(data.role);
+  const role = requirePlaybookRole(data.profile_mode ?? data.role);
   if (!PUBLIC_ONBOARDING_ROLES.includes(role)) throw new Error("Unsupported pathway");
   return { role, completed: data.onboarding_completed };
 }

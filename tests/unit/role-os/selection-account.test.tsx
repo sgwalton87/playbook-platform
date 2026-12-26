@@ -151,3 +151,13 @@ it("ignores a late identity after the account changes during lookup", async () =
   expect(m.rpc).not.toHaveBeenCalled();
   expect(m.router.push).not.toHaveBeenCalled();
 });
+
+it.each([
+  {role:" Admin "}, {role:"FOUNDER"}, {is_admin:null}, {profile_mode:""},
+])("blocks a public pathway masking an ineligible profile %j", async fields => {
+  m.read.mockResolvedValue({data:{...profile("family").data, ...fields}, error:null});
+  await select("Parent / Guardian");
+  expect(m.router.push).not.toHaveBeenCalled();
+  expect(m.rpc).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toBeTruthy();
+});

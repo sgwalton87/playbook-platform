@@ -102,3 +102,19 @@ Offline validation: `(cd scripts/qa/launch && python3 -B -m unittest test_ci tes
 ### T04 integrated replay · 2026-12-26
 
 Database Engineering. The [workflow](../../../.github/workflows/database-certification.yml) and strict collector on qa/t04-integrated-dec26 stage seven additional December 26 migrations after the six later upgrades. Apply these in version order after historical functions exist to avoid an earlier replay overwriting newer authority definitions. Preserve all eight divergent SQL files byte-for-byte. Historical collection stays at 6ff3d813 on dot/t03-recovery-dec24. Its approval does not authorize this branch. Obtain a new decision bound to branch, SHA and workflow digest before dispatching fresh and legacy restore checks.
+
+### T04 account-change integration · 2026-12-26
+
+Database Engineering and Auth. The integration at 7a8cd976 and QA at 57831ade share abd0b717. The eight additional QA paths are disjoint from the integration changes. Preserve the T03 visibility migration and the seven existing December 26 migrations. Stage active role selection and Feed decision retirement last, in that order. The second uses the pathway helper from the first. Both depend on the earlier safety and Feed definitions. The [workflow](../../../.github/workflows/database-certification.yml) and [collector](check_record_restore_pair.py) require all 15 late files. The [regression](test_record_restore_pair.py) checks future dates, omissions, count and adjacent swaps at both boundaries. Keep the 458ef1f3 contract and 6ff3d813 historical review separate.
+
+On the combined inputs the previous test failed with 9 December 26 files versus 7 expected. Linux offline checks passed using `python3 -B -m unittest test_record_restore_pair test_db_pair test_database_certification_ports` from scripts/qa/launch (64 tests). The guest signup suite passed 22 tests against the integrated login and selector with simulated Auth. Targeted lint passed. A temporary directory used 247 filenames with blob ID markers, the actual staging commands, local normalizer and late argument ordering. The fresh path retained 247 and the legacy path staged 57 before normalization, leaving 190. Both preserved all markers and the same final 15-file order. This checked filenames only. No database, provider, inbox or deployment was used for this rehearsal.
+
+The registry marks T03–T32 impacted by migration changes. Non-migration paths need a reviewed impact map. [Earlier integration failures](t04-interruption.json) remain recorded. No full build, final pre-push suite or connected pass is claimed. Require exact candidate and workflow review before any isolated hosted dispatch. No transfer of prior authorization.
+
+SHA-256 fingerprints
+
+- Initial mismatch 44bbd1993015a40883cc075289f79038c252bb28389fd2b5dab9eaa7c2a41cfb
+- Corrected Linux controls 6210dcd6a8835b01654c3b5988c5db2b43df26486a1e5d2993a124ee86808a39
+- Filename rehearsal 56bcef54da188e79651052f846f0fbe91965a8f0a08cc4ab8c06e0fc7cbd19ef
+- Signup e41240b9f0a31fe38fdad3bb25b7ae65c495b2421d746d405d3f72fa81b8015f
+- Workflow 61e6d1263f150f4e694e764800edad4d8450c7367153f7cadeade64782e98656

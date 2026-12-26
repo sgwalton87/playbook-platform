@@ -115,23 +115,27 @@ class RestoreTests(unittest.TestCase):
             t.contract(changed)
 
     def test_late_replay_order_or_count_drift_fails(self):
-        changed = self.source.replace(b'test "${#files[@]}" -eq 13', b'test "${#files[@]}" -eq 5')
+        changed = self.source.replace(b'test "${#files[@]}" -eq 15', b'test "${#files[@]}" -eq 5')
         with self.assertRaises(ValueError):
             t.contract(changed)
 
     def test_integrated_migrations_are_required_in_both_blocks_in_order(self):
-        late = sorted((Path(__file__).resolve().parents[3] / "supabase/migrations").glob("20261226*.sql"))
-        self.assertEqual(len(late), 7)
-        for path in late:
-            name = path.name.encode()
-            for block in (t.LATE_STAGE, t.LATE_REPLAY):
+        folder = Path(__file__).resolve().parents[3] / "supabase/migrations"
+        # Catch later dates too. No new migration may bypass explicit review
+        # by accidentally running before the historical upgrade.
+        late = sorted(p.name.encode() for p in folder.glob("*.sql")
+                      if p.name.split("_", 1)[0] >= "20261223191500")
+        self.assertEqual(len(late), 15)
+        for block in (t.LATE_STAGE, t.LATE_REPLAY):
+            self.assertEqual(sorted(late, key=block.index), late)
+            for name in late:
                 self.assertEqual(block.count(name), 1)
                 with self.assertRaises(ValueError):
                     t.contract(self.source.replace(block, block.replace(name, b"unexpected.sql")))
-        first, second = (p.name.encode() for p in late[:2])
-        swapped = t.LATE_REPLAY.replace(first, b"tmp").replace(second, first).replace(b"tmp", second)
-        with self.assertRaises(ValueError):
-            t.contract(self.source.replace(t.LATE_REPLAY, swapped))
+            for first, second in zip(late, late[1:]):
+                swapped = block.replace(first, b"__swap__").replace(second, first).replace(b"__swap__", second)
+                with self.assertRaises(ValueError):
+                    t.contract(self.source.replace(block, swapped))
 
     def test_no_late_replay_fails(self):
         with self.assertRaises(ValueError):

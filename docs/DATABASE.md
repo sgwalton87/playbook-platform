@@ -615,3 +615,26 @@ The [disposable SQL tests](../tests/unit/messages/current-reader-sql.test.ts) re
 - Initial log SHA-256 b6727c341df4e9819086fac47bc089eb160beb2942c5affe98bba3a1255a493e
 - Corrected log SHA-256 c34d82b8bfe505b40fd9763719e56686ded6a6a0287932480f73cfb479bf3383
 - Combined inbox regression run after the receipt changes, 35 overlapping checks. SHA-256 909b5733c29d2fdbf31a8f18407e100bb11ffb41ea709194bc033d96f5b94929
+
+### December 26, 2026 · Public pathway eligibility and safety re-signing
+
+Auth and Database Engineering own this [isolated proposal](../supabase/migrations/20261226221500_active_role_selection.sql) based on abd0b717. [Role selection](../components/role-os/RoleSelect.tsx) checks the underlying account role even when a public mode is present. At the profile lock, selection, community safety and completion require active status, an explicit non-admin flag, a known completion state and a recognized public pathway. Review null flags and missing pathways on legacy synthetic fixtures before integration. A requested role alone does not establish eligibility. The historical college, university and athlete-abroad-enrollment spellings resolve only inside onboarding. No new caller privileges or public endpoints are needed.
+
+Changing the admin flag invalidates the previous safety decision, preserving the prior event. Returning to a public account requires a fresh review. This covers community safety only. It cannot establish guardian, school or full agreement authority. Keep the eligibility and invalidation checks when rolling application code back.
+
+[Selection SQL](../tests/unit/role-os/selection-db.test.ts), [account UI](../tests/unit/role-os/selection-account.test.tsx), [signup](../tests/unit/role-os/selection-signup.test.tsx) and [completion](../tests/unit/onboarding/safety-choice-database.test.ts) use disposable PGlite tables, simulated identity and local transports. The old selector accepted an inactive profile and four ambiguous UI cases advanced. Separately a staff transition retained an accepted receipt. The combined corrected run passed 84 tests across four files, including checks over all 15 public pathways. No full migration replay, connected inbox, managed authentication, native browser, concurrency or device verdict. Review migration impact on the integrated revision before connected T04. No shared schema change.
+
+Local log SHA-256 fingerprints
+
+- Initial selection failures (5, 78 filtered) c3bf33bdb51439f9cd6ba0f2be9eca5de78052d2686eb402721fd5c32d9135b6
+- Initial safety failure (1) 8268bfe14017e01a07b928e718b03d0ff1f78b26bdf8fbd7a9af4a5deab3a850
+- Combined corrected run f227f05ac065f241421e7e3d0240352867bcde70b562e0e3d7c11d670e2d24de
+
+### December 26, 2026 · Account transitions and old public audiences
+
+Auth, Permissions and Database Engineering own this [isolated safeguard](../supabase/migrations/20261226222500_retire_feed_authority_on_account_change.sql). On 690f00d8 with the accepted T03 visibility function, a synthetic public binding stopped resolving during deactivation but resolved again after reactivation without a new decision. The proposed trigger retires only the affected owner's current decision on changes to activity, admin status, completion, role or mode. It leaves prior records intact. The resolver also checks public onboarding eligibility. Keep this guard during application rollback. No production issuer, backfill, publishing authorization or policy change. Existing historical decisions, simultaneous issuance and cached audiences need review before adoption.
+
+Run `node scripts/qa/launch/isolated/onboarding-boundary.mjs /path/to/pinned-inputs` from the repository root. Supply [the exact T03 SQL file](https://github.com/sgwalton87/playbook-platform/blob/6ff3d8132620cd2cb6ff3183bd203fc83c3442ae/supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql) by its original filename in that directory if missing from the checkout. The [exercise](../scripts/qa/launch/isolated/onboarding-boundary.mjs) checks all eight Git blob IDs before opening an in-memory PGlite database. It applies selected migrations in order with reduced tables, stubbed writer and session predicates and synthetic decisions. The corrected run verified activation without implied publication, hidden content, inactive denial, Record retirement, safety review on return, staff and pathway changes, and new permission without revival of older posts. This is a partial interaction test. The full migration chain, T05/T07 permissions, T13, browser and hosted gates remain open.
+
+- Initial reactivation failure SHA-256 0d64a9b169b9ae9db8cf5e8e0360f2843011491a3297c08fcbb6c78091971071
+- Corrected interaction SHA-256 4aade091cdc2f737b27036b5e68191f7e1b5d3bc40bdebc410106865b83b8228
