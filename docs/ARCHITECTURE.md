@@ -653,3 +653,19 @@ Identity Engineering owns the [canonical role identity boundary](../components/r
 At 8e947595 ten new [lifecycle cases](../tests/unit/onboarding/verification-dashboard-role-boundary.test.tsx) failed. After repair 13 checks including the three educator regressions passed. Three additional focused recovery cases passed separately, including a clean replacement form. Simulated auth, profile, router and page events only. Targeted lint, isolated types and diff passed. Full connected role journeys remain unverified.
 
 SHA-256 logs · baseline `0ffcf008501f91ebb092ad856e7a43710354f465876f30f544eb0cc200451d50` · repair `383696239b774d9ca19ef6502dfbb8acfecfdef45e6e0e02ba5bc9f3f36172a2` · recovery `2bc2471f111737ba8141bb461ad2de0e7ca4a489ea7f92ff01961eb248888bc8`.
+
+### Supervised group permission changes · December 26, 2026
+
+Community Engineering owns the [inbox](../components/messages/InboxV2.tsx) and [choice handler](../app/api/groups/consent/route.ts). A vote only records the current actor's choice. Discovery and contact remain separate. The handler compares the submitted viewer with the authenticated user, writes through the existing RPC, then reads the saved choice back before acknowledging it. Clients without a viewer binding must refresh. No guardian label reveals the learner's group name. The inbox drops group history while saving, ignores prior reads and requires a read-only check after an uncertain result. Account changes discard the controller.
+
+Local evidence on the QA change based on 273b52fc. The [route suite](../tests/unit/messages/supervised-consent.test.ts) passed 26 cases after 22 failures. The [inbox suite](../tests/unit/messages/group-inbox-invalidation.test.tsx) passed 16 cases after nine original failures and six stricter duplicate-read failures. The [SQL suite](../tests/unit/messages/group-choice-sql.test.ts) passed six cases using the shipped consent and invalidation definitions in disposable PGlite with synthetic parent tables and the authenticated role. Sessions, HTTP and realtime events are simulated. These 48 checks do not certify the full schema, hosted transport or a release. Targeted lint and isolated TypeScript passed. The prior subset build stopped at the cached Next.js 16.4.2 security check. The repository pins 16.4.6. No retry or bypass.
+
+Local log SHA-256 fingerprints for comparison, in execution order
+
+- Route initial 64ac5a9c256b3a16e25e6ad5b6ca97c32e7c6014acf22a5fbec720a552989fb5
+- Route final 44d5fffc9a628beba09e1cefe9de929ce0a3761ab858f2b74290711a2d54a02c
+- Inbox initial 847b4f5aeed18ddad4a4642127204d46d78e4955c3c7a28d003b1a3379e2fe0e
+- Inbox intermediate b59e80954f44caaf62afc2a8f7640454d18154fab7ca4cdfdb8a88e71419983f
+- Recovery initial 1d414cb941018e58e91da6dd15d4d0d40d14237e8edbd1c74c5e7fae1444fbc6
+- Inbox final 4f98cc428dd9d24e07519f50a328cbd2dc919560ab190fec436650cadea000dd
+- SQL 81dbe9f6ed6ce862073b3c11ee9fbc5629227d033f35dd386569299978ec77e5

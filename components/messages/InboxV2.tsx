@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { VerifiedViewerContext } from "@/components/auth/verified-viewer";
 import { supabase } from "@/lib/supabaseClient";
 import { scheduleAuthorizationDeadline } from "@/lib/messages/authorization-deadline";
-import { SupervisedGroupChoices } from "@/components/messages/SupervisedGroupChoices";
+import { SupervisedGroupChoices, useGroupChoiceChange } from "@/components/messages/SupervisedGroupChoices";
 import { PlaybookHero, PlaybookPage, PlaybookPill } from "@/components/ui";
 
 type Attachment = { id: string; original_name: string; mime_type: string; byte_size: number; message_id?: string | null };
@@ -125,6 +125,10 @@ function conversationLabel(conversation: Conversation) {
 
 export default function InboxV2() {
   const viewerId = useContext(VerifiedViewerContext);
+  return viewerId ? <ViewerInbox key={viewerId} viewerId={viewerId}/> : <p role="status">Checking your account…</p>;
+}
+
+function ViewerInbox({viewerId}: {viewerId:string}) {
   const searchParams = useSearchParams();
   const requestedPeerId = searchParams.get("peer") ?? "";
   const requestedSupportId = searchParams.get("support") ?? "";
@@ -137,7 +141,7 @@ export default function InboxV2() {
   const conversations = useMemo(() => groupReady
     ? [...directConversations, ...groupConversations]
     : directConversations, [directConversations, groupConversations, groupReady]);
-  const groupBoundary = useRef({ generation: 0, subscribed: false, openedGroup: "" });
+  const groupBoundary = useRef({ generation: 0, subscribed: false, paused: false, openedGroup: "" });
   const receiptGeneration = useRef(0);
   const [activeId, setActiveId] = useState("");
   const [body, setBody] = useState("");
@@ -206,7 +210,7 @@ export default function InboxV2() {
   const loadGroups = useCallback(async () => {
     const boundary = groupBoundary.current;
     const ticket = ++boundary.generation;
-    if (!boundary.subscribed || document.hidden || !navigator.onLine) return;
+    if (boundary.paused || !boundary.subscribed || document.hidden || !navigator.onLine) return;
     try {
       const freshGroups = await fetchGroupConversations();
       if (ticket !== boundary.generation) return;
@@ -245,6 +249,15 @@ export default function InboxV2() {
     clearGroups();
     void loadGroups();
   }, [clearGroups, loadGroups]);
+
+  const change = useGroupChoiceChange(viewerId, consentRevision, () => {
+    groupBoundary.current.paused = true;
+    if (activeGroupSelected.current) setBody("");
+    clearGroups();
+  }, () => {
+    groupBoundary.current.paused = false;
+    void loadGroups();
+  });
 
   useEffect(() => {
     if (!viewerId) return;
@@ -581,7 +594,7 @@ export default function InboxV2() {
       subtitle="Support, connected-peer, and group messages share one governed service with private attachments, unread state, read receipts, safety controls, and PBOS provenance."
     />
     <p role="status" aria-live="polite" style={{ color: "#0F172A" }}>{loading ? "Loading…" : status}</p>
-    {groupReady && <SupervisedGroupChoices key={`${viewerId}:${consentRevision}`} onChange={refreshGroups} />}
+    {groupReady && <SupervisedGroupChoices key={`${viewerId}:${consentRevision}`} viewerId={viewerId} change={change} onChange={refreshGroups} />}
     {error && <p role="alert">{error} <button onClick={() => void reload()}>Retry</button></p>}
     <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 16, color: "#0F172A" }}>
       <aside aria-label="Conversations">

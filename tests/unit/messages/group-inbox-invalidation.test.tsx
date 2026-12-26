@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import InboxV2 from "@/components/messages/InboxV2";
 import { VerifiedViewerContext } from "@/components/auth/verified-viewer";
@@ -72,8 +72,8 @@ it("clears rendered group content on an owner-only invalidation and discards a s
 
 it("clears choice labels and discards a superseded verification response", async () => {
   const stale = Promise.withResolvers<Response>();
-  const choice = (name: string) => Response.json({ choices: [{
-    case_id: name, group_id: "synthetic-cohort", actor_kind: "scholar",
+  const choice = (name: string) => Response.json({ viewerId:"viewer", choices: [{
+    case_id: caseId, group_id: groupId, actor_kind: "scholar",
     discovery: true, contact: true, group_name: name, can_contact: true,
     authorized_until: new Date(Date.now() + 60_000).toISOString(),
   }] });
@@ -165,4 +165,102 @@ it("ignores late change acknowledgements belonging to a previous viewer", async 
   await screen.findByText("Current content");
   await act(async () => oldStream({ ...ready, status: "error" }));
   expect(screen.getByText("Current content")).toBeTruthy();
+});
+
+const caseId = "11111111-1111-4111-8111-111111111111";
+const groupId = "22222222-2222-4222-8222-222222222222";
+const choiceRow = {
+  case_id:caseId, group_id:groupId, actor_kind:"scholar", discovery:true, contact:true,
+  group_name:"Garden", can_contact:true, authorized_until:new Date(Date.now()+120000).toISOString(),
+};
+const inbox = (viewer = "viewer") =>
+  <VerifiedViewerContext.Provider value={viewer}><InboxV2/></VerifiedViewerContext.Provider>;
+async function openChoices(write: () => Promise<Response>, row = {}, responseViewer="viewer") {
+  const choices = vi.fn().mockImplementation(async () =>
+    Response.json({viewerId:responseViewer,choices:[{...choiceRow,...row}]}));
+  const writes=vi.fn(write);
+  const groups=vi.fn().mockImplementation(async()=>contents("Group body"));
+  vi.stubGlobal("fetch",vi.fn(async(path:string,init?:RequestInit)=>{
+    if(path==="/api/groups/consent") return init?.method==="POST" ? writes() : choices();
+    if(path==="/api/groups/messages") return groups();
+    return Response.json({conversations:[]});
+  }));
+  const view=render(inbox());
+  await act(async()=>{
+    subscription.subscribe.mock.calls[0][0]("SUBSCRIBED");
+    streamStatus("ok");
+  });
+  return {view, choices, writes, groups};
+}
+const receipt={ok:true, viewerId:"viewer",caseId,purpose:"contact",allowed:false};
+
+it.each([{}, {...receipt,allowed:true},{...receipt,caseId:groupId},{...receipt,viewerId:"another"},
+  {...receipt,purpose:"discovery"},{...receipt,ok:false}])("locks uncertain withdrawal %# until a read-only recheck",async body=>{
+  const pending=Promise.withResolvers<Response>();
+  const {choices,writes,groups}=await openChoices(()=>pending.promise);
+  await screen.findByText("Group body");
+  fireEvent.click(await screen.findByLabelText("Allow supervised contact"));
+  expect(screen.queryByText("Group body")).toBeNull();
+  expect(screen.queryByRole("link",{name:"Open Garden"})).toBeNull();
+  await act(async()=>subscription.on.mock.calls[1][2]());
+  expect(groups).toHaveBeenCalledOnce();
+  await act(async()=>pending.resolve(Response.json(body)));
+  expect(screen.queryByText("Group body")).toBeNull();
+  const check=await screen.findByRole("button",{name:"Check permissions"});
+  choices.mockResolvedValueOnce(Response.json({viewerId:"viewer",choices:[]}));
+  groups.mockResolvedValueOnce(Response.json({conversations:[]}));
+  fireEvent.click(check);
+  await waitFor(()=>expect(groups).toHaveBeenCalledTimes(2));
+  expect(choices).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("link",{name:"Open Garden"})).toBeNull();
+  expect(writes).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Group body")).toBeNull();
+});
+it("binds a successful withdrawal to the viewer and removes the link",async()=>{
+  const {choices,groups}=await openChoices(async()=>Response.json(receipt));
+  choices.mockResolvedValueOnce(Response.json({viewerId:"viewer",choices:[{...choiceRow,contact:false,can_contact:false}]}));
+  groups.mockResolvedValueOnce(Response.json({conversations:[]}));
+  fireEvent.click(await screen.findByLabelText("Allow supervised contact"));
+  await waitFor(()=>expect(choices).toHaveBeenCalledTimes(2));
+  expect((await screen.findByLabelText("Allow supervised contact") as HTMLInputElement).checked).toBe(false);
+  expect(screen.queryByRole("link",{name:"Open Garden"})).toBeNull();
+  const post=vi.mocked(fetch).mock.calls.find(([url,init])=>url==="/api/groups/consent" && init?.method==="POST");
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({viewerId:"viewer",caseId,purpose:"contact",allowed:false});
+});
+it("withholds choices from a different viewer",async()=>{
+  await openChoices(async()=>Response.json(receipt),{},"pine");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByText(/Open Garden/)).toBeNull();
+});
+it("never uses a guardian choice to expose the scholar's group link",async()=>{
+  await openChoices(async()=>Response.json(receipt),{actor_kind:"guardian"});
+  expect(screen.queryByRole("link",{name:"Open Garden"})).toBeNull();
+});
+it("keeps guardian controls available without a group name",async()=>{
+  await openChoices(async()=>Response.json(receipt),{actor_kind:"guardian",group_name:null,can_contact:false});
+  expect(await screen.findByLabelText("Allow discovery")).toBeTruthy();
+  expect(screen.queryByText(/Garden/)).toBeNull();
+});
+
+it("keeps history locked on a failed permissions recheck without submitting another choice",async()=>{
+  const {choices,writes,groups}=await openChoices(async()=>new Response(null,{status:503}));
+  fireEvent.click(await screen.findByLabelText("Allow supervised contact"));
+  choices.mockResolvedValueOnce(Response.json({viewerId:"another",choices:[]}));
+  fireEvent.click(await screen.findByRole("button",{name:"Check permissions"}));
+  await screen.findByRole("button",{name:"Check permissions"});
+  expect(groups).toHaveBeenCalledOnce();
+  expect(writes).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Group body")).toBeNull();
+});
+
+it("ignores an outstanding save when accounts change",async()=>{
+  const pending=Promise.withResolvers<Response>();
+  const {view,groups,writes}=await openChoices(()=>pending.promise);
+  fireEvent.click(await screen.findByLabelText("Allow supervised contact"));
+  view.rerender(inbox("another"));
+  await act(async()=>pending.resolve(Response.json(receipt)));
+  expect(screen.queryByText("Group body")).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(groups).toHaveBeenCalledOnce();
+  expect(writes).toHaveBeenCalledOnce();
 });
