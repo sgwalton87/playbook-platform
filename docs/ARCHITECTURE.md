@@ -669,3 +669,17 @@ Local log SHA-256 fingerprints for comparison, in execution order
 - Recovery initial 1d414cb941018e58e91da6dd15d4d0d40d14237e8edbd1c74c5e7fae1444fbc6
 - Inbox final 4f98cc428dd9d24e07519f50a328cbd2dc919560ab190fec436650cadea000dd
 - SQL 81dbe9f6ed6ce862073b3c11ee9fbc5629227d033f35dd386569299978ec77e5
+
+### Group message delivery and retries · December 26, 2026
+
+Community Engineering owns [group send and replay](../app/api/groups/messages/route.ts) under the [group messaging specification](ENGINEERING/MESSAGING_GROUP_MESSAGES_SPEC.md). The request key belongs to a sender across conversations. A duplicate can only return the same visible, delivered message after checking the current conversation, sender, normalized text and exact attachment set. Conflicts and unresolved sends return 409 for refresh without rebinding files or publishing again. A pending message still requires reconciliation if the first delivery was interrupted. A new send checks the staged row and the final delivery row, then reloads authorized history. Responses withhold internal database and transport errors.
+
+The [replay suite](../tests/unit/messages/group-message-replay.test.ts) initially found 21 failures, then eight more in receipt and access checks. On the change based on b9244e1f, all 33 handler cases, five group authority checks and three private response cases passed locally. Synthetic DB and transport doubles only. Targeted lint, isolated TypeScript and diff checks passed. No hosted delivery or independent verdict. Prior build stop preserved.
+
+Local log SHA-256 fingerprints
+
+- Initial 99e80398c848f3c632980b1af43bd815ba4c011db4fe619e3d451da775ea0481
+- Intermediate 1f32bf636f3deae9705ca09e375fcff2921c734f71ad2679a41777843313a0af
+- Selected contracts 3eba10474a26dae949a8e765ee6759d84a9b00914fa874807d4829666a452a07
+- Receipt failures d5bc6f2efc21061de151d9e265d22d660d3ceea63dfccda5eb338dbf4ffd591c
+- Final 06cc5c7a9f9f94b5c4e980943c2c4542c5dd50dc21370f99b7740efa86f8de12

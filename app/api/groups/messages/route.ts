@@ -70,7 +70,9 @@ async function loadGroupConversation(supabase: RequestSupabase, userId: string, 
   if (!groupResult.data || !participantResult.data) return null;
   const deadline = await supabase.rpc("get_supervised_group_inbox_deadline", { p_conversation_id: conversationId });
   if (deadline.error) throw new Error("Group conversations could not be loaded.");
-  if (deadline.data && !(Date.parse(String(deadline.data)) > Date.now())) return null;
+  // Only SQL NULL represents an ordinary group without a supervised deadline.
+  if (deadline.data !== null && (typeof deadline.data !== "string" ||
+      !(Date.parse(deadline.data) > Date.now()))) return null;
 
   const messages = (messagesResult.data ?? []).map(message => ({
     ...message,
@@ -115,14 +117,15 @@ export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
     if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
-    const body = await request.json() as { action?: unknown; groupId?: unknown; conversationId?: unknown; body?: unknown; requestId?: unknown; attachmentIds?: unknown };
+    const body = await request.json().catch(() => null) as { action?: unknown; groupId?: unknown; conversationId?: unknown; body?: unknown; requestId?: unknown; attachmentIds?: unknown };
+    if (!body || typeof body !== "object") return privateResponse({ error: "Invalid request." }, { status: 400 });
     const action = String(body.action ?? "OPEN").toUpperCase();
 
     if (action === "OPEN") {
       const groupId = String(body.groupId ?? "");
       if (!groupId) return privateResponse({ error: "Group identifier is required." }, { status: 400 });
       const ensured = await supabase.rpc("ensure_group_conversation", { requested_group_id: groupId });
-      if (ensured.error || !ensured.data) return privateResponse({ error: ensured.error?.message ?? "Group conversation could not be opened." }, { status: 403 });
+      if (ensured.error || !ensured.data) return privateResponse({ error: "Group conversation could not be opened." }, { status: 403 });
       const conversation = await loadGroupConversation(supabase, user.id, String(ensured.data));
       if (!conversation) return privateResponse({ error: "Group conversation is no longer authorized." }, { status: 403 });
       return privateResponse({ conversation });
@@ -137,18 +140,25 @@ export async function POST(request: NextRequest) {
     }
 
     if (action !== "SEND") return privateResponse({ error: "Unsupported Group messaging action." }, { status: 400 });
-    const conversationId = String(body.conversationId ?? "");
-    const requestId = String(body.requestId ?? "");
-    const attachmentIds = Array.isArray(body.attachmentIds)
-      ? [...new Set(body.attachmentIds.map(String).filter(Boolean))].slice(0, 5)
-      : [];
-    if (!conversationId || !requestId) return privateResponse({ error: "Conversation and request identifiers are required." }, { status: 400 });
+    const { conversationId, requestId, attachmentIds = [] } = body;
+    if (typeof conversationId !== "string" || !conversationId.trim() ||
+        typeof requestId !== "string" || !requestId.trim() || typeof body.body !== "string" ||
+        !Array.isArray(attachmentIds) || attachmentIds.length > 5 ||
+        attachmentIds.some(id => typeof id !== "string" || !id.trim()) ||
+        new Set(attachmentIds).size !== attachmentIds.length) {
+      return privateResponse({ error: "Check your message and choose up to five different attachments." }, { status: 400 });
+    }
+    let normalized: string;
+    try {
+      normalized = normalizeGovernedMessage(body.body);
+    } catch {
+      return privateResponse({ error: "Enter a message between 1 and 2,000 characters." }, { status: 400 });
+    }
 
     const authorized = await loadGroupConversation(supabase, user.id, conversationId);
     if (!authorized?.group_id) return privateResponse({ error: "Current group membership is required." }, { status: 403 });
     if (authorized.participant?.blocked_at) return privateResponse({ error: "Conversation is blocked for this participant." }, { status: 403 });
 
-    const normalized = normalizeGovernedMessage(String(body.body ?? ""));
     const idempotencyKey = user.id + ":" + requestId;
     const staged = await supabase.from("pbos_messages").upsert({
       conversation_id: conversationId,
@@ -163,12 +173,36 @@ export async function POST(request: NextRequest) {
       .select("id,conversation_id,sender_id,body,created_at").maybeSingle();
     if (staged.error) throw new Error(staged.error.message);
 
-    let message = staged.data;
+    const message = staged.data;
     if (!message) {
-      const existing = await supabase.from("pbos_messages").select("id,conversation_id,sender_id,body,created_at")
-        .eq("idempotency_key", idempotencyKey).eq("sender_id", user.id).maybeSingle();
-      if (existing.error || !existing.data) throw new Error(existing.error?.message ?? "Message persistence failed.");
-      message = existing.data;
+      // A key is unique across all of this sender's conversations. Never attach
+      // files, publish or finalize a second time on a duplicate request.
+      const conflict = () => privateResponse({
+        error: "This request is already in use. Refresh the conversation to check delivery.",
+      }, { status: 409 });
+      const existing = await supabase.from("pbos_messages").select("id,conversation_id,sender_id,body,delivery_state,moderation_state")
+        .eq("idempotency_key", idempotencyKey).eq("conversation_id", conversationId).eq("sender_id", user.id).maybeSingle();
+      if (existing.error) throw new Error("Message status unavailable.");
+      const prior = existing.data;
+      if (!prior || prior.conversation_id !== conversationId || prior.sender_id !== user.id ||
+          prior.body !== normalized || prior.delivery_state !== "DELIVERED" || prior.moderation_state !== "VISIBLE") {
+        return conflict();
+      }
+      const current = await loadGroupConversation(supabase, user.id, conversationId);
+      if (!current || current.participant.blocked_at) {
+        return privateResponse({ error: "Group conversation is unavailable." }, { status: 403 });
+      }
+      const visible = current.messages.find(item => item.id === prior.id);
+      if (!visible || visible.sender_id !== user.id || visible.conversation_id !== conversationId ||
+          visible.body !== normalized || visible.delivery_state !== "DELIVERED" ||
+          visible.moderation_state !== "VISIBLE" || visible.attachments.length !== attachmentIds.length ||
+          visible.attachments.some(file => !attachmentIds.includes(file.id))) return conflict();
+      return privateResponse({ conversation: current });
+    }
+
+    if (!message.id || message.conversation_id !== conversationId ||
+        message.sender_id !== user.id || message.body !== normalized) {
+      throw new Error("Message staging could not be confirmed.");
     }
 
     if (attachmentIds.length) {
@@ -183,11 +217,19 @@ export async function POST(request: NextRequest) {
       p_message_id: message.id,
       p_provenance: provenance,
     });
-    if (delivered.error || !delivered.data) throw new Error(delivered.error?.message ?? "Message delivery finalization failed.");
+    const receipt = delivered.data;
+    if (delivered.error || receipt?.id !== message.id || receipt.sender_id !== user.id ||
+        receipt.conversation_id !== conversationId || receipt.body !== normalized || receipt.delivery_state !== "DELIVERED") {
+      throw new Error("Message delivery could not be confirmed.");
+    }
 
-    return privateResponse({ conversation: await loadGroupConversation(supabase, user.id, conversationId) }, { status: 201 });
-  } catch (error) {
-    return privateResponse({ error: error instanceof Error ? error.message : "Group message action failed." }, { status: 400 });
+    const conversation = await loadGroupConversation(supabase, user.id, conversationId);
+    if (!conversation || conversation.participant.blocked_at) {
+      return privateResponse({ error: "The message was delivered, but the conversation is no longer available." }, { status: 403 });
+    }
+    return privateResponse({ conversation }, { status: 201 });
+  } catch {
+    return privateResponse({ error: "We couldn’t confirm this action. Refresh the conversation before trying again." }, { status: 503 });
   }
 }
 
@@ -195,8 +237,13 @@ export async function PATCH(request: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
     if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
-    const body = await request.json() as { action?: unknown; conversationId?: unknown; messageId?: unknown };
-    const action = messagingAction(String(body.action ?? ""));
+    const body = await request.json().catch(() => null) as { action?: unknown; conversationId?: unknown; messageId?: unknown };
+    let action: ReturnType<typeof messagingAction>;
+    try {
+      action = messagingAction(String(body?.action ?? ""));
+    } catch {
+      return privateResponse({ error: "Choose a valid messaging action." }, { status: 400 });
+    }
     const conversationId = String(body.conversationId ?? "");
     if (!await loadGroupConversation(supabase, user.id, conversationId)) {
       return privateResponse({ error: "Current group membership is required." }, { status: 403 });
@@ -222,7 +269,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     return privateResponse({ ok: true, action });
-  } catch (error) {
-    return privateResponse({ error: error instanceof Error ? error.message : "Group messaging action failed." }, { status: 400 });
+  } catch {
+    return privateResponse({ error: "We couldn’t confirm this action. Refresh the conversation before trying again." }, { status: 503 });
   }
 }
