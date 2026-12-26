@@ -1,6 +1,6 @@
 # Ask Playbook with AI off
 
-Playbook Engineering and the knowledge and privacy owner maintain this guidance. Updated December 24, 2026.
+Playbook Engineering and the knowledge and privacy owner maintain this guidance. Updated December 25, 2026.
 
 ## Purpose
 
@@ -40,3 +40,25 @@ Redacted evidence fingerprints (SHA-256) for these local files, without host pat
 ## Community safety guidance
 
 For active public roles that have finished onboarding, Ask Playbook points community safety receipt and re-signing questions to Profile → My Agreements. Withdrawal records a decline and leaves sharing permissions unchanged. Operators stay on their dashboards. The guide never reads or changes a receipt. Guardian approval, partner contracts and DSR visibility remain separate.
+
+## Profile visibility from Home
+
+An active learner who has completed onboarding can choose **Who can see my profile?** on [Home](../components/home/PlaybookHome.tsx). The guide rechecks the signed-in account and role before linking to [Profile privacy](../app/profile/privacy/page.tsx). A response never changes visibility. Other roles return to their own dashboard. A public profile, Feed post and shared Digital Scholar Record have separate controls. Withdrawing one does not withdraw the others.
+
+## Operator examples
+
+The [Studio Inspector](../app/studio/inspector/page.tsx) compares a fictional learner with no coursework. Select **Sample courses** or **No courses**. Empty inputs show missing evidence rather than a score or completed check. The [Oracle sample](../app/studio/oracle/page.tsx) always starts with fictional data. Use the Home link for your own role guide. The operator layout and destination access checks are unchanged.
+
+The [answer engine](../lib/oracle/OracleEngine.ts) uses the [course catalog](../lib/academic-intelligence/transcript/CourseOntology.ts) and [opportunity catalog](../lib/opportunity-graph/ontology/OpportunityOntology.ts). It requires explicitly completed coursework and a matching reason before listing an example. A catalog item's default weight alone cannot support an answer. A named catalog course narrows the examples. Scholarship and mentor questions filter the appropriate types. The console shows up to three distinct examples with the course and a matching reason. These are illustrative pathways. The engine does not verify enrollment, awards, eligibility, deadlines or live listings.
+
+For academic questions the answer distinguishes zero credits from missing credits and withholds the combined readiness estimate when grades or A-G categories are incomplete. The sample trust score comes from the fictional fixture. A DSR question links to the user's own Record without retrieving or verifying entries.
+
+## December 25 isolated checks
+
+Before corrections, 13 Oracle, 24 privacy routing and six Inspector checks failed. The final focused runs in the isolated checkout passed 225 distinct checks across six files.
+
+- 192 checks in [Ask Playbook](../tests/unit/home/ask-playbook.test.tsx) and [role guidance](../tests/unit/home/role-guidance-recovery.test.tsx) covered the simulated Home surfaces. The new privacy question went to Profile privacy for three learner roles and to the appropriate dashboard for the other 14 roles.
+- 33 checks in [Oracle](../tests/unit/oracle/oracle.test.ts), [answer evidence](../tests/unit/oracle/oracle-answers.test.tsx), [Studio tools](../tests/unit/studio/studio-tools.test.ts) and [Inspector](../tests/unit/studio/inspector-evidence.test.tsx) used local fixtures. This total includes the earlier 23 Oracle checks once.
+- TypeScript and the diff check passed. Lint reported one existing image warning in BrandPartnerLogoControl. No external model, provider, real account or live data was used.
+
+Full integration, browser and device behavior, signed-in operator access, connected retrieval, T26 and independent acceptance remain open. The earlier build stop with cached Next.js 16.4.2 remains in effect. The repository requires 16.4.6.

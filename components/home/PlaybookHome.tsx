@@ -117,7 +117,7 @@ export default function PlaybookHome() {
 
   const guide = typeof view === "object" ? view : null;
   const examples = guide?.learner
-    ? ["How do I get my DSR sealed?", "Where are my scholarships?", "What is my next step?"]
+    ? ["How do I get my DSR sealed?", "Where are my scholarships?", "What is my next step?", "Who can see my profile?"]
     : ["Where can I read news?", "How do I check messages?", "Can I verify a record?"];
   return (
     <main className={styles.page}>

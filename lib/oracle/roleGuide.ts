@@ -115,6 +115,18 @@ export function findGuidance(guide: Guide, question: string): Guidance {
       source: { href: "/record", label: "Digital Scholar Record™" },
     };
   }
+  // The public profile, public Record link and Feed each have separate controls.
+  if (/\bprofile\b/.test(text) && !/\b(feed|posts?|messages?|media kit|stories)\b/.test(text)
+      && /\b(public|private|privacy|visibility|publish|unpublish|withdraw|revoke|view|see|hide|sharing|audience)\b/.test(text)) {
+    const ownProfile = /\b(my (public |private |scholar )?profile|profile privacy)\b/.test(text);
+    if (!ownProfile || !guide.learner || !guide.paths.includes("/profile") || !guide.paths.includes("/explore")) {
+      return { source: dashboard, answer: "The account holder manages their own profile visibility. I can’t check or change another person’s settings." };
+    }
+    return {
+      source: { href: "/profile/privacy", label: "Profile privacy" },
+      answer: "Open Profile privacy to check current visibility. If it’s unknown, choose “Check again”. To stop showing a public profile, choose “Make profile private” and wait for confirmation. Review the public fields and consent before publishing. Feed posts and public Record links have separate controls. I can’t see or change your settings.",
+    };
+  }
   if (/\b(messages?|messaging|inbox)\b/.test(text))
     return result("Open Messages to review conversations. I haven’t read them, and I can’t confirm who may contact you or see a message.", "/messages", "Messages");
   if (/\b(feed|news|posts?|publish)\b/.test(text))

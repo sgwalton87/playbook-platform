@@ -332,3 +332,50 @@ it("checks the role again before routing a lost review reply or supporter invita
   expect(auth.rpc).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it.each(homes)("protects profile privacy guidance for %s without opening Feed", async (role, home) => {
+  auth.profile.mockResolvedValue({ data: profile(role) });
+  render(<Home />);
+  const input = await screen.findByRole("textbox");
+  fireEvent.change(input, { target: { value: "Can I publish my profile?" } });
+  fireEvent.click(screen.getByText("Find guidance"));
+  const learner = ["scholar", "scholar-athlete", "transition-youth"].includes(role);
+  expect(await screen.findByRole("link", { name: /^Open / })).toHaveProperty("pathname",
+    learner ? "/profile/privacy" : home);
+  expect(screen.getByText(learner ? /Make profile private/ : /account holder/)).toBeTruthy();
+  expect(auth.profile).toHaveBeenCalledTimes(2);
+  expect(auth.rpc).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("rechecks learner access from the profile privacy example before linking", async () => {
+  render(<Home />);
+  const button = await screen.findByRole("button", { name: "Who can see my profile?" });
+  fireEvent.click(button);
+  expect(await screen.findByRole("link", { name: "Open Profile privacy →" })).toHaveProperty("pathname", "/profile/privacy");
+  auth.profile.mockResolvedValue({ data: profile("family") });
+  fireEvent.click(screen.getByRole("button", { name: "Who can see my profile?" }));
+  await screen.findByRole("link", { name: /^Open Family/ });
+  expect(screen.queryByText("Who can see my profile?")).toBeNull();
+  expect(document.querySelector('a[href="/profile/privacy"]')).toBeNull();
+  expect(auth.rpc).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["Unpublish my profile", "How do I withdraw my public profile?", "Make my profile private",
+  "Can someone view my profile?", "Where is profile privacy?"])("separates %s from a public Record link", question => {
+  const guide = guideFor(profile("scholar"))!;
+  const reply = findGuidance(guide, question);
+  expect(reply.source.href).toBe("/profile/privacy");
+  expect(reply.answer).toMatch(/Check again/);
+  expect(reply.answer).toMatch(/separate/i);
+  expect(findGuidance({ ...guide, paths: [] }, question).source.href).toBe(guide.home);
+});
+
+it("does not confuse a profile with a post, someone else's settings or a public Record", () => {
+  const guide = guideFor(profile("scholar"))!;
+  expect(findGuidance(guide, "Who can see my public DSR link on my profile?").source.href).toBe("/record");
+  expect(findGuidance(guide, "Who can see my Feed posts on my profile?").source.href).toBe("/feed");
+  expect(findGuidance(guide, "Can I publish my child's profile?").source.href).toBe(guide.home);
+  expect(findGuidance(guide, "Can I verify my profile?").source.href).toBe(guide.home);
+});
