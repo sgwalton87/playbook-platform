@@ -1,22 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
-import { getFirstLoginTutorial, getTutorialProgress } from "@/lib/tutorial";
+import { getFirstLoginTutorial, getTutorialProgress, reviewedSteps } from "@/lib/tutorial";
 import { PlaybookPage } from "@/components/ui/PlaybookPage";
+
+import { boundedSetup } from "@/lib/onboarding/finishOutcome";
 
 type Tour = { owner: string; role: PlaybookRole; reviewed: string[] };
 const endpoint = "/api/guided-tour/progress";
 
-async function load(update?: Tour & { id: string; checked: boolean }): Promise<Tour> {
+async function load(signal: AbortSignal, update?: Tour & { id: string; checked: boolean }): Promise<Tour> {
   const response = await fetch(endpoint, update ? {
-    method: "PATCH", headers: { "Content-Type": "application/json" },
+    signal, method: "PATCH", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ owner: update.owner, role: update.role, id: update.id, checked: update.checked }),
-  } : { cache: "no-store" });
+  } : { signal, cache: "no-store" });
   const data = await response.json();
-  if (!response.ok || !data?.owner || !Object.hasOwn(PLAYBOOK_ROLES, data.role) ||
-      !Array.isArray(data.reviewed) || (update && (data.owner !== update.owner || data.role !== update.role ||
+  if (!response.ok || typeof data?.owner !== "string" || !data.owner.trim() ||
+      typeof data.role !== "string" || !Object.hasOwn(PLAYBOOK_ROLES, data.role) ||
+      !Array.isArray(data.reviewed) || reviewedSteps(data.role, data.reviewed).length !== data.reviewed.length ||
+      (update && (data.owner !== update.owner || data.role !== update.role ||
         data.reviewed.includes(update.id) !== update.checked))) throw new Error();
   return data;
 }
@@ -25,23 +29,49 @@ export default function FirstLoginTour() {
   const [tour, setTour] = useState<Tour | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+
+  function refresh(update?: Tour & { id: string; checked: boolean }) {
+    if (pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
+    boundedSetup(request, signal => load(signal, update)).then(value => {
+      if (pending.current !== request) return;
+      pending.current = null;
+      setTour(value);
+      setSaving(false);
+    }, () => {
+      if (pending.current !== request) return;
+      pending.current = null;
+      setTour(null);
+      setFailed(true);
+      setSaving(false);
+    });
+  }
+
   useEffect(() => {
-    let active = true;
-    load().then(value => { if (active) setTour(value); }, () => { if (active) setFailed(true); });
-    return () => { active = false; };
+    refresh();
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
   }, []);
 
-  async function mark(id: string, checked: boolean) {
-    if (!tour || saving) return;
+  function mark(id: string, checked: boolean) {
+    if (!tour || pending.current) return;
     setSaving(true);
-    try { setTour(await load({ ...tour, id, checked })); }
-    catch { setFailed(true); }
-    finally { setSaving(false); }
+    refresh({ ...tour, id, checked });
+  }
+
+  // An interrupted save may already have reached the server. Read before offering another change.
+  function reload() {
+    setFailed(false);
+    refresh();
   }
 
   if (failed) return <PlaybookPage>
-    <p role="alert">We couldn’t confirm your tour progress. Check your sign-in and reload.</p>
-    <button type="button" onClick={() => window.location.reload()}>Reload my tour</button>
+    <p role="alert">We couldn’t confirm your tour progress. Reload to see what was saved.</p>
+    <button type="button" style={{minHeight:44}} onClick={reload}>Reload my tour</button>
     <Link href="/start">Check my account</Link>
   </PlaybookPage>;
   if (!tour) return <PlaybookPage><p role="status">Loading your saved tour…</p></PlaybookPage>;
@@ -66,7 +96,7 @@ export default function FirstLoginTour() {
           <Link href={step.href} style={{display:"inline-block",paddingBlock:12,fontWeight:800,color:"#075c58"}}>{step.action} →</Link>
           <label style={{display:"flex",alignItems:"center",minHeight:44,gap:10,fontWeight:700}}>
             <input type="checkbox" aria-label={"Reviewed — " + step.title} disabled={saving}
-              checked={tour.reviewed.includes(step.id)} onChange={event => void mark(step.id, event.target.checked)}
+              checked={tour.reviewed.includes(step.id)} onChange={event => mark(step.id, event.target.checked)}
               style={{width:22,height:22,accentColor:"#075c58"}}/> Reviewed
           </label>
         </li>)}

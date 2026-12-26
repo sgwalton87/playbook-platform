@@ -36,3 +36,14 @@ Run `npm test -- tests/unit/tutorial/role-journey-resume.test.tsx tests/unit/hom
 | --- | --- |
 | Before, resume file only | `0d432ee2752e1db1cdde7cb6c3b071944bc303ce1180762860d790eb582fd82f` |
 | After, both files | `a9b1b6600ac1ee69a5e62dd9c35a9d5e0fa75ab4009bcaf1c9f341dd957a5f12` |
+
+## Dashboard tour recovery
+
+On QA parent 83688fd2, the [dashboard tour](../components/tutorial/FirstLoginTour.tsx) could remain on Loading or Saving indefinitely. All ten [recovery cases](../tests/unit/tutorial/tour-recovery.test.tsx) failed before the fix. The client now applies the existing 120-second setup limit to the response and its body. It cancels on unmount and rejects missing or malformed identity, duplicate markers and markers outside the returned role. After an uncertain write, “Reload my tour” requests the current server snapshot without repeating the update. A timeout cannot establish whether the write committed.
+
+Run `npm test -- tests/unit/tutorial/tutorial.test.tsx tests/unit/tutorial/tour-recovery.test.tsx --maxWorkers=1`. The isolated run passed 30/30 with simulated requests and storage. The existing tests exercised real GET and PATCH handlers against a fake database for all 15 public roles. The 21 linked page sources were present for existence checks only. No hosted account, real database or browser was used. The first lint pass flagged synchronous state handling in the effect. The correction keeps the saving state in the checkbox handler and handles the response asynchronously.
+
+| Local log | SHA-256 |
+| --- | --- |
+| Before, recovery cases | `bf94427e87519ca3930be63708dbf3f2c9b875e0de03d7347de0653b693f0bc0` |
+| After, both files | `0b0ebed064b287d5b77b40456ed67b14dab89b287de3cf924c88b3ef8971136d` |
