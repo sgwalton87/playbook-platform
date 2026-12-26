@@ -34,7 +34,7 @@ const result = (changes: Record<string, unknown> = {}) => ({ data: {
 }, error: null });
 function setup(role = "scholar", id = "fixture") {
   api.getUser.mockResolvedValue({ data: { user: { id: "fixture" } } });
-  api.single.mockResolvedValue({ data: { id, role, onboarding_data: { community_safety_agreed: true } } });
+  api.single.mockResolvedValue({ data: { id, role, is_active: true, onboarding_data: { community_safety_agreed: true } } });
   api.rpc.mockResolvedValue(result({ role }));
 }
 beforeEach(() => { setup(); });
@@ -213,7 +213,7 @@ it("offers a fresh read after opening a hidden page without fetching in the back
   } finally { hidden.mockRestore(); }
 });
 
-const baseline = { data: { onboarding_data: { community_safety_agreed: true } } };
+const baseline = { data: { id: "fixture", role: "scholar", is_active: true, onboarding_data: { community_safety_agreed: true } } };
 const saveButton = () => screen.getByRole("button", { name: "Save & verify now" });
 const agreements = () => screen.getByRole("button", { name: "My Agreements" });
 const school = () => document.getElementById("school") as HTMLInputElement;
@@ -223,8 +223,8 @@ async function editSchool() {
   await screen.findByRole("button", { name: "My Agreements" });
   changeSchool("First fixture school");
 }
-function verified(index: number, revision: string) {
-  return { data: { ...api.rpc.mock.calls[index][1].patch, editor_revision: revision, id: "fixture" } };
+function verified(index: number, revision: string, role = "scholar") {
+  return { data: { ...api.rpc.mock.calls[index][1].patch, editor_revision: revision, id: "fixture", role, is_active: true } };
 }
 
 it("keeps edits typed during verification and uses the confirmed revision for the next save", async () => {
@@ -358,14 +358,14 @@ it.each(["SIGNED_OUT", "SIGNED_IN"])("clears private edits and stops a pending s
 it("protects the athlete's newer team during save and clears it on account change", async () => {
   setup("scholar-athlete");
   const late = Promise.withResolvers<unknown>();
-  api.maybeSingle.mockResolvedValueOnce(baseline).mockReturnValueOnce(late.promise);
+  api.maybeSingle.mockResolvedValueOnce({data:{...baseline.data,role:"scholar-athlete"}}).mockReturnValueOnce(late.promise);
   api.rpc.mockResolvedValueOnce({ data: { saved: true, revision: "rev1" } });
   render(<AthletePage />);
   const team = await screen.findByLabelText("Current team / club", { exact: true });
   fireEvent.change(team, { target: { value: "First fixture team" } });
   await act(async () => { fireEvent.click(saveButton()); });
   fireEvent.change(team, { target: { value: "Second fixture team" } });
-  await act(async () => late.resolve(verified(0, "rev1")));
+  await act(async () => late.resolve(verified(0, "rev1", "scholar-athlete")));
   expect(screen.getByDisplayValue("Second fixture team")).toBeTruthy();
   expect(saveButton()).toHaveProperty("disabled", false);
   expect(screen.queryByRole("button", { name: "My Agreements" })).toBeNull();
@@ -384,4 +384,70 @@ it("ignores a delayed profile read after the account changes", async () => {
   expect(screen.queryByDisplayValue("Former school")).toBeNull();
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   expect(api.rpc).not.toHaveBeenCalled();
+});
+
+it.each([
+  { is_active: false }, { is_active: null }, { is_active: undefined },
+  { role:"admin", profile_mode:"scholar" }, { role:"founder", profile_mode:"scholar" },
+  { role:"constructor" },
+])("withholds profile and agreements before opening an unavailable account %j",async change=>{
+  api.single.mockResolvedValueOnce({data:{...baseline.data,...change}});
+  await act(async()=>{render(<RolePage/>);});
+  expect(screen.queryByRole("button",{name:"My Agreements"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Save & verify now"})).toBeNull();
+  expect(screen.getByRole("button",{name:"Try again"})).toBeTruthy();
+  expect(api.rpc).not.toHaveBeenCalled();
+});
+
+it.each(["before","after"])("clears answers when access changes %s submission", async phase=>{
+  await editSchool();
+  const changed={data:{...baseline.data,role:"mentor"}};
+  if(phase==="before") api.maybeSingle.mockResolvedValueOnce(changed);
+  else {
+    api.maybeSingle.mockResolvedValueOnce(baseline).mockImplementationOnce(async()=>verified(0,"rev1","mentor"));
+    api.rpc.mockResolvedValueOnce({data:{saved:true, revision:"rev1"}});
+  }
+  await act(async()=>{fireEvent.click(saveButton());});
+  expect(api.rpc).toHaveBeenCalledTimes(phase==="before"?0:1);
+  expect(screen.queryByDisplayValue("First fixture school")).toBeNull();
+  expect(screen.queryByText(/Saved and verified/)).toBeNull();
+  expect(screen.queryByRole("button",{name:"My Agreements"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
+  await screen.findByRole("button",{name:"My Agreements"});
+  expect(api.rpc).toHaveBeenCalledTimes(phase==="before"?0:1);
+});
+
+it.each([
+  {data:null,error:null}, {data:null,error:{code:"42501"}},
+  {data:{...baseline.data,id:"other"}}, {data:{...baseline.data,is_active:false}},
+  {data:{...baseline.data,role:"admin",profile_mode:"scholar"}}
+])("drops private edits after a failed account check %j",async response=>{
+  await editSchool();
+  api.maybeSingle.mockResolvedValueOnce(response);
+  await act(async()=>{fireEvent.click(saveButton());});
+  expect(api.rpc).not.toHaveBeenCalled();
+  expect(screen.queryByDisplayValue("First fixture school")).toBeNull();
+  expect(screen.getByRole("button",{name:"Try again"})).toBeTruthy();
+});
+
+it("protects the athlete editor when an active account becomes inactive",async()=>{
+  setup("scholar-athlete");
+  render(<AthletePage/>);
+  fireEvent.change(await screen.findByLabelText("Current team / club",{exact:true}),{target:{value:"Team fixture"}});
+  api.maybeSingle.mockResolvedValueOnce({data:{...baseline.data,role:"scholar-athlete",is_active:false}});
+  await act(async()=>{fireEvent.click(saveButton());});
+  expect(api.rpc).not.toHaveBeenCalled();
+  expect(screen.queryByDisplayValue("Team fixture")).toBeNull();
+});
+
+it.each([{code:"42501"},{status:401},{status:403}])("clears the editor when the database denies the write after a valid read %j",async denial=>{
+  await editSchool();
+  api.maybeSingle.mockResolvedValueOnce(baseline);
+  api.rpc.mockResolvedValueOnce({data:null,status:denial.status,error:{code:denial.code,message:"private detail"}});
+  await act(async()=>{fireEvent.click(saveButton());});
+  expect(screen.queryByDisplayValue("First fixture school")).toBeNull();
+  expect(screen.queryByText("private detail")).toBeNull();
+  expect(screen.getByRole("button",{name:"Try again"})).toBeTruthy();
+  expect(api.rpc).toHaveBeenCalledTimes(1);
+  expect(api.maybeSingle).toHaveBeenCalledTimes(1);
 });

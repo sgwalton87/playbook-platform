@@ -41,3 +41,11 @@ A missing or uncertain response, including a response body that stalls for two m
 The [component cases](../tests/unit/profile/my-agreements.test.tsx) use mocked identity and database calls. The [disposable database case](../tests/unit/profile/my-agreements-db.test.ts) runs the safety migration against minimal synthetic tables, a fixed identity and a canonical-role stub. It tests school change, stale receipts, re-signing, withdrawal and event retention. It does not establish hosted enforcement.
 
 Age and guardian requirements, institution-specific terms, licensing, upload consent, historical receipt exports and global enforcement after withdrawal still require separate evidence. No policy publication, approval, or commercial activation is included.
+
+## Access changes during editing · December 26, 2026
+
+Profile Engineering and the Permissions owner maintain the [shared editor](../components/profile/RoleProfileEditor.tsx). Initial load, the read before a save and the read after a save require the signed-in owner, an explicitly active account and the same supported public pathway. A platform operator cannot use a public profile mode here. Losing access clears answers, pending retry state and the agreement panel. Check the account again to load the current saved profile. A transient read failure still permits a manual retry. [Save command](../lib/onboarding/profileCommand.ts) permission denials never display backend details. The client cannot cancel an already submitted write.
+
+On QA parent 42b18941 all 14 new targeted cases failed (58 excluded). An initial 76 local checks passed but TypeScript rejected unguarded access to the RPC error code. After narrowing the error and adding HTTP permission cases, 78/78 passed in [profile and agreement tests](../tests/unit/profile/my-agreements.test.tsx) and [athlete editor tests](../tests/unit/onboarding/athlete-abroad-profile-fields.test.tsx). Types and diff passed, one prior profile image warning. Synthetic responses only. Database enforcement, actual browser sessions, locked build and hosted proof remain open.
+
+Local SHA-256 logs · initial `d4832b803be54866b49ec78e71fa09debe5049a56ef93e368e2546aa7989288d` · final `28534b241f93bf7a9eaeee29df6d0cb3c61df0e4cdafdf0702c5b4ce982d53b4`.

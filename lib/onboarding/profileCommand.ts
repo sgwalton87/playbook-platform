@@ -9,10 +9,13 @@ export function prepareEdit(previous: PendingEdit | null, owner:string, revision
   const key=retry ? previous.key : crypto.randomUUID();
   return {pending:{signature,key},retry,submit:async()=>{
     try {
-      const {data:result,error}=await supabase.rpc("confirm_profile_changes",{
+      const {data:result,error,status}=await supabase.rpc("confirm_profile_changes",{
         owner_id:owner,expected_revision:revision,retry_key:key,editor,patch,consent:true,
       });
       const data:unknown=result;
+      if (status === 401 || status === 403 || (error && "code" in error && error.code === "42501")) {
+        return {data:null,error:{denied:true,message:"Check your profile access."}};
+      }
       if (error || !data || typeof data!=="object" || !("saved" in data) || !("revision" in data) || data.saved!==true || !(data.revision===null || typeof data.revision==="string")) {
         return {data:null,error:{message:error?.message==="Profile changed" || error?.message==="Conflicting retry"
           ? "Your profile was updated elsewhere. Reload before saving."

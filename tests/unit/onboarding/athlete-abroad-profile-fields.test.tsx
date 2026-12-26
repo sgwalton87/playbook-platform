@@ -11,7 +11,7 @@ beforeEach(() => {
   role = "athlete-abroad";
   from.mockImplementation(() => {
     const chain = { select: () => chain, eq: () => chain, single: async () => ({ data: {
-      id: "fixture-owner", role, profile_mode: role, first_name: "Fixture", last_name: "Owner",
+      id: "fixture-owner", is_active: true, role, profile_mode: role, first_name: "Fixture", last_name: "Owner",
       onboarding_data: { first_name: "Fixture", primary_sport: "Basketball", position: "Point Guard", current_team: "Saved Club", target_major: "Biology" },
     }, error: null }) };
     return chain;

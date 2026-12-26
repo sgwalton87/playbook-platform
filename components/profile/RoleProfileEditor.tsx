@@ -5,6 +5,7 @@ import { stableProfileSnapshot } from "@/lib/onboarding/stableSnapshot";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
 import MyAgreements from "@/components/profile/MyAgreements";
 import SportPositionField from "@/components/profile/SportPositionField";
 import AuthorizedAdminAccess from "@/components/profile/AuthorizedAdminAccess";
@@ -31,6 +32,18 @@ type SavedProfile = {
 const shell: React.CSSProperties = { minHeight: "100vh", background: "linear-gradient(160deg, #06172d 0%, #102d50 220px, #f5f7fc 220px)", padding: "clamp(16px, 4vw, 32px) 16px 140px", color: "#0f172a", fontFamily: "\'Hanken Grotesk\', system-ui, sans-serif" };
 const inputStyle: React.CSSProperties = { width: "100%", padding: "13px 14px", borderRadius: 12, border: "1px solid #cbd5e1", background: "#fff", color: "#0f172a", fontSize: 16, boxSizing: "border-box" };
 const labelStyle: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 700, marginBottom: 8 };
+
+type ProfileAccess = { id: string; role: string | null; profile_mode: string | null; is_active: boolean | null };
+
+function editorRole(row: ProfileAccess | null, owner: string): PlaybookRole | null {
+  if (!row || row.id !== owner || row.is_active !== true || isPlatformOperatorRole(row.role)) return null;
+  const raw = row.profile_mode ?? row.role;
+  if (typeof raw !== "string") return null;
+  try {
+    const role = requirePlaybookRole(raw);
+    return Object.hasOwn(PLAYBOOK_ROLES, role) ? role : null;
+  } catch { return null; }
+}
 
 const PROFILE_TIMEOUT_MS = 120_000;
 
@@ -87,13 +100,12 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
       if (owner && owner !== auth.user.id) { accountChanged(); return; }
       owner = auth.user.id;
       const { data: p, error } = await supabase.from("profiles")
-        .select("id,editor_revision,role,profile_mode,first_name,last_name,full_name,bio,onboarding_data")
+        .select("id,editor_revision,role,profile_mode,is_active,first_name,last_name,full_name,bio,onboarding_data")
         .eq("id", auth.user.id).single();
       if (!active) return;
       if (error || !p || p.id !== auth.user.id) { failedRead(); return; }
-      let canonical: PlaybookRole;
-      try { canonical = requirePlaybookRole(p.profile_mode || p.role); }
-      catch { setNotice("Your registered pathway needs verification. Please contact Playbook support."); setPending(false); return; }
+      const canonical = editorRole(p, auth.user.id);
+      if (!canonical) { failedRead(); return; }
       const record = p as SavedProfile;
       const saved = record.onboarding_data && typeof record.onboarding_data === "object" && !Array.isArray(record.onboarding_data)
         ? record.onboarding_data : {};
@@ -138,6 +150,17 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
     setDirty(true);
     setAnswers(previous => ({ ...previous, [key]: value }));
   };
+
+  function accessChanged() {
+    activeSave.current = null;
+    pendingEdit.current = null;
+    setSaving(false);
+    setDirty(false);
+    setAnswers({});
+    setRole(null);
+    setProfile(null);
+    setNotice("Your profile access changed. Check your account again to see the latest saved answers.");
+  }
 
   async function save() {
     if (!profile || !role || saving || activeSave.current) return;
@@ -210,8 +233,12 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
       onboarding_data: updatedAnswers,
     });
     const { data: latest, error: freshnessError } = await supabase.from("profiles")
-      .select("onboarding_data").eq("id", profile.id).maybeSingle();
+      .select("id,role,profile_mode,is_active,onboarding_data").eq("id", profile.id).maybeSingle();
     if (activeSave.current !== attempt) return;
+    if (freshnessError?.code === "42501" || (!freshnessError && editorRole(latest, profile.id) !== role)) {
+      accessChanged();
+      return;
+    }
     if (freshnessError || !latest) {
       setNotice("Unable to check for newer changes. Please reload before saving.");
       return;
@@ -224,12 +251,17 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
     pendingEdit.current = edit.pending;
     const { data, error } = await edit.submit();
     if (activeSave.current !== attempt) return;
+    if (error && "denied" in error && error.denied) { accessChanged(); return; }
     if (error || !data) { setNotice(error?.message ?? "Changes could not be saved. Please try again."); return; }
     // A successful UPDATE request alone does not certify durable persistence.
     // Read the owner-scoped row back before showing the green saved message.
     const { data: persisted, error: verifyError } = await supabase.from("profiles")
-      .select("onboarding_data,editor_revision,first_name,last_name,full_name").eq("id", profile.id).maybeSingle();
+      .select("id,role,profile_mode,is_active,onboarding_data,editor_revision,first_name,last_name,full_name").eq("id", profile.id).maybeSingle();
     if (activeSave.current !== attempt) return;
+    if (verifyError?.code === "42501" || (!verifyError && editorRole(persisted, profile.id) !== role)) {
+      accessChanged();
+      return;
+    }
     if (verifyError || !persisted || persisted.editor_revision !== data.revision ||
         stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(updatedAnswers) ||
         (persisted.first_name ?? "") !== firstName ||
