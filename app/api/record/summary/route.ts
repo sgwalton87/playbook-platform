@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/supabase/server";
-import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { requireLearnerAuthority, type LearnerRole } from "@/lib/auth/learner-authority";
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const reply = (status: number, data: object = {}) =>
@@ -9,8 +9,10 @@ async function handle(request: Request, write: boolean) {
   const { user, supabase } = await requireUser();
   if (!user) return reply(401);
   if (request.headers.get("x-record-owner") !== user.id) return reply(403);
+  const eligibility = {requireOnboarding:true, requireActiveOwner:true};
+  let pathway: LearnerRole;
   try {
-    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    pathway = await requireLearnerAuthority(supabase, user.id, eligibility);
   } catch {
     return reply(403);
   }
@@ -19,7 +21,8 @@ async function handle(request: Request, write: boolean) {
     if (error?.code === "42501") return reply(403);
     if (error || !Array.isArray(data)) return reply(503);
     try {
-      await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+      const confirmed = await requireLearnerAuthority(supabase, user.id, eligibility);
+      if (confirmed !== pathway) return reply(403);
     } catch {
       return reply(403);
     }

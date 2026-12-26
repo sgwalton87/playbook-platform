@@ -519,3 +519,11 @@ Guidance Engineering owns the [Compass panel](../app/compass/page.tsx). The [lay
 On 3e24dc62 the first five [panel tests](../tests/unit/compass/academic-panel.test.tsx) had four failures. Final 13/13 simulated and engine checks passed across the panel, Record refresh and Compass core. Changed-file lint, isolated TypeScript and diff checks passed. The standalone browser fixture now supplies the checked owner. It was not run because Chromium is missing. No hosted, connected, locked build or acceptance claim.
 
 Local SHA-256 logs · initial `4be8395abaef010841378ae04e1b73d047c9dc4f31e41b34f96307f4f3a98a33` · final `708dce0d544e144e0bfbae25910c0b022f5d993617e5c1b80557a09c67f8d480`.
+
+## Record summary access · December 26, 2026
+
+Records Engineering owns the [summary API](../app/api/record/summary/route.ts). It requests an active owner check from [learner authority](../lib/auth/learner-authority.ts) before reading or submitting a correction. The persisted profile must match the signed-in owner. A platform operator cannot use a learner mode. Recheck the same learner pathway before returning the summary. The database remains responsible for authorization at commit time.
+
+On ba950da4 nine [API checks](../tests/unit/application-workspace/record-summary-api.test.ts) failed and five passed. The intermediate implementation passed the tests but TypeScript rejected a conditional select string. Separate typed selectors passed 14/14 with simulated authentication and database responses, changed-file lint, isolated types and diff checks. No live correction, hosted validation or gate credit.
+
+Local SHA-256 logs · initial `951bc1d076ded02d08d5dab4d03d6bd186e7e4f80c1b8151a341516690e15902` · type failure `ae80d5b06abc920d0b9d7a6be8296ccd8be601758df0c41ce3bc15ff63b38254` · final `52204573bdb7d0d96cc44df9f114e8b8e327c5ce1fa50fd9fcd6b1b531268316`.
