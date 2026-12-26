@@ -781,3 +781,12 @@ Local Vitest checks using --no-file-parallelism
 - 104/104 passed after changes. Log SHA-256 563665cba99e149acaef411cedbd2f807539f4766eb27c7ad57600d792792ec5
 
 Targeted lint and isolated TypeScript passed. Simulated authentication and browser behavior. T04 needs connected proof against an approved isolated revision. No provider call, mail delivery or release.
+
+### 2026-12-26 · T04 two-window session exercise · Auth owner
+
+The offline exercise bundles the actual SessionGuard, timeout rules and styles with synthetic Auth. Use `node scripts/qa/launch/isolated/session-browser.mjs` with Playwright Chromium or CHROMIUM_PATH. It uses an intercepted .invalid origin and no provider credentials. Clock and history transitions are simulated. Browser mode checks two tabs, warning layout, extension, expiry and a failed global and local sign-out at three viewport widths.
+
+- Chromium launch failed before assertions because the installed wrapper could not find its executable. No browser or mobile pass. Log SHA-256 44d6e343070de2c255255a351db4e4752bbe182c0dd4ade7354df4eba4e7840d
+- Explicit `--dom` mode passed one local two-window simulation. This uses synthetic storage delivery, focus and clock changes. It does not verify native tab scheduling, cookies or layout. Log SHA-256 58d2f4f38fe5dfa56570a3af324851667bdd8305e25ea1daa9644322ac33d9d3
+
+Node syntax, bundling and targeted ESLint passed. Keep connected T04 on hold until the approved isolated target, real browser, provider controls and independent evidence are verified.
