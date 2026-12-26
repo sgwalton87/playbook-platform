@@ -1,4 +1,5 @@
 "use client";
+import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
 import { useRef } from "react";
 import { prepareEdit, type PendingEdit } from "@/lib/onboarding/profileCommand";
 import { stableProfileSnapshot } from "@/lib/onboarding/stableSnapshot";
@@ -37,7 +38,28 @@ const inp:React.CSSProperties={width:"100%",background:T.surface,border:`1.5px s
 const sel:React.CSSProperties={...inp,cursor:"pointer",appearance:"none" as const};
 const lbl:React.CSSProperties={fontFamily:"'Space Mono',monospace",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase" as const,color:T.muted,display:"block",marginBottom:5};
 
+type AccessRow = { id: string; role: string | null; profile_mode: string | null; is_active: boolean | null };
+
+function profilePathway(row: AccessRow, owner: string) {
+  if (!owner || row.id !== owner || row.is_active !== true || isPlatformOperatorRole(row.role)) return null;
+  try {
+    return requirePlaybookRole(row.profile_mode ?? row.role);
+  } catch {
+    return null;
+  }
+}
+
 export default function AdvancedScholarProfilePage() {
+  const [closed, setClosed] = useState(false);
+  // Unmount all private field state even if the redirect is delayed.
+  if (closed) return <p role="alert">Your profile is closed. <a href="/login">Check your account</a></p>;
+  return <AdvancedEditor close={setClosed}/>;
+}
+
+function AdvancedEditor({close}: {close: (closed: boolean) => void}) {
+  const current = useRef(false);
+  const busy = useRef(false);
+  const [pathway, setPathway] = useState<"scholar" | "scholar-athlete" | null>(null);
   const router = useRouter();
   const pendingEdit = useRef<PendingEdit | null>(null);
   const [profile, setProfile] = useState<LegacyValue>(null);
@@ -113,23 +135,36 @@ export default function AdvancedScholarProfilePage() {
   const [iep, setIep] = useState(false);
 
   useEffect(()=>{
-    (async()=>{
-      const{data:u}=await supabase.auth.getUser();
-      if(!u.user){router.replace("/login");return;}
-      const{data:p}=await supabase.from("profiles").select("*").eq("id",u.user.id).single();
-      if(!p){router.replace("/start");return;}
-      // A Scholar-only legacy editor must never be shown to Family or
-      // institutional accounts. Route them to their own onboarding-derived form.
-      try {
-        const profileRole = requirePlaybookRole(p.profile_mode || p.role);
-        if (profileRole !== "scholar" && profileRole !== "scholar-athlete") {
-          router.replace("/profile/role");
-          return;
-        }
-      } catch {
-        router.replace("/login?error=role_mismatch");
+    let active = true;
+    let owner: string | undefined;
+    const leave = (destination: string) => {
+      if (!active) return;
+      active = current.current = false;
+      pendingEdit.current = null;
+      close(true);
+      router.replace(destination);
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "SIGNED_OUT" || (owner && session?.user.id !== owner)) {
+        leave("/login");
         return;
       }
+      owner = session?.user.id;
+    });
+    (async()=>{
+      const {data:u, error:authError}=await supabase.auth.getUser();
+      if (!active) return;
+      if (authError || !u.user || (owner && owner !== u.user.id)) return leave("/login");
+      owner = u.user.id;
+      const {data:p, error}=await supabase.from("profiles").select("*").eq("id",owner).single();
+      if (!active) return;
+      if (error || !p) return leave(error?.code === "PGRST116" || !error ? "/start" : "/login");
+      const role = profilePathway(p, owner);
+      if (!role) return leave("/login?error=role_mismatch");
+      if (role !== "scholar" && role !== "scholar-athlete") return leave("/profile/role");
+      setPathway(role);
+      current.current = true;
       const visibleProfile = hydrateProfileFromOnboarding(p);
       setProfile(visibleProfile);
       setFirstName(visibleProfile.first_name||""); setLastName(visibleProfile.last_name||""); setBio(visibleProfile.bio||""); setAvatarUrl(visibleProfile.avatar_url||""); setGender(visibleProfile.gender||""); setDob(visibleProfile.date_of_birth||""); setFavoriteQuote(visibleProfile.favorite_quote||"");
@@ -144,40 +179,97 @@ export default function AdvancedScholarProfilePage() {
       setPillars(visibleProfile.pillars||[]);
       setRace(visibleProfile.race||""); setHouseholdIncome(visibleProfile.household_income||""); setFirstGen(visibleProfile.first_generation||false); setFreeLunch(visibleProfile.free_reduced_lunch||false); setMigrant(visibleProfile.migrant_student||false); setFosterYouth(visibleProfile.foster_youth||false); setUnhoused(visibleProfile.unhoused||false); setIep(visibleProfile.has_iep||false);
       setLoading(false);
-    })();
-  },[router]);
+    })().catch(()=>leave("/login"));
+    return () => {
+      active = current.current = false;
+      pendingEdit.current = null;
+      subscription.unsubscribe();
+    };
+  },[router,close]);
+
+  function revokeAccess() {
+    if (!current.current) return;
+    current.current = false;
+    pendingEdit.current = null;
+    close(true);
+    router.replace("/login?error=role_mismatch");
+  }
+
+  async function readCurrentProfile() {
+    const {data, error} = await supabase.auth.getUser();
+    if (!current.current) return null;
+    if (error || data.user?.id !== profile.id) {
+      revokeAccess();
+      return null;
+    }
+    const result = await supabase.from("profiles")
+      .select("id,role,profile_mode,is_active,onboarding_data,editor_revision").eq("id",profile.id).maybeSingle();
+    if (!current.current) return null;
+    if (result.status === 401 || result.status === 403 || result.error?.code === "42501") {
+      revokeAccess();
+      return null;
+    }
+    if (result.error) throw new Error("Profile check failed");
+    if (!result.data || profilePathway(result.data,profile.id) !== pathway) {
+      revokeAccess();
+      return null;
+    }
+    return result.data;
+  }
 
   const uploadAvatar = async (file: File) => {
-    if(!profile?.id || saving)return;
+    if(!profile?.id || !current.current || busy.current)return;
+    busy.current = true;
     setUploading(true);
     setSaveError(null);
     try {
+      if (!await readCurrentProfile() || !current.current) return;
       const ext=file.name.split(".").pop();
       const path=`${profile.id}/avatar.${ext}`;
       const{error}=await supabase.storage.from("avatars").upload(path,file,{upsert:true});
-      if(error) throw new Error(error.message);
-      const{data}=supabase.storage.from("avatars").getPublicUrl(path);
-      const { data: updated, error: profileError } = await supabase
-        .from("profiles")
-        .update({avatar_url:data.publicUrl})
-        .eq("id",profile.id)
-        .select("id")
-        .maybeSingle();
-      if(profileError || !updated) throw new Error(profileError?.message || "Your profile photo could not be linked to your profile.");
+      if (error) throw new Error("Upload failed");
+      if (!current.current) return;
+      const verified = await readCurrentProfile();
+      if (!verified || !current.current) return;
+      const {data}=supabase.storage.from("avatars").getPublicUrl(path);
+      // Keep the last observed access conditions on the update itself.
+      let query = supabase.from("profiles").update({avatar_url:data.publicUrl})
+        .eq("id",profile.id).eq("is_active",true);
+      for (const key of ["role","profile_mode"] as const) {
+        query = verified[key] == null ? query.is(key,null) : query.eq(key,verified[key]);
+      }
+      const { data: updated, error: profileError, status } = await query.select("id").maybeSingle();
+      if (!current.current) return;
+      if (status === 401 || status === 403 || profileError?.code === "42501" ||
+          (!profileError && updated?.id !== profile.id)) return revokeAccess();
+      if (profileError) throw new Error("Profile link failed");
       setAvatarUrl(data.publicUrl);
       setProfile((prev: LegacyValue) => ({ ...prev, avatar_url: data.publicUrl }));
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Your profile photo could not be saved.");
+    } catch {
+      if (current.current) setSaveError("Your profile photo could not be confirmed. Check your profile before trying again.");
     } finally {
-      setUploading(false);
+      busy.current = false;
+      if (current.current) setUploading(false);
     }
   };
 
   const save = async () => {
-    if(!profile?.id || saving)return;
+    if(!profile?.id || !current.current || busy.current)return;
+    busy.current = true;
     setSaving(true);
     setSaved(false);
     setSaveError(null);
+    try {
+      await saveChanges();
+    } catch {
+      if (current.current) setSaveError("Unable to check your saved profile. Check your connection and try again.");
+    } finally {
+      busy.current = false;
+      if (current.current) setSaving(false);
+    }
+  };
+
+  async function saveChanges() {
     const profileUpdates = {
       first_name:firstName,last_name:lastName,full_name:`${firstName} ${lastName}`.trim(),bio,gender,date_of_birth:dob||null,favorite_quote:favoriteQuote||null,
       school,grade,school_district:district,grad_year:gradYear?Number(gradYear):null,weighted_gpa:weightedGpa||null,unweighted_gpa:unweightedGpa||null,city,zip_code:zipCode,english_language_learner:ell,dream_school:dreamSchool||null,sat_score:satScore||null,act_score:actScore||null,intended_major:intendedMajor||null,
@@ -195,29 +287,23 @@ export default function AdvancedScholarProfilePage() {
       ...profileUpdates,
       onboarding_data: mergedOnboarding,
     });
-    const { data: latest, error: freshnessError } = await supabase.from("profiles")
-      .select("onboarding_data").eq("id", profile.id).maybeSingle();
-    if (freshnessError || !latest) {
-      setSaving(false);
-      setSaveError("Unable to check for newer changes. Reload before saving.");
-      return;
-    }
+    const latest = await readCurrentProfile();
+    if (!latest || !current.current) return;
     if (!edit.retry && stableProfileSnapshot(latest.onboarding_data) !== stableProfileSnapshot(profile.onboarding_data)) {
-      setSaving(false);
       setSaveError("Your profile was updated elsewhere. Reload to review those changes before saving.");
       return;
     }
     pendingEdit.current = edit.pending;
     const { data: updated, error } = await edit.submit();
+    if (!current.current) return;
+    if (error && "denied" in error && error.denied) return revokeAccess();
     if(error || !updated){
-      setSaving(false);
       setSaveError(error?.message || "Your profile changes could not be saved.");
       return;
     }
-    const { data: persisted, error: verifyError } = await supabase.from("profiles")
-      .select("onboarding_data,editor_revision").eq("id",profile.id).maybeSingle();
-    setSaving(false);
-    if(verifyError || !persisted || persisted.editor_revision !== updated.revision || stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(mergedOnboarding)){
+    const persisted = await readCurrentProfile();
+    if (!persisted || !current.current) return;
+    if(persisted.editor_revision !== updated.revision || stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(mergedOnboarding)){
       setSaveError("The save could not be verified against your Playbook record. Please reload and check before leaving.");
       return;
     }
@@ -228,7 +314,7 @@ export default function AdvancedScholarProfilePage() {
 
   if(loading)return<><div style={{padding:40,fontFamily:"'Space Mono',monospace",fontSize:12,color:T.faint}}>Loading profile...</div></>;
 
-  const isAthlete=(profile?.profile_mode ?? profile?.role)==="scholar-athlete";
+  const isAthlete=pathway==="scholar-athlete";
 
   const SECTIONS=[
     {key:"personal",label:"Personal",icon:"👤"},
@@ -258,7 +344,7 @@ export default function AdvancedScholarProfilePage() {
           </div>
           <div style={{display:"flex",gap:10,alignItems:"center"}}>
             {saved&&<span style={{fontFamily:T.mono,fontSize:11,color:T.green,fontWeight:700}}>✓ Saved!</span>}
-            <button onClick={save} disabled={saving} style={{fontFamily:T.mono,fontSize:11,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",background:saving?T.line:T.orange,color:saving?T.muted:"#fff",border:"none",borderRadius:12,padding:"12px 22px",cursor:saving?"default":"pointer"}}>
+            <button onClick={save} disabled={saving || uploading} style={{fontFamily:T.mono,fontSize:11,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",background:saving?T.line:T.orange,color:saving?T.muted:"#fff",border:"none",borderRadius:12,padding:"12px 22px",cursor:saving?"default":"pointer"}}>
               {saving?"Saving...":"Save changes →"}
             </button>
           </div>
@@ -289,7 +375,7 @@ export default function AdvancedScholarProfilePage() {
                 <div style={{fontFamily:T.mono,fontSize:10,color:T.muted,marginBottom:12}}>@{profile?.username||"no username"} · {profile?.role}</div>
                 <label style={{fontFamily:T.mono,fontSize:10,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",background:T.navy,color:"#fff",borderRadius:999,padding:"9px 18px",cursor:"pointer",display:"inline-block"}}>
                   {uploading?"Uploading...":"Change photo"}
-                  <input type="file" accept="image/*" onChange={e=>e.target.files?.[0]&&uploadAvatar(e.target.files[0])} style={{display:"none"}} disabled={uploading}/>
+                  <input type="file" accept="image/*" onChange={e=>e.target.files?.[0]&&uploadAvatar(e.target.files[0])} style={{display:"none"}} disabled={saving || uploading}/>
                 </label>
               </div>
             </div>
@@ -581,7 +667,7 @@ export default function AdvancedScholarProfilePage() {
         <div style={{display:"flex",justifyContent:"flex-end",gap:10,alignItems:"center",paddingTop:16,flexWrap:"wrap"}}>
           {saveError&&<span role="alert" aria-live="assertive" style={{fontFamily:T.mono,fontSize:11,color:"#B91C1C",fontWeight:700,maxWidth:520}}>{saveError}</span>}
           {saved&&<span role="status" aria-live="polite" style={{fontFamily:T.mono,fontSize:11,color:T.green,fontWeight:700}}>✓ All changes saved!</span>}
-          <button onClick={save} disabled={saving} style={{fontFamily:T.mono,fontSize:11,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",background:saving?T.line:T.orange,color:saving?T.muted:"#fff",border:"none",borderRadius:12,padding:"13px 24px",cursor:saving?"default":"pointer"}}>
+          <button onClick={save} disabled={saving || uploading} style={{fontFamily:T.mono,fontSize:11,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",background:saving?T.line:T.orange,color:saving?T.muted:"#fff",border:"none",borderRadius:12,padding:"13px 24px",cursor:saving?"default":"pointer"}}>
             {saving?"Saving...":"Save changes →"}
           </button>
         </div>

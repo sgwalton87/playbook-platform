@@ -49,3 +49,11 @@ Profile Engineering and the Permissions owner maintain the [shared editor](../co
 On QA parent 42b18941 all 14 new targeted cases failed (58 excluded). An initial 76 local checks passed but TypeScript rejected unguarded access to the RPC error code. After narrowing the error and adding HTTP permission cases, 78/78 passed in [profile and agreement tests](../tests/unit/profile/my-agreements.test.tsx) and [athlete editor tests](../tests/unit/onboarding/athlete-abroad-profile-fields.test.tsx). Types and diff passed, one prior profile image warning. Synthetic responses only. Database enforcement, actual browser sessions, locked build and hosted proof remain open.
 
 Local SHA-256 logs · initial `d4832b803be54866b49ec78e71fa09debe5049a56ef93e368e2546aa7989288d` · final `28534b241f93bf7a9eaeee29df6d0cb3c61df0e4cdafdf0702c5b4ce982d53b4`.
+
+## Advanced Scholar access · December 26, 2026
+
+Profile Engineering and the Permissions owner maintain the [advanced editor](../app/profile/advanced/page.tsx). Only the active owner on the Scholar or Scholar Athlete pathway can load the form. A session change unmounts private fields. The editor checks the account and pathway again before saving and before showing success. Photo uploads and profile edits run one at a time. The photo link also requires the active flag and matching role and profile mode on the update. Access loss cannot undo a submitted edit or an upload already received by storage. Storage policies and hosted enforcement still require independent verification.
+
+On QA parent 472e7216, 14 of 17 [simulated editor checks](../tests/unit/profile/advanced-access.test.tsx) failed. An intermediate 17/17 passed but lint rejected a ref read while rendering. The final state-based implementation passed 20/20 with synthetic auth, profile and storage responses. Changed-file lint, isolated TypeScript and diff checks passed. No provider traffic, real browser, locked build or connected acceptance is claimed.
+
+Local SHA-256 logs · initial `3df7e8d1bce99f232905d460e9ce05b74d2e8434c05ca2ba5f343d5d8e8a48de` · intermediate lint `34602b249df60e6a9add3b47030878dd99a4c3027d2dbb4697bfcd0414e75b38` · final `15dd19b8acdd6bd36e2a0a4e30584710a77233c73e52a3a2e033d6c23c16d6b0`.
