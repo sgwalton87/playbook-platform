@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import CommunitySafetyAgreement from "@/components/trust/CommunitySafetyAgreement";
-import { safetyChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
+import { confirmOnboardingChoice, safetyChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
 import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -23,7 +23,7 @@ export default function MyAgreements({ owner, role, locked }: Account & { locked
     <p style={{ margin: "8px 0 0" }}>{locked
       ? "Save your profile changes before checking your agreement."
       : "Review the community safety agreement and your latest decision."}</p>
-    {open && !locked && <SafetyReceipt owner={owner} role={role} />}
+    {open && !locked && <SafetyReceipt key={JSON.stringify([owner, role])} owner={owner} role={role} />}
   </section>;
 }
 
@@ -96,13 +96,10 @@ function SafetyReceipt({ owner, role }: Account) {
     submitting.current = true;
     setBusy(true);
     try {
-      const saved = await safetyChoice(supabase, owner, role, choice, current.receipt);
-      if (epoch.current !== ticket) return;
-      const confirmed = await safetyChoice(supabase, owner, role);
-      if (epoch.current !== ticket) return;
-      if (confirmed.decision !== choice || confirmed.receipt !== saved.receipt ||
-          confirmed.at !== saved.at) throw new Error();
-      setCurrent(confirmed);
+      if (current.owner !== owner || current.role !== role) throw new Error("Session changed.");
+      const confirmed = await confirmOnboardingChoice(supabase, current, choice,
+        () => epoch.current === ticket && !document.hidden);
+      if (epoch.current === ticket) setCurrent(confirmed);
     } catch {
       if (epoch.current !== ticket) return;
       setCurrent(null);

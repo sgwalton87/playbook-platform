@@ -683,3 +683,19 @@ Local log SHA-256 fingerprints
 - Selected contracts 3eba10474a26dae949a8e765ee6759d84a9b00914fa874807d4829666a452a07
 - Receipt failures d5bc6f2efc21061de151d9e265d22d660d3ceea63dfccda5eb338dbf4ffd591c
 - Final 06cc5c7a9f9f94b5c4e980943c2c4542c5dd50dc21370f99b7740efa86f8de12
+
+
+### 2026-12-26 · Community safety re-signing · Identity Engineering
+
+Profile and onboarding now share a confirmation check. A change requires a new event ID, followed by an account, role, version, decision and receipt readback. Compare actual instants at PostgreSQL precision. An uncertain response offers a fresh read without replaying the choice. This covers community safety only. Guardian consent, general contracts and activation remain separate.
+
+Local synthetic evidence using Vitest with --no-file-parallelism
+
+- tests/unit/profile/my-agreements.test.tsx
+- tests/unit/profile/my-agreements-db.test.ts
+- tests/unit/onboarding/start-safety-recovery.test.tsx
+- tests/unit/onboarding/safety-choice-database.test.ts
+- Six selected regressions failed before the fix (90 filtered). Log SHA-256 f75e483fa6a41a21fbc4fd4dddd21d60e9e3e1d1e6fae4e38635aba487af93f7
+- 136/136 passed after the fix, including simulated re-signing through /profile for all 15 public roles and isolated database contracts. Log SHA-256 4b84967c427c96b6e3159b49e37bac9443d6046f27cb03ce1da467dc0b06b09c
+
+Targeted lint and isolated TypeScript checks passed. Locked build stop preserved. No hosted, device or independent verdict.

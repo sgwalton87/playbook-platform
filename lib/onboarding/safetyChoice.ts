@@ -1,3 +1,4 @@
+import { receiptInstant } from "@/lib/trust/communityReceipt";
 import { COMMUNITY_POLICY_VERSION } from "@/lib/trust/communityStandards";
 
 type Action = "read" | "accept" | "decline";
@@ -27,7 +28,7 @@ export async function safetyChoice(client: Client, owner: string, role: string,
     (choice !== "read" && row.decision !== choice) ||
     !(row.decision === "review" && row.receipt === null && row.at === null ||
       typeof row.receipt === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(row.receipt) &&
-      typeof row.at === "string" && Number.isFinite(Date.parse(row.at)))) {
+      receiptInstant(row.at) !== null)) {
     throw new Error("We couldn’t confirm your safety choice. Check your account and reload.");
   }
   return row as SafetyChoice;
@@ -62,13 +63,17 @@ export async function onboardingChoice(client: Client, owner: string, role: stri
 
 export async function confirmOnboardingChoice(client: Client, previous: SafetyChoice,
   decision: "accept" | "decline", active: () => boolean): Promise<SafetyChoice> {
-  if (!active()) throw new Error("Session changed.");
+  if (!active() || previous.version !== COMMUNITY_POLICY_VERSION) throw new Error("Session changed.");
   const { owner, role } = previous;
   const saved = previous.decision === decision ? previous :
     await onboardingChoice(client, owner, role, decision, previous.receipt);
   if (!active()) throw new Error("Session changed.");
+  // Only a repeat of the same choice may keep its immutable event ID.
+  if (previous.decision !== decision && saved.receipt?.toLowerCase() === previous.receipt?.toLowerCase()) {
+    throw new Error("Agreement changed. Review the current receipt.");
+  }
   const current = await onboardingChoice(client, owner, role);
-  if (!active() || current.decision !== decision || current.receipt !== saved.receipt || current.at !== saved.at) {
+  if (!active() || current.decision !== decision || current.receipt !== saved.receipt || receiptInstant(current.at) !== receiptInstant(saved.at)) {
     throw new Error("Agreement changed. Review the current receipt.");
   }
   return current;

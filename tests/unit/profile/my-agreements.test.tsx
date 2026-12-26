@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import AthletePage from "@/app/profile/athlete/page";
+import Profile from "@/app/profile/page";
+import { hasSafetyAcceptance } from "@/lib/onboarding/safetyChoice";
 import RolePage from "@/app/profile/role/page";
 import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import { COMMUNITY_POLICY_VERSION } from "@/lib/trust/communityStandards";
@@ -451,3 +453,46 @@ it.each([{code:"42501"},{status:401},{status:403}])("clears the editor when the 
   expect(api.rpc).toHaveBeenCalledTimes(1);
   expect(api.maybeSingle).toHaveBeenCalledTimes(1);
 });
+
+it.each(PUBLIC_ONBOARDING_ROLES)("re-signs in /profile for %s with a new receipt for the same instant", async role => {
+  setup(role);
+  api.rpc.mockResolvedValueOnce(result({ role, decision: "review" }))
+    .mockResolvedValueOnce(result({ role, receipt: nextReceipt, at: "2026-12-24T10:00:00.000081Z" }))
+    .mockResolvedValueOnce(result({ role, receipt: nextReceipt, at: "2026-12-24T02:00:00.000081-08:00" }));
+  render(<Profile />);
+  fireEvent.click(await screen.findByRole("button", { name: "My Agreements" }));
+  fireEvent.click(await screen.findByLabelText(/I have read/));
+  fireEvent.click(screen.getByRole("button", { name: "Accept this version" }));
+  await screen.findByText(nextReceipt);
+  expect(screen.queryByText(receipt)).toBeNull();
+  expect(api.rpc.mock.calls.map(([, a]) => [a.expected_role, a.choice, a.prior_receipt]))
+    .toEqual([[role, "read", null], [role, "accept", receipt], [role, "read", null]]);
+});
+
+it.each(["accept", "decline"])("withholds a reused receipt on %s even if returned twice", async decision => {
+  api.rpc.mockResolvedValueOnce(result({ decision: "review" })).mockResolvedValue(result({ decision }));
+  await open();
+  await screen.findByText("Review required");
+  if (decision === "accept") fireEvent.click(screen.getByLabelText(/I have read/));
+  fireEvent.click(screen.getByRole("button", { name: decision === "accept" ? "Accept this version" : "Decline this version" }));
+  await screen.findByRole("button", { name: "Check again" });
+  expect(screen.queryByText(receipt)).toBeNull();
+  expect(api.rpc.mock.calls.map(([, a]) => a.choice)).toEqual(["read", decision]);
+});
+
+it("withholds a decision if readback differs by one microsecond", async () => {
+  api.rpc.mockResolvedValueOnce(result({ decision: "review" }))
+    .mockResolvedValueOnce(result({ decision: "decline", receipt: nextReceipt, at: "2026-12-24T10:00:00.000081Z" }))
+    .mockResolvedValueOnce(result({ decision: "decline", receipt: nextReceipt, at: "2026-12-24T10:00:00.000082Z" }));
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Decline this version" }));
+  await screen.findByRole("button", { name: "Check again" });
+  expect(screen.queryByText(nextReceipt)).toBeNull();
+  expect(api.rpc).toHaveBeenCalledTimes(3);
+});
+
+it.each(["2026-02-30T10:00:00Z", "2026-12-24", "2026-12-24T10:00:00.1234567Z"])(
+  "rejects an invalid safety instant %s at the completion boundary", async at => {
+    api.rpc.mockResolvedValue(result({ at }));
+    expect(await hasSafetyAcceptance(api, "fixture", "scholar", receipt)).toBe(false);
+  });
