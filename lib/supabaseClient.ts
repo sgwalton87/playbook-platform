@@ -1,3 +1,4 @@
+import type { PlaybookRole } from "@/lib/roles/registry";
 import { createBrowserClient } from "@supabase/ssr";
 import { rememberMeCookieMethods } from "@/lib/auth/rememberMe";
 import { PLAYBOOK_PKCE_AUTH_OPTIONS } from "@/lib/auth/pkce";
@@ -36,7 +37,10 @@ type RuntimeCertifiedRpcClient = Omit<BrowserClient, "rpc"> & {
    * overload for repository SQL functions. The default result stays on the
    * existing LegacyValue compatibility boundary instead of widening to `any`.
    */
-  rpc: (<T = LegacyValue>(
+  rpc: ((
+    fn: "select_playbook_role",
+    args: { desired_role: PlaybookRole }
+  ) => PromiseLike<RuntimeRpcResponse<string>>) & (<T = LegacyValue>(
     fn: string,
     args?: Record<string, unknown>
   ) => RuntimeRpcBuilder<T>) & BrowserClient["rpc"];

@@ -563,3 +563,13 @@ The [media handler](../lib/supabase/story-reader.server.ts) checks permission be
 The proposed [onboarding migration](../supabase/migrations/20261224001500_onboarding_safety_choice.sql) stores each decision with its owner, pathway, version, server time and receipt in `private.onboarding_safety_events`. An owner and descending sequence index locates the latest event. RLS is enabled with no direct client grants. The authenticated RPC checks identity, active profile, role and version and compares the previous receipt under lock. Selected context changes record an invalidation. Draft JSON and profile mirrors cannot substitute for an event.
 
 The owner key cascades on profile deletion. Confirm retention and disposal with the privacy owner before adoption. Do not backfill from checkboxes. Coordinate the policy version in SQL and the client, upgrade both API callers, validate clean and upgrade paths and prove rollback compatibility in isolation before promotion. An older client cannot supply a receipt. Keep completion closed if the client and database disagree. See [the API contract](ARCHITECTURE.md#community-safety-during-onboarding).
+
+## Role selection and retained verification
+
+Database engineering · December 26, 2026
+
+The [forward repair](../supabase/migrations/20261226021000_profile_selection_role_disambiguation.sql) replaces the private selector with the same signature, restricted search path, profile lock and execution grants. The old comparison used PostgreSQL CURRENT_ROLE in place of the saved pathway. A request for the same role could clear verification on an unfinished profile or be refused after completion. The repair compares the normalized pathway from the locked row. Selecting the same role leaves the row unchanged. A different role still requires unfinished setup and resets role verification.
+
+[Disposable PostgreSQL tests](../tests/unit/role-os/selection-db.test.ts) load the historical wrapper, private selector and hardened normalizer before the new migration. They use a synthetic identity and minimal profile table. They do not certify the full migration chain, RLS, hosted recovery or production. No shared schema was changed. The frozen candidate remains separate. Require a new reviewed candidate and the applicable isolated release checks before adoption.
+
+The public API stays compatible with the prior client. For application rollback retain the corrected selector. For database rollback rehearsal, restore the disposable pre-change snapshot, keep selections closed and repeat the same-role and locked-role checks before reuse. No data backfill or recovery of previously lost verification is implied.

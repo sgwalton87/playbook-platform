@@ -1,5 +1,6 @@
 "use client";
 
+import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import { screenNewPassword } from "@/lib/auth/screenNewPassword";
 
 import Image from "next/image";
@@ -28,21 +29,29 @@ const HCAPTCHA_DEVELOPMENT_SITE_KEY = "10000000-ffff-ffff-ffff-000000000001";
 export default function LoginPage() {
   return (
     <Suspense fallback={<div className="playbook-auth-loading">Preparing your Playbook…</div>}>
-      <LoginContent />
+      <LoginEntry />
     </Suspense>
   );
 }
 
-function LoginContent() {
-  const router = useRouter();
+function LoginEntry() {
   const params = useSearchParams();
   const initialMode = params.get("mode") === "signup" ? "signup" : "login";
+  const requested = params.getAll("role");
+  const choice = initialMode === "signup" && requested.length === 1
+    ? PUBLIC_ONBOARDING_ROLES.find(role => role === requested[0]) : undefined;
+  return <LoginContent key={JSON.stringify([initialMode, requested])} initialMode={initialMode} initialRole={choice ?? ""} />;
+}
+
+function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "signup"; initialRole: string }) {
+  const router = useRouter();
+  const params = useSearchParams();
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [email, setEmail] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("scholar");
+  const [role, setRole] = useState(initialRole);
   const [status, setStatus] = useState(() => {
     if (params.get("reason") === "session-timeout") return SESSION_TIMEOUT_MESSAGE;
     return params.get("error") ? GOOGLE_LOGIN_ERROR_MESSAGE : "";
@@ -82,7 +91,14 @@ function LoginContent() {
     [isSignup]
   );
 
+  function needsPathway() {
+    if (!isSignup || PUBLIC_ONBOARDING_ROLES.some(item => item === role)) return false;
+    setStatus("Choose your pathway before creating an account.");
+    return true;
+  }
+
   async function signInWithGoogle() {
+    if (loading || needsPathway()) return;
     setStatus("");
     setLoading(true);
 
@@ -92,7 +108,7 @@ function LoginContent() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: buildGoogleCallbackUrl(window.location.origin, isSignup ? role : "scholar"),
+          redirectTo: buildGoogleCallbackUrl(window.location.origin, isSignup ? role : null, mode),
         },
       });
 
@@ -108,6 +124,7 @@ function LoginContent() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || needsPathway()) return;
     setStatus("");
 
     if (!captchaReady) {
@@ -259,7 +276,9 @@ function LoginContent() {
                     <button
                       key={option.role}
                       type="button"
-                      onClick={() => setRole(option.role)}
+                      aria-pressed={active}
+                      disabled={loading}
+                      onClick={() => { setRole(option.role); setStatus(""); }}
                       style={{
                         ...roleCard,
                         borderColor: active ? "#FF6C31" : "rgba(255,255,255,.18)",
@@ -407,7 +426,8 @@ function LoginContent() {
             </span>
             <button
               type="button"
-              onClick={() => setMode(isSignup ? "login" : "signup")}
+              disabled={loading}
+              onClick={() => { setStatus(""); setMode(isSignup ? "login" : "signup"); }}
               style={switchButton}
             >
               {isSignup ? "Log in" : "Create account"}

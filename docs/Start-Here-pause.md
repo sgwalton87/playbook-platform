@@ -86,3 +86,32 @@ Local SHA-256 fingerprints
 4f0e35c711b4971022aab9b3583137a9c6cdf1e0dae494f0f8a0813d391cb29d  reset-request-red.log
 55f8b87c9deb86d2a449ece875b4f12ad79355e2dc03e60a399e72c4e35c1edd  reset-request-combined.log
 ```
+
+## Selecting and resuming a pathway
+
+Identity and Role UX engineering · December 26, 2026 · T04, T05, T18
+
+[Explore](../lib/platform/capabilityCatalog.ts) links to [role selection](../components/role-os/RoleSelect.tsx). A visitor carries one public choice into [signup](../app/login/page.tsx). Missing, duplicate, privileged or unknown choices require an explicit selection. A change on the form replaces the initial choice. Returning Google login carries no signup role. A role is never proof of a relationship, mentor invitation, validation or institutional authority.
+
+For a verified, active public account the saved pathway opens its own draft or completed workspace without a write. Changing an unfinished pathway requires confirmation about loss of role verification, a fresh account and profile check, the governed selector and a matching saved result. An uncertain response never triggers automatic replay. The [database repair](DATABASE.md#role-selection-and-retained-verification) also protects same-role requests from older clients.
+
+[Guest handoff](../tests/unit/role-os/selection-signup.test.tsx) and [signed-in cases](../tests/unit/role-os/selection-account.test.tsx) cover all 15 public roles in a simulated DOM. The returning-account tests check counselor, coach, recruiter, admissions, TAY and community partner aliases against their own destinations. The TAY destination is `/transition-youth-os`. The tests verify requested navigation only. No destination page, hosted account, real provider, delivery or device was exercised.
+
+On QA base 401bf862 the guest baseline failed 20 of 22 cases after correcting an ambiguous test locator. Signed-in selection failed 48 of 49 cases before the account change. A disposable same-role request changed approved to email_confirmed before the SQL fix. Six alias checks then failed before canonical normalization. The initial TAY test expectation was corrected against the registry. The combined suite passed 186 cases across 12 files with one worker. TypeScript initially inferred an array for the scalar RPC. A type-only overload corrected the mismatch. Subset type and diff checks passed. ESLint retained the existing BrandPartnerLogoControl image warning. The locked build and browser remain on hold.
+
+```sh
+npm test -- tests/unit/role-os/selection-account.test.tsx tests/unit/role-os/selection-signup.test.tsx tests/unit/role-os/selection-db.test.ts tests/unit/role-os/role-routes.test.ts tests/unit/auth/verification-handoff.test.tsx tests/unit/auth/session-signin.test.tsx tests/unit/auth/google.test.ts tests/unit/auth/signup.test.ts tests/unit/auth/auth-captcha-boundary.test.ts tests/unit/onboarding/role-binding.test.ts tests/unit/onboarding/role-registry.test.ts tests/unit/onboarding/profile-authority-hardening.test.ts --maxWorkers=1
+```
+
+Local SHA-256 log fingerprints
+
+```text
+7610ddb92312481b47365fb475acdba488e4d5dcd0ccf63d36c2e9fa4ca99013  selection-guest-baseline.log
+17ae6a0940da4df02257220ccf37498df4e3c5550ece5b5dfe10cd5945028546  selector-account-red.log
+70668575cb80d207633428c69a823fad72503fb44b9667e957df2a2a906f2f2f  selector-sql-idempotence.log
+d4d7ef789eb46c4e1b07d19bb1195752ebfd6a9e316e3169f2eedd62780422da  selector-old-names.log
+e763ede5f69a1079f5321b30117091db31555a8e04e848f281c6e0346586e4fe  selection-combined.log
+71e29e1dc0609dcebe1c317faa22123bbbd3998b6867c418d5048deaeaf247f1  selection-types.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  selection-final-types.log
+3ca7fc09a32981cd18f2dc5e01b15583bbe968129d98a4bc0e86b3435ac4b318  selection-final-lint.log
+```
