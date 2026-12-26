@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { PGlite } from "@electric-sql/pglite";
 import { generateKeyPairSync, createHash } from "node:crypto";
-import fs from "node:fs";
+import { schema, connectSupervisor, origin, id, owner, supervisor, email } from "./dsr-fixture.mjs";
 import { it, expect, vi } from "vitest";
 import { GET, POST } from "@/app/api/record/seal/route";
 const mocks = vi.hoisted(() => ({
@@ -14,11 +14,6 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({ rpc: mocks.rpc }),
 }));
 vi.mock("@/lib/email/emailService", () => ({ sendPlaybookEmail: mocks.send }));
-const origin = "https://example.invalid";
-const id = (n) => "00000000-0000-4000-8000-00000000000" + n;
-const owner = id(1),
-  supervisor = id(2),
-  email = "teacher@example.invalid";
 const signin = (uid) =>
   mocks.auth.mockResolvedValue({
     user: { id: uid, email, email_confirmed_at: "today" },
@@ -27,7 +22,7 @@ const signin = (uid) =>
         select: () => ({
           eq: () => ({
             maybeSingle: () => ({
-              data: { role: "scholar", onboarding_completed: true },
+              data: { id: uid, is_active: true, role: "scholar", onboarding_completed: true },
             }),
           }),
         }),
@@ -51,23 +46,7 @@ const post = (body) =>
 it("issues from a signed assignment, verifies a PDF, retires it on edit and refuses replay", async () => {
   const db = new PGlite();
   try {
-    await db.exec(`create role anon;create role authenticated;create role service_role;create schema private;create schema auth;
-create table support_relationships(id uuid,scholar_id uuid,supporter_id uuid,supporter_email text,relationship text,status text,ended_at timestamptz);
-create table coach_verification_requests(coach_user_id uuid,school text,official_school_email text,status text);
-create table counselor_verification_requests(counselor_user_id uuid,school text,official_email text,status text);
-create table educator_verification_requests(educator_user_id uuid,school text,official_edu_email text,status text);
-create table auth.users(id uuid,email text,email_confirmed_at timestamptz);
-create table profiles(id uuid primary key,full_name text,role text,profile_mode text,is_active boolean default true,onboarding_completed boolean default true);
-create table student_activities(id uuid,student_id uuid,activity_name text,activity_type text,role_title text,organization text,total_hours numeric,description text,created_at timestamptz default now());
-create table achievements(id uuid,record_id uuid,title text,category text,organization text,role text,start_date date,end_date date,description text,updated_at timestamptz,deleted_at timestamptz);
-create table playbook_records(id uuid,profile_id uuid,status text,deleted_at timestamptz);
-insert into profiles values ('${owner}','Sample Learner','scholar'),('${supervisor}','Coach','coach');
-insert into auth.users values ('${supervisor}','${email}',now());
-insert into student_activities values ('${id(3)}','${owner}','Tutoring','Service','Tutor','School',12,'Literacy');`);
-    const migration = fs.readFileSync(
-      "supabase/migrations/20261222100000_dsr_issuance.sql",
-      "utf8",
-    );
+    const migration = await schema(db);
     await db.exec("begin;drop table public.student_activities;");
     await db.exec(migration);
     await db.exec(`insert into playbook_records values ('${id(5)}','${owner}','active',null);
@@ -77,8 +56,7 @@ insert into student_activities values ('${id(3)}','${owner}','Tutoring','Service
     ).toEqual([{ kind: "accomplishment" }]);
     await db.exec("rollback");
     await db.exec(migration);
-    await db.exec(`insert into support_relationships values ('${id(4)}','${owner}','${supervisor}','${email}','coach','active',null);
-insert into coach_verification_requests values ('${supervisor}','School','${email}','approved');`);
+    await connectSupervisor(db);
     expect(
       (
         await db.query(

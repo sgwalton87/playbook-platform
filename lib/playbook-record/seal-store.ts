@@ -72,7 +72,11 @@ export function sealStore() {
       throw new Error("Invalid proof");
     return receipt.fileHash;
   }
-  async function seal(owner: string, expected: string[]) {
+  async function seal(
+    owner: string,
+    expected: string[],
+    stillAllowed: () => Promise<boolean>,
+  ) {
     let current: Row[] = [];
     const read = async () => {
       current = (await list(owner)).filter((s) =>
@@ -105,6 +109,8 @@ export function sealStore() {
       )
     )
       throw new Error("Signing unavailable");
+    // Rendering can outlive the learner's original permission.
+    if (!(await stillAllowed())) return null;
     await exchange("register", owner, { states: current, receipt });
     await check(receipt.serial);
     return bytes;

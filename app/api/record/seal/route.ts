@@ -75,8 +75,12 @@ export async function POST(request: Request) {
     if (request.headers.get("origin") !== store.origin)
       return fail("Open the official Playbook site.", 403);
     const actor = user.id;
-    const learner = async () =>
-      requireLearnerAuthority(supabase, actor, { requireOnboarding: true });
+    const learner = () =>
+      requireLearnerAuthority(supabase, actor, {
+        requireOnboarding: true,
+        requireActiveOwner: true,
+      }).catch(() => null);
+    const denied = () => fail("Check your learner account and reopen your Record.", 403);
     if (
       request.headers
         .get("content-type")
@@ -85,8 +89,11 @@ export async function POST(request: Request) {
       const data = await request.formData();
       if (data.get("owner") !== actor || data.get("action") !== "seal")
         return fail("Check your account.");
-      await learner();
-      const bytes = await store.seal(actor, data.getAll("include").map(String));
+      const pathway = await learner();
+      if (!pathway) return denied();
+      const stillAllowed = async () => (await learner()) === pathway;
+      const bytes = await store.seal(actor, data.getAll("include").map(String), stillAllowed);
+      if (!bytes || !(await stillAllowed())) return denied();
       return new Response(new Uint8Array(bytes), {
         headers: {
           ...headers,
@@ -144,7 +151,8 @@ export async function POST(request: Request) {
       return reply({ recorded: true });
     }
     if (body.owner !== actor) return fail("Check your account.", 403);
-    await learner();
+    const pathway = await learner();
+    if (!pathway) return denied();
     if (body.action === "match") {
       try {
         await store.exchange("match", actor, {
@@ -162,9 +170,11 @@ export async function POST(request: Request) {
       }
     }
     const rows = await store.list(actor);
-    if (body.action === "list")
+    if (body.action === "list") {
+      const unassigned = await store.exchange("unassigned", actor);
+      if ((await learner()) !== pathway) return denied();
       return reply({
-        unassigned: await store.exchange("unassigned", actor),
+        unassigned,
         items: rows.map((s) => ({
           id: s.assignment.id,
           entry: s.entry,
@@ -176,6 +186,7 @@ export async function POST(request: Request) {
           digest: s.receipt?.digest,
         })),
       });
+    }
     if (body.action !== "invite" || body.consent !== true)
       return fail("Confirm before sending.");
     const a = rows.find((s) => s.assignment.id === body.id)?.assignment;
@@ -196,7 +207,12 @@ export async function POST(request: Request) {
       store.origin,
       Date.now(),
     );
+    if ((await learner()) !== pathway) return denied();
     await store.exchange("invite", actor, { invitation, snapshot: a });
+    if ((await learner()) !== pathway) {
+      await store.exchange("cancel", actor, { token: invitation.tokenHash });
+      return denied();
+    }
     try {
       const result = await sendPlaybookEmail({
         ...email,
