@@ -25,7 +25,7 @@ it.skipIf(!process.env.M19_BROWSER_PROOF)("checks current evidence from Compass 
       create role anon; create role authenticated; create schema auth; create schema private;
       grant usage on schema auth,private to authenticated;
       create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
-      create table profiles(id uuid primary key,role text,profile_mode text,onboarding_completed boolean default true);
+      create table profiles(id uuid primary key,is_active boolean default true,role text,profile_mode text,onboarding_completed boolean default true);
       insert into profiles(id,role) values ('${owner}','scholar'),('${issuer}','mentor');
       grant select on profiles to authenticated;
     `);
@@ -60,7 +60,7 @@ it.skipIf(!process.env.M19_BROWSER_PROOF)("checks current evidence from Compass 
         if (table === "profiles") {
           return { select: () => ({ eq: (_key: string, id: string) => ({
             maybeSingle: async () => ({ data: (await as(owner,
-              "select role,profile_mode,onboarding_completed from profiles where id=$1", [id]))[0], error: null }),
+              "select id,is_active,role,profile_mode,onboarding_completed from profiles where id=$1", [id]))[0], error: null }),
           }) }) };
         }
         if (table !== "achievements") throw Error("Unexpected fixture table");

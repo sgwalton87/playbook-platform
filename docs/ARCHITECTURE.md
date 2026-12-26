@@ -527,3 +527,11 @@ Records Engineering owns the [summary API](../app/api/record/summary/route.ts). 
 On ba950da4 nine [API checks](../tests/unit/application-workspace/record-summary-api.test.ts) failed and five passed. The intermediate implementation passed the tests but TypeScript rejected a conditional select string. Separate typed selectors passed 14/14 with simulated authentication and database responses, changed-file lint, isolated types and diff checks. No live correction, hosted validation or gate credit.
 
 Local SHA-256 logs · initial `951bc1d076ded02d08d5dab4d03d6bd186e7e4f80c1b8151a341516690e15902` · type failure `ae80d5b06abc920d0b9d7a6be8296ccd8be601758df0c41ce3bc15ff63b38254` · final `52204573bdb7d0d96cc44df9f114e8b8e327c5ce1fa50fd9fcd6b1b531268316`.
+
+## Achievement and evidence access · December 26, 2026
+
+Records Engineering applies the active owner check to [creation](../app/api/record/achievement-command/route.ts), [listing and revision](../app/api/record/achievements/route.ts) and [evidence](../app/api/record/evidence/route.ts). A changed learner pathway or lost access during a read withholds the response. Corrections and creation still require explicit confirmation. Hosted grants and enforcement during an in-flight write remain separate database checks.
+
+On b3fc20a8 the four valid owner cases passed, while 20 [denial and access-change cases](../tests/unit/application-workspace/record-owner-access.test.ts) failed. The final five-file suite passed 31/31 including two disposable PGlite cases for consent, row policies, revisions and replay. Profile reads at the API boundary were simulated. Changed-file lint, isolated TypeScript and diff checks passed. The Compass browser fixture was updated but not executed. No shared changes, production activity or connected gate credit.
+
+Local SHA-256 logs · initial `890164c6f3ec02e2f61c6f7dd30f456d88db01dde04010f1bbeee7fd837cb2c6` · final `3d5c00a6bc0bdce747fb20ff308167c1a2fa5dbbe04c583bb926db8da206acb3`.

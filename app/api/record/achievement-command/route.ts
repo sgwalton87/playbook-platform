@@ -13,7 +13,7 @@ export async function POST(request:Request) {
   const body:unknown = await request.json().catch(() => null);
   if (!isCommand(body)) return reply(400);
   try {
-    await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
+    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true, requireActiveOwner: true });
   } catch { return reply(403); }
   const {data,error} = await supabase.rpc("save_reviewed_achievement", {
     request_key:body.requestId, consent:true, proposed:body.proposed,

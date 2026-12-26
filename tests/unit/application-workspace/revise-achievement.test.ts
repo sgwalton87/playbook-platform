@@ -60,7 +60,7 @@ it("serializes revisions, limits replays and hides removed achievements",async()
 
 it("rejects account switches, unexpected fields, unconfirmed changes and stale updates",async()=>{
   const owner=crypto.randomUUID();
-  const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{role:"scholar",onboarding_completed:true}})};
+  const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{id:owner,is_active:true,role:"scholar",onboarding_completed:true}})};
   const rpc=vi.fn().mockResolvedValue({error:{code:"P0001"}});
   current.mockResolvedValue({user:{id:owner},supabase:{from:()=>q,rpc}});
   const send=(extra:object={},account=owner)=>PATCH(new Request("https://example.org/api/record/achievements",{

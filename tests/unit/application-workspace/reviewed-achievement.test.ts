@@ -49,7 +49,7 @@ it("checks authority, consent, retries, RLS and removal in PostgreSQL",async()=>
       await db.exec("reset role;update profiles set role='"+role+"'");
       await as(owner);
       const allowed = ["scholar","scholar-athlete","transition-youth"].includes(role);
-      const q = {select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{role,onboarding_completed:true}})};
+      const q = {select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{id:owner,is_active:true,role,onboarding_completed:true}})};
       const rpc = vi.fn(async()=>({data:(await save()).rows[0].receipt,error:null}));
       current.mockResolvedValue({user:{id:owner},supabase:{from:()=>q,rpc}});
       const result = await POST(new Request("https://example.org/api/record/achievement-command",{

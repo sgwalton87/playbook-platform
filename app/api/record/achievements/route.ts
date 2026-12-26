@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/supabase/server";
-import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
+import { requireLearnerAuthority, type LearnerRole } from "@/lib/auth/learner-authority";
 import type { AchievementPage } from "@/lib/playbook-record/achievement-list";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -13,8 +13,9 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const after = params.get("after");
   if (params.size > 1 || (params.size && (!after || !uuid.test(after)))) return fail(400);
+  let pathway: LearnerRole;
   try {
-    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    pathway = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true, requireActiveOwner: true });
   } catch {
     return fail(403);
   }
@@ -31,7 +32,8 @@ export async function GET(request: Request) {
   const { data, error } = await query;
   if (error || !data) return fail(503);
   try {
-    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true });
+    const confirmed = await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true, requireActiveOwner: true });
+    if (confirmed !== pathway) return fail(403);
   } catch {
     return fail(403);
   }
@@ -59,7 +61,7 @@ export async function PATCH(request: Request) {
         typeof title!=="string" || !title.trim() || title.length>500 ||
         typeof description!=="string" || description.length>20000)) return fail(400);
   try {
-    await requireLearnerAuthority(supabase,user.id,{requireOnboarding:true});
+    await requireLearnerAuthority(supabase, user.id, { requireOnboarding: true, requireActiveOwner: true });
   } catch { return fail(403); }
   const {data,error} = await supabase.rpc("revise_achievement",{
     request_id:requestId,target:id,expected:revision,removing:remove,

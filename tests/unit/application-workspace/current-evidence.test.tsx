@@ -28,12 +28,12 @@ it("checks identity on every request and strips private issuer fields",async()=>
   expect((await get(id)).status).toBe(401);
   const rpc=vi.fn().mockResolvedValue({data:[{title:"Art",issued_at:"2026-01-01",notes:"private"}]});
   const db={from:vi.fn().mockReturnThis(),select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),
-    maybeSingle:vi.fn().mockResolvedValue({data:{role:"scholar",onboarding_completed:true}}),rpc};
+    maybeSingle:vi.fn().mockResolvedValue({data:{id,is_active:true,role:"scholar",onboarding_completed:true}}),rpc};
   session.mockResolvedValue({user:{id},supabase:db});
   expect((await get("other")).status).toBe(403);
   const result=await get(id);
   expect(await result.json()).toEqual({items:[{title:"Art",issuedAt:"2026-01-01"}],more:false});
-  db.maybeSingle.mockResolvedValue({data:{role:"mentor",onboarding_completed:true}});
+  db.maybeSingle.mockResolvedValue({data:{id,is_active:true,role:"mentor",onboarding_completed:true}});
   expect((await get(id)).status).toBe(403);
   expect(rpc).toHaveBeenCalledTimes(1);
 });
@@ -41,8 +41,8 @@ it("checks identity on every request and strips private issuer fields",async()=>
 it("withholds evidence when permission changes while the lookup is running", async () => {
   const id=crypto.randomUUID();
   const db={from:vi.fn().mockReturnThis(),select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),
-    maybeSingle:vi.fn().mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:true}})
-      .mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:false}}),
+    maybeSingle:vi.fn().mockResolvedValueOnce({data:{id,is_active:true,role:"scholar",onboarding_completed:true}})
+      .mockResolvedValueOnce({data:{id,is_active:true,role:"scholar",onboarding_completed:false}}),
     rpc:vi.fn().mockResolvedValue({data:[{title:"Withheld",issued_at:"2026-01-01"}]})};
   session.mockResolvedValue({user:{id},supabase:db});
   const response=await GET(new Request("https://example.org/api/record/evidence?achievement="+id,

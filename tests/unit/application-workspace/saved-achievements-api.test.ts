@@ -19,14 +19,14 @@ it("enforces learner authority, active ownership and a strict export allowlist",
     limit:vi.fn().mockResolvedValue({data:rows}),
   };
   vi.mocked(requireUser).mockResolvedValue({user:{id:owner},supabase:db} as unknown as Awaited<ReturnType<typeof requireUser>>);
-  db.maybeSingle.mockResolvedValue({data:{role:"mentor",onboarding_completed:true}});
+  db.maybeSingle.mockResolvedValue({data:{id:owner,is_active:true,role:"mentor",onboarding_completed:true}});
   expect((await get()).status).toBe(403);
   expect(db.limit).not.toHaveBeenCalled();
-  db.maybeSingle.mockResolvedValue({data:{role:"scholar",onboarding_completed:true}});
+  db.maybeSingle.mockResolvedValue({data:{id:owner,is_active:true,role:"scholar",onboarding_completed:true}});
   expect((await get("?profile_id="+owner)).status).toBe(400);
   expect((await get("?after=invalid")).status).toBe(400);
-  db.maybeSingle.mockResolvedValueOnce({data:{role:"scholar",onboarding_completed:true}})
-    .mockResolvedValueOnce({data:{role:"mentor",onboarding_completed:true}});
+  db.maybeSingle.mockResolvedValueOnce({data:{id:owner,is_active:true,role:"scholar",onboarding_completed:true}})
+    .mockResolvedValueOnce({data:{id:owner,is_active:true,role:"mentor",onboarding_completed:true}});
   const revoked = await get();
   expect(revoked.status).toBe(403);
   expect(await revoked.json()).toEqual({});
