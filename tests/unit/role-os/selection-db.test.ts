@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { it, expect } from "vitest";
-import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
+import { PUBLIC_ONBOARDING_ROLES, ROLE_ALIASES } from "@/lib/roles/registry";
 
 const migration = (name: string) => readFileSync("supabase/migrations/" + name, "utf8");
 const authority = migration("202608160018_profile_authority_hardening.sql");
@@ -27,7 +27,9 @@ it("persists the requested pathway for the fixture owner only and locks complete
       create function auth.uid() returns uuid language sql as
         $$ select '11111111-1111-4111-8111-111111111111'::uuid $$;
       create table public.profiles(
-        id uuid primary key, role text, profile_mode text, requested_role text,
+        id uuid primary key, is_active boolean default true, is_admin boolean default false, role text, profile_mode text, requested_role text,
+        school text, date_of_birth date, onboarding_data jsonb, onboarding_completed_at timestamptz,
+        community_safety_agreed boolean, community_safety_agreed_at timestamptz, community_safety_policy_version text,
         onboarding_completed boolean default false, verification_status text,
         verification_requested_at timestamptz, verification_expires_at timestamptz,
         verified_at timestamptz, verified_by uuid, updated_at timestamptz
@@ -41,7 +43,9 @@ it("persists the requested pathway for the fixture owner only and locks complete
       grant usage on schema private to authenticated;
       revoke all on function public.select_playbook_role(text) from public, anon;
       grant execute on function public.select_playbook_role(text) to authenticated;
+      ${migration("20261224001500_onboarding_safety_choice.sql")}
       ${migration("20261226021000_profile_selection_role_disambiguation.sql")}
+      ${migration("20261226221500_active_role_selection.sql")}
     `);
     const choose = async (role: string) => {
       await db.exec("set role authenticated");
@@ -51,6 +55,26 @@ it("persists the requested pathway for the fixture owner only and locks complete
     };
     expect((await db.query("select has_function_privilege('anon','private.select_playbook_role(text)','EXECUTE') as allowed")).rows)
       .toEqual([{allowed:false}]);
+    for (const fields of [
+      "is_active=false", "is_active=null", "is_admin=true", "is_admin=null",
+      "role=' Admin '", "role='FOUNDER'", "onboarding_completed=null", "profile_mode='unsupported'",
+    ]) {
+      await db.exec("update profiles set " + fields + " where id=auth.uid()");
+      const snapshot = () => db.query("select to_jsonb(p) as saved from profiles p where id=auth.uid()");
+      const before = await snapshot();
+      for (const role of ["scholar", "family"]) {
+        await expect(choose(role), fields).rejects.toMatchObject({code:"42501"});
+        expect((await snapshot()).rows).toEqual(before.rows);
+      }
+      await db.exec("update profiles set is_active=true,is_admin=false,role='family',profile_mode='family',onboarding_completed=false where id=auth.uid()");
+    }
+    for (const [alias, role] of Object.entries(ROLE_ALIASES)) {
+      await db.query("update profiles set role=$1,profile_mode=$1,onboarding_completed=true where id=auth.uid()", [alias]);
+      expect(await choose(role)).toEqual({chosen:role});
+      expect((await db.query("select role,verification_status from profiles where id=auth.uid()")).rows)
+        .toEqual([{role:alias,verification_status:"approved"}]);
+    }
+    await db.exec("update profiles set role='family',profile_mode='family',onboarding_completed=false where id=auth.uid()");
     expect(await choose("family")).toEqual({chosen:"family"});
     expect((await db.query("select verification_status from profiles where id = auth.uid()")).rows)
       .toEqual([{verification_status:"approved"}]);

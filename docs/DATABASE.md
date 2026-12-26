@@ -615,3 +615,17 @@ The [disposable SQL tests](../tests/unit/messages/current-reader-sql.test.ts) re
 - Initial log SHA-256 b6727c341df4e9819086fac47bc089eb160beb2942c5affe98bba3a1255a493e
 - Corrected log SHA-256 c34d82b8bfe505b40fd9763719e56686ded6a6a0287932480f73cfb479bf3383
 - Combined inbox regression run after the receipt changes, 35 overlapping checks. SHA-256 909b5733c29d2fdbf31a8f18407e100bb11ffb41ea709194bc033d96f5b94929
+
+### December 26, 2026 · Public pathway eligibility and safety re-signing
+
+Auth and Database Engineering own this [isolated proposal](../supabase/migrations/20261226221500_active_role_selection.sql) based on abd0b717. [Role selection](../components/role-os/RoleSelect.tsx) checks the underlying account role even when a public mode is present. At the profile lock, selection, community safety and completion require active status, an explicit non-admin flag, a known completion state and a recognized public pathway. Review null flags and missing pathways on legacy synthetic fixtures before integration. A requested role alone does not establish eligibility. The historical college, university and athlete-abroad-enrollment spellings resolve only inside onboarding. No new caller privileges or public endpoints are needed.
+
+Changing the admin flag invalidates the previous safety decision, preserving the prior event. Returning to a public account requires a fresh review. This covers community safety only. It cannot establish guardian, school or full agreement authority. Keep the eligibility and invalidation checks when rolling application code back.
+
+[Selection SQL](../tests/unit/role-os/selection-db.test.ts), [account UI](../tests/unit/role-os/selection-account.test.tsx), [signup](../tests/unit/role-os/selection-signup.test.tsx) and [completion](../tests/unit/onboarding/safety-choice-database.test.ts) use disposable PGlite tables, simulated identity and local transports. The old selector accepted an inactive profile and four ambiguous UI cases advanced. Separately a staff transition retained an accepted receipt. The combined corrected run passed 84 tests across four files, including checks over all 15 public pathways. No full migration replay, connected inbox, managed authentication, native browser, concurrency or device verdict. Review migration impact on the integrated revision before connected T04. No shared schema change.
+
+Local log SHA-256 fingerprints
+
+- Initial selection failures (5, 78 filtered) c3bf33bdb51439f9cd6ba0f2be9eca5de78052d2686eb402721fd5c32d9135b6
+- Initial safety failure (1) 8268bfe14017e01a07b928e718b03d0ff1f78b26bdf8fbd7a9af4a5deab3a850
+- Combined corrected run f227f05ac065f241421e7e3d0240352867bcde70b562e0e3d7c11d670e2d24de

@@ -38,12 +38,13 @@ it("guards profile completion with owner-only, versioned safety decisions", asyn
       create function auth.uid() returns uuid language sql as $$
        select nullif(current_setting('test.uid',true),'')::uuid $$;
       create table public.profiles(id uuid primary key, role text, profile_mode text, requested_role text,
-        school text, date_of_birth date, onboarding_data jsonb, is_active boolean default true, onboarding_completed boolean default false,
+        school text, date_of_birth date, onboarding_data jsonb, is_active boolean default true, is_admin boolean default false, onboarding_completed boolean default false,
         onboarding_completed_at timestamptz, updated_at timestamptz, verification_status text,
         community_safety_agreed boolean default true, community_safety_agreed_at timestamptz,
         community_safety_policy_version text default 'old');
       insert into public.profiles(id,role) values ('${a}','scholar'), ('${b}','scholar');`);
-    for (const file of ["202608160020_profile_role_alias_hardening","20261224001500_onboarding_safety_choice"]) {
+    for (const file of ["202608160020_profile_role_alias_hardening","20261224001500_onboarding_safety_choice",
+      "20261226021000_profile_selection_role_disambiguation","20261226221500_active_role_selection"]) {
       await db.exec(readFileSync("supabase/migrations/"+file+".sql","utf8"));
     }
     await db.exec("set role anon");
@@ -72,6 +73,18 @@ it("guards profile completion with owner-only, versioned safety decisions", asyn
     expect((await choice("read",null,"scholar",b)).decision).toBe("review");
     await expect(complete()).rejects.toThrow(/Review current/);
     await db.query("select set_config('test.uid',$1,false)",[a]);
+    for (const flag of ["true","null"]) {
+      const prior = await choice("accept",(await choice()).receipt);
+      await admin("update public.profiles set is_admin="+flag+" where id=auth.uid()");
+      await expect(choice()).rejects.toMatchObject({code:"42501"});
+      await expect(choice("accept",prior.receipt)).rejects.toMatchObject({code:"42501"});
+      await expect(complete()).rejects.toMatchObject({code:"42501"});
+      await admin("update public.profiles set is_admin=false where id=auth.uid()");
+      expect((await choice()).decision).toBe("review");
+      await expect(choice("accept",prior.receipt)).rejects.toThrow(/changed/);
+      await expect(complete()).rejects.toThrow(/Review current/);
+    }
+    await choice("accept",(await choice()).receipt);
     await admin("update public.profiles set school='Fictional High'");
     expect((await choice()).decision).toBe("review");
     await choice("accept",(await choice()).receipt);
@@ -84,6 +97,14 @@ it("guards profile completion with owner-only, versioned safety decisions", asyn
       await admin("update public.profiles set onboarding_data=onboarding_data||jsonb_build_object('"+field+"','changed')");
       expect((await choice()).decision).toBe("review");
       await expect(complete()).rejects.toThrow(/Review current/);
+    }
+    for (const [legacy, canonical] of [["college","college-admissions"], ["university","college-admissions"],
+      ["athlete-abroad-enrollment","athlete-abroad"]]) {
+      await admin("update public.profiles set role='"+legacy+"' where id=auth.uid()");
+      const pending = await choice("read",null,canonical);
+      expect(pending.decision).toBe("review");
+      await choice("accept",pending.receipt,canonical);
+      expect((await db.query("select * from private.complete_playbook_onboarding($1,false)",[canonical])).rows).toHaveLength(1);
     }
     await admin("update public.profiles set is_active=false");
     await expect(choice()).rejects.toThrow(/Check active/);
