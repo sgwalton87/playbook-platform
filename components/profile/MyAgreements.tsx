@@ -29,7 +29,7 @@ export default function MyAgreements({ owner, role, locked }: Account & { locked
 
 function SafetyReceipt({ owner, role }: Account) {
   const [current, setCurrent] = useState<SafetyChoice | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<false | "read" | "decision">(false);
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -41,13 +41,14 @@ function SafetyReceipt({ owner, role }: Account) {
     const ticket = Symbol();
     epoch.current = ticket;
     function expire() {
+      if (epoch.current !== ticket) return;
+      setFailed(submitting.current ? "decision" : "read");
       epoch.current = null;
       submitting.current = false;
       setCurrent(null);
       setBusy(false);
       setChecked(false);
       setWithdrawing(false);
-      setFailed(true);
     }
     function onVisibility() { if (document.hidden) expire(); }
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -55,7 +56,8 @@ function SafetyReceipt({ owner, role }: Account) {
     });
     window.addEventListener("pagehide", expire);
     document.addEventListener("visibilitychange", onVisibility);
-    if (!document.hidden) {
+    if (document.hidden) expire();
+    else {
       void safetyChoice(supabase, owner, role).then(value => {
         if (epoch.current === ticket) setCurrent(value);
       }, () => { if (epoch.current === ticket) expire(); });
@@ -67,6 +69,24 @@ function SafetyReceipt({ owner, role }: Account) {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [owner, role, attempt]);
+
+  // Invalidate the old request before enabling a new read. An outstanding
+  // write may still commit, so a timeout must never replay the decision.
+  useEffect(() => {
+    if (failed || (current && !busy)) return;
+    const ticket = epoch.current;
+    const timeout = window.setTimeout(() => {
+      if (!ticket || ticket !== epoch.current) return;
+      epoch.current = null;
+      submitting.current = false;
+      setFailed(busy ? "decision" : "read");
+      setBusy(false);
+      setCurrent(null);
+      setChecked(false);
+      setWithdrawing(false);
+    }, 120000);
+    return () => window.clearTimeout(timeout);
+  }, [owner, role, attempt, current, busy, failed]);
 
   async function decide(choice: "accept" | "decline") {
     if (!epoch.current || !current || current.decision === choice || submitting.current || document.hidden ||
@@ -86,7 +106,7 @@ function SafetyReceipt({ owner, role }: Account) {
     } catch {
       if (epoch.current !== ticket) return;
       setCurrent(null);
-      setFailed(true);
+      setFailed("decision");
     } finally {
       if (epoch.current === ticket) {
         submitting.current = false;
@@ -98,7 +118,9 @@ function SafetyReceipt({ owner, role }: Account) {
   }
 
   if (failed) return <div>
-    <p role="alert">We couldn’t confirm your current decision. Check your account and try again.</p>
+    <p role="alert">{failed === "decision"
+      ? "Your decision may have been saved. Check again to see the latest receipt without sending another decision."
+      : "We couldn’t confirm your current decision. Check your account and try again."}</p>
     <button type="button" style={button} onClick={() => {
       setFailed(false);
       setAttempt(n => n + 1);

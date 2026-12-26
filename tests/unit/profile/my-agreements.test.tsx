@@ -136,3 +136,75 @@ it("never opens an agreement from a mismatched profile", async () => {
   expect(screen.queryByText("My Agreements")).toBeNull();
   expect(api.rpc).not.toHaveBeenCalled();
 });
+
+it.each(PUBLIC_ONBOARDING_ROLES)("recovers a stalled %s receipt without showing late data", async role => {
+  setup(role);
+  const late = Promise.withResolvers<ReturnType<typeof result>>();
+  api.rpc.mockReturnValueOnce(late.promise).mockResolvedValueOnce(result({role,receipt:nextReceipt}));
+  render(<RolePage />);
+  const button=await screen.findByRole("button",{name:"My Agreements"});
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(button);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(120000);});
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Check again"}));});
+    expect(screen.getByText(nextReceipt)).toBeTruthy();
+    await act(async()=>late.resolve(result({role})));
+    expect(screen.queryByText(receipt)).toBeNull();
+    expect(screen.getByText(nextReceipt)).toBeTruthy();
+    expect(api.rpc.mock.calls.map(([,args])=>args.choice)).toEqual(["read","read"]);
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(["save","confirmation"])("does not replay a stalled %s or restore consent after a late response",async stage=>{
+  const late=Promise.withResolvers<ReturnType<typeof result>>();
+  const saved=result({receipt:nextReceipt});
+  api.rpc.mockResolvedValueOnce(result({decision:"review",receipt:null,at:null}));
+  if(stage==="confirmation") api.rpc.mockResolvedValueOnce(saved);
+  api.rpc.mockReturnValueOnce(late.promise).mockResolvedValueOnce(result({decision:"review",receipt:null,at:null}));
+  await open();
+  fireEvent.click(await screen.findByLabelText(/I have read/));
+  vi.useFakeTimers();
+  try {
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Accept this version"}));});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(120000);});
+    expect(screen.getByRole("alert").textContent).toMatch(/may have been saved/i);
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Check again"}));});
+    await act(async()=>late.resolve(saved));
+    expect(screen.getByLabelText(/I have read/)).toHaveProperty("checked",false);
+    expect(screen.queryByText(nextReceipt)).toBeNull();
+    expect(api.rpc.mock.calls.map(([,args])=>args.choice)).toEqual(stage==="save"
+      ? ["read","accept","read"] : ["read","accept","read","read"]);
+  } finally { vi.useRealTimers(); }
+});
+
+it("never repeats a withdrawal after its response times out",async()=>{
+  const late=Promise.withResolvers<ReturnType<typeof result>>();
+  const withdrawn=result({decision:"decline",receipt:nextReceipt});
+  api.rpc.mockResolvedValueOnce(result()).mockReturnValueOnce(late.promise).mockResolvedValueOnce(withdrawn);
+  await open();
+  fireEvent.click(await screen.findByRole("button",{name:"Withdraw acceptance"}));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button",{name:"Confirm withdrawal"}));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(120000);});
+    expect(screen.queryByText("Accepted")).toBeNull();
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Check again"}));});
+    await act(async()=>late.resolve(withdrawn));
+    expect(screen.getByText("Declined")).toBeTruthy();
+    expect(screen.getByText(nextReceipt)).toBeTruthy();
+    expect(api.rpc.mock.calls.map(([,args])=>args.choice)).toEqual(["read","decline","read"]);
+  } finally { vi.useRealTimers(); }
+});
+
+it("offers a fresh read after opening a hidden page without fetching in the background",async()=>{
+  const hidden=vi.spyOn(document,"hidden","get").mockReturnValue(true);
+  try {
+    await open();
+    expect(api.rpc).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    fireEvent.click(screen.getByRole("button",{name:"Check again"}));
+    expect(await screen.findByText(receipt)).toBeTruthy();
+    expect(api.rpc.mock.calls.map(([,args])=>args.choice)).toEqual(["read"]);
+  } finally { hidden.mockRestore(); }
+});
