@@ -10,6 +10,7 @@ import {
   PlaybookPage,
   PlaybookPill,
 } from "@/components/ui/PlaybookPage";
+import { exportRows } from "@/lib/scholar/exportRows";
 import { supabase } from "@/lib/supabaseClient";
 
 type ShareStatus = "draft" | "active" | "expired" | "revoked" | "revoking" | "unconfirmed";
@@ -57,6 +58,22 @@ const sections = [
   ["include_media_summary", "Media library summary", "Count of profile media items; private media files stay private"],
 ] as const;
 
+// A single capped response can hide links the owner still needs to revoke.
+// Page on the unique identifier, then restore newest-first display order.
+async function readLinks(userId: string) {
+  const rows = await exportRows(async cursor => {
+    let query = supabase.from("portfolio_shares")
+      .select("share_id,target_use,packet,status,expires_at,created_at", { count: "exact" })
+      .eq("scholar_id", userId).eq("target_use", "nil")
+      .order("share_id").limit(100);
+    if (cursor) query = query.gt("share_id", cursor);
+    const { data, count, error } = await query;
+    return { data: data?.map(row => ({ ...row, id: row.share_id })), count, error };
+  });
+  const links = rows as Array<Omit<ShareRow, "expiredByTime" | "viewable">>;
+  return links.sort((a,b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
 export default function NILMediaKitPage() {
   const router = useRouter();
   const [ownerId, setOwnerId] = useState("");
@@ -64,6 +81,7 @@ export default function NILMediaKitPage() {
   const [source, setSource] = useState<SourceSnapshot | null>(null);
   const [packet, setPacket] = useState<Record<string, boolean>>(defaultPacket);
   const [expiry, setExpiry] = useState("30");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -73,14 +91,9 @@ export default function NILMediaKitPage() {
   const [pending, setPending] = useState<{id: string | null} | null>(null);
   const [newLink, setNewLink] = useState("");
 
-  async function loadWorkspace(userId: string, pin?: string) {
+  async function loadWorkspace(userId: string, pin?: string, isCurrent = () => true) {
     const [sharesResult, profileResult, athleteResult, mediaResult] = await Promise.all([
-      supabase
-        .from("portfolio_shares")
-        .select("share_id,target_use,packet,status,expires_at,created_at")
-        .eq("scholar_id", userId)
-        .eq("target_use", "nil")
-        .order("created_at", { ascending: false }),
+      readLinks(userId),
       supabase
         .from("profiles")
         .select("full_name,username,bio,avatar_url,cover_url,instagram,tiktok,twitter,nil_instagram,nil_tiktok,nil_twitter,nil_brand_interests")
@@ -97,7 +110,7 @@ export default function NILMediaKitPage() {
         .eq("user_id", userId),
     ]);
 
-    if (sharesResult.error || !sharesResult.data) throw new Error("We couldn’t load your links. Reload before creating another one.");
+    if (!isCurrent()) return [];
     if (profileResult.error || athleteResult.error || mediaResult.error) {
       setError("Some profile details couldn’t load. Check your profile before sharing.");
     }
@@ -105,7 +118,7 @@ export default function NILMediaKitPage() {
     const athlete = athleteResult.data;
     const socials = [profile?.nil_instagram || profile?.instagram, profile?.nil_tiktok || profile?.tiktok, profile?.nil_twitter || profile?.twitter].filter(Boolean);
     const now = Date.now();
-    const classifiedShares = ((sharesResult.data || []) as Array<Omit<ShareRow, "expiredByTime" | "viewable">>).map((share) => {
+    const classifiedShares = sharesResult.map((share) => {
       const expiredByTime = share.expires_at !== null && !(Date.parse(share.expires_at) > now);
       return { ...share, expiredByTime, viewable: share.status === "active" && !expiredByTime };
     });
@@ -135,24 +148,53 @@ export default function NILMediaKitPage() {
   useEffect(() => {
     let active = true;
     async function load() {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      if (!active) return;
-      if (authError || !auth.user) {
-        router.replace("/login?next=/recruiting/nil/media-kit");
-        return;
-      }
-      setOwnerId(auth.user.id);
       try {
-        await loadWorkspace(auth.user.id);
-      } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "NIL media kit workspace could not be loaded.");
+        const { data: auth, error: authError } = await supabase.auth.getUser();
+        if (!active) return;
+        if (authError || !auth.user) {
+          router.replace("/login?next=/recruiting/nil/media-kit");
+          return;
+        }
+        await loadWorkspace(auth.user.id, undefined, () => active);
+        if (active) setOwnerId(auth.user.id);
+      } catch {
+        if (active) setError("We couldn’t load your saved links. Try again before creating a new link.");
       } finally {
         if (active) setLoading(false);
       }
     }
     void load();
     return () => { active = false; };
-  }, [router]);
+  }, [router, loadAttempt]);
+
+  useEffect(() => {
+    const next = shares.reduce((time, row) => row.viewable && row.expires_at
+      ? Math.min(time, Date.parse(row.expires_at)) : time, Infinity);
+    if (!Number.isFinite(next)) return;
+    let timer: number;
+    function refreshExpiry() {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      if (now < next) {
+        // Long share lifetimes exceed the browser's signed 32-bit timeout.
+        timer = window.setTimeout(refreshExpiry, Math.min(next - now, 86400000));
+        return;
+      }
+      setShares(current => current.map(row =>
+        row.viewable && row.expires_at && Date.parse(row.expires_at) <= now
+          ? { ...row, expiredByTime: true, viewable: false } : row));
+      if (shares.some(row => row.share_id === newLink && row.expires_at && Date.parse(row.expires_at) <= now)) {
+        setNewLink("");
+        setMessage("");
+      }
+    }
+    refreshExpiry();
+    document.addEventListener("visibilitychange", refreshExpiry);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshExpiry);
+    };
+  }, [shares, newLink]);
 
   async function checkSavedLinks(id: string | null) {
     setFeedbackAt("compose");
@@ -257,11 +299,15 @@ export default function NILMediaKitPage() {
     }
   }
 
-  async function copyShare(shareId: string) {
+  async function copyShare({share_id: shareId, expires_at}: ShareRow, clickedAt: number) {
     setFeedbackAt("links");
     setError("");
     setMessage("");
     try {
+      if (expires_at !== null && !(Date.parse(expires_at) > clickedAt)) {
+        setError("This link expired. Create a new link to share your kit.");
+        return;
+      }
       await navigator.clipboard.writeText(`${window.location.origin}/portfolio/${shareId}`);
       setMessage("Link copied.");
     } catch {
@@ -270,6 +316,20 @@ export default function NILMediaKitPage() {
   }
 
   if (loading) return <PlaybookPage><div style={loadingState}>Connecting your NIL media-kit workspace…</div></PlaybookPage>;
+
+  if (!ownerId) return (
+    <PlaybookPage>
+      <section style={panel}>
+        <h1 style={sectionTitle}>NIL Media Kit</h1>
+        <p role="alert" style={errorState}>{error || "Sign in to manage your links."}</p>
+        <button type="button" style={primaryButton} onClick={() => {
+          setError("");
+          setLoading(true);
+          setLoadAttempt(attempt => attempt + 1);
+        }}>Retry loading links</button>
+      </section>
+    </PlaybookPage>
+  );
 
   const feedback = error ? <div role="alert" style={errorState}>{error}</div> : message ? <div role="status" style={successState}>{message}</div> : null;
   const uncertain = Boolean(pending) || shares.some(share => share.status === "unconfirmed" || share.status === "revoking");
@@ -351,7 +411,7 @@ export default function NILMediaKitPage() {
                   <p style={shareId}>…{share.share_id.slice(-12)}</p>
                   <p style={muted}>{share.expires_at ? `Expires ${formatDate(share.expires_at)}` : "No scheduled expiry"}</p>
                   <div style={shareActions}>
-                    {share.viewable ? <button type="button" onClick={() => void copyShare(share.share_id)} style={secondaryButton}>Copy link</button> : null}
+                    {share.viewable ? <button type="button" onClick={() => void copyShare(share, Date.now())} style={secondaryButton}>Copy link</button> : null}
                     {share.viewable ? <a href={`/portfolio/${share.share_id}`} target="_blank" rel="noreferrer" style={secondaryLink}>Preview</a> : null}
                     {share.viewable ? <button type="button" disabled={saving} onClick={() => void revokeShare(share.share_id)} style={dangerButton}>Revoke</button> : null}
                   </div>

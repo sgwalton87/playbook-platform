@@ -10,9 +10,20 @@ vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
     rpc,
     auth: { getUser: async () => ({ data: { user: { id: "fixture" } } }) },
-    from: () => {
+    from: (table:string) => {
+      let after="";
+      let exact=false;
+      const filters:Record<string,string>={};
       const query = {
-        select: () => query, eq: () => query, order: list,
+        select: (_fields:string,options?:{count?:string}) => {exact=options?.count==="exact";return query;},
+        eq: (field:string,value:string) => {filters[field]=value;return query;},
+        order: () => query, limit: () => query,
+        gt: (_field:string,id:string) => {after=id;return query;},
+        then: (done:(v:unknown)=>void,fail:(reason:unknown)=>void) => {
+          if(table!=="portfolio_shares") return done({count:0});
+          return Promise.resolve(list(after,filters)).then(result=>
+            done({count:exact ? result?.data?.length : null,...result}),fail);
+        },
         maybeSingle: async () => ({ data: null }),
       };
       return query;
@@ -119,4 +130,52 @@ it("checks the list after a lost response and never guesses which link was creat
   expect(rpc).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/your link is ready/i)).toBeNull();
   expect(screen.getByRole("link",{name:"Preview"})).toBeTruthy();
+});
+
+it("offers a read-only retry instead of an empty list and a second publication on load failure", async () => {
+  list.mockRejectedValueOnce(new Error("private detail")).mockResolvedValueOnce({data:[share]});
+  render(<NILMediaKitPage />);
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/private detail|no media-kit shares yet/i)).toBeNull();
+  expect(screen.queryByRole("button",{name:"Create NIL media kit share"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Retry loading links"}));
+  expect(await screen.findByRole("button",{name:"Revoke"})).toBeTruthy();
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it("keeps older revocation controls accessible through a short page and sorts newest first",async()=>{
+  const recent={...share,share_id:"b".repeat(64),created_at:"2026-12-22T01:00:00Z"};
+  list.mockResolvedValueOnce({data:[share],count:2}).mockResolvedValueOnce({data:[recent],count:1});
+  render(<NILMediaKitPage />);
+  const links=await screen.findAllByRole("link",{name:"Preview"});
+  expect(links.map(a=>a.getAttribute("href"))).toEqual([recent,share].map(row=>"/portfolio/"+row.share_id));
+  expect(list).toHaveBeenLastCalledWith(share.share_id,{scholar_id:"fixture",target_use:"nil"});
+  expect(screen.getAllByRole("button",{name:"Revoke"})).toHaveLength(2);
+});
+
+it.each(["repeat","empty","drift","unknown"])("blocks publication if link history is incomplete (%s)",async mode=>{
+  list.mockResolvedValueOnce({data:[share],count:2}).mockResolvedValueOnce({
+    data:mode==="empty"?[]:[{...share,share_id:mode==="repeat"?share.share_id:"b".repeat(64)}],
+    count:mode==="unknown"?null:mode==="drift"?2:1,
+  });
+  render(<NILMediaKitPage />);
+  await screen.findByRole("button",{name:"Retry loading links"});
+  hidden();
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it("removes sharing actions at expiry while the page stays open and leaves permanent links available",async()=>{
+  vi.useFakeTimers();
+  try {
+    const later={...share,share_id:"b".repeat(64)};
+    list.mockResolvedValueOnce({data:[{...share,expires_at:new Date(Date.now()+10000).toISOString()},later]});
+    await act(async()=>{render(<NILMediaKitPage />);});
+    expect(screen.getAllByRole("link",{name:"Preview"})).toHaveLength(2);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});
+    expect(screen.getByText("Expired")).toBeTruthy();
+    expect(screen.getByRole("link",{name:"Preview"}).getAttribute("href")).toBe("/portfolio/"+later.share_id);
+    expect(screen.getAllByRole("button",{name:"Copy link"})).toHaveLength(1);
+    expect(rpc).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });
