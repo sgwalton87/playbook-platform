@@ -315,3 +315,20 @@ it.each(["session","profile"])("drops a stalled %s check and does not restore a 
     expect(fetch).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
 });
+
+it("checks the role again before routing a lost review reply or supporter invitation",async()=>{
+  render(<Home/>);
+  const ask=async (value:string)=>{
+    const input=await screen.findByRole("textbox");
+    fireEvent.change(input,{target:{value}});
+    fireEvent.click(screen.getByText("Find guidance"));
+    return (await screen.findByRole("link",{name:/^Open /})).getAttribute("href");
+  };
+  expect(await ask("Did Support receive my DSR request?")).toBe("/record#dsr-help");
+  expect(await ask("How do I invite a mentor?")).toBe("/support-network");
+  auth.profile.mockResolvedValue({data:profile("mentor")});
+  expect(await ask("How do I invite my coach?")).toBe("/mentor-os");
+  expect(document.querySelector('a[href="/support-network"],a[href*="#dsr-help"]')).toBeNull();
+  expect(auth.rpc).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});

@@ -44,6 +44,11 @@ type Guidance = {
 };
 
 function recordInstructions(text: string): Omit<Guidance, "source"> {
+  const supportCase = /\b(review requests?|support (cases?|requests?|tickets?)|seal review|review status|dsr review|record review)\b/.test(text)
+    || (/\bsupport\b/.test(text) && /\b(requests?|cases?|tickets?)\b/.test(text));
+  if (supportCase && !/\b(public|sharing|visibility|audience|signatures?)\b/.test(text)) {
+    return { recordPanel: "dsr-help", answer: "Open “Get help with verification” to see your latest review case. If the reply was lost, choose “Check request status” when available before sending anything else. I can’t confirm or cancel a request. A support case does not issue a seal." };
+  }
   if (/\b(public|visibility|audience|withdraw|revoke|unpublish|stop sharing|can (see|view|read|access))\b/.test(text)
       || /\bcan\b(?! i\b).*\b(see|view|read|access)\b/.test(text)) {
     return { answer: "Open Public Record preview to check what a signed-out visitor could read. If you have a public link, choose “Withdraw public Record link” to stop access through that link. This won’t recall downloaded copies. I can’t see who has access." };
@@ -116,6 +121,25 @@ export function findGuidance(guide: Guide, question: string): Guidance {
     return guide.paths.includes("/feed")
       ? result("Open Feed and check your sharing permission before posting. I can’t confirm who can see a particular post.", "/feed", "Feed")
       : result("Public news shows stories shared publicly. I can’t confirm who can see a particular post or whether you can publish.", "/news", "Public news");
+  // Distinguish the dashboard tour from invitations to the learner's support team.
+  const five = /\bstarting (five|5)\b/.test(text);
+  const supporters = /\b(support (network|team)|supporters?)\b/.test(text)
+    || (/\b(invite|inviting|invitation|add|adding)\b/.test(text) && (five || /\b(mentor|coach|counselor|guardian|parent)s?\b/.test(text)));
+  if (supporters) {
+    if (guide.learner && guide.paths.includes("/support-network")) {
+      return result("Open Your Support Network. Choose “Invite a supporter” or “View pending invitations”. A pending invitation gives no access. I can’t see who has accepted.", "/support-network", "Support Network");
+    }
+    if (guide.learner && guide.home === "/transition-youth-os") {
+      return {answer: "On your dashboard, find Trusted support and choose “Open support network”. A pending invitation gives no access. I can’t check who has accepted.", source: dashboard};
+    }
+    return {answer: "Check your dashboard for available support tools. Only the learner can invite someone to their support network. I can’t confirm access.", source: dashboard};
+  }
+  if (five || /\b(five next plays|dashboard tour|preview next play)\b/.test(text)) {
+    if (guide.home === "/admin" || guide.home === "/founder") {
+      return {answer: "Return to your dashboard for the tools available to your role.", source: dashboard};
+    }
+    return {answer: "On your dashboard, find “Your next play”. Choose a step to see its tip, or select “Preview next play”. Previewing doesn’t mark a task complete. I can’t check your saved progress.", source: dashboard};
+  }
   if (guide.paths.includes("/opportunities") && (type === "opportunities" || /\b(grants?|internships?|jobs?)\b/.test(text)))
     return result("Review the listing’s requirements and deadline before applying. I can’t confirm eligibility or a match.", "/opportunities", "Opportunities");
   if (/\b(compass|recommendations?|next step)\b/.test(text) && guide.paths.includes("/compass"))
