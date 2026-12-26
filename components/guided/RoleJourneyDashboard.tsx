@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
 
 import { guided } from "@/lib/tutorial";
@@ -33,6 +33,28 @@ function JourneySteps({role}:{role:PlaybookRole}) {
     catch { /* Journey remains usable without storage. */ }
   }
   const item = guided[role][index];
+  const [showTools,setShowTools] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const focusAfterToggle = useRef(false);
+  function toggleTools() {
+    focusAfterToggle.current = true;
+    setShowTools(current => !current);
+  }
+  useEffect(() => {
+    if (!focusAfterToggle.current) return;
+    focusAfterToggle.current = false;
+    toggle.current?.focus({preventScroll:true});
+    toggle.current?.scrollIntoView?.({block:"nearest"});
+  }, [showTools]);
+
+  // The shell already renders the guarded role workspace immediately below this tour.
+  if (showTools) return (
+    <button type="button" ref={toggle} onClick={toggleTools}
+      style={{minHeight:44,margin:"12px 16px",scrollMarginBlock:96}}>
+      Return to step {index+1}
+    </button>
+  );
+  const actionStyle = {background:"#B94008",color:"white",padding:"14px 20px",borderRadius:12,fontWeight:800,textDecoration:"none",scrollMarginBlock:96};
   return <section data-testid="role-guided-journey" aria-label="Your five next plays" style={{background:"#fff",color:"#0F172A",borderRadius:22,padding:"clamp(16px,4vw,32px)",margin:"18px clamp(12px,3vw,28px)",maxWidth:1050,boxSizing:"border-box"}}>
     <p style={{fontWeight:900,color:"#B45309",letterSpacing:".12em",textTransform:"uppercase"}}>{PLAYBOOK_ROLES[role].label} · Your next play</p>
     <p style={{fontSize:"clamp(30px,7vw,56px)",fontWeight:950,margin:"12px 0"}}>STEP {index+1} <span style={{fontSize:17,color:"#64748B"}}>of 5</span></p>
@@ -42,7 +64,11 @@ function JourneySteps({role}:{role:PlaybookRole}) {
     <h2 style={{fontSize:"clamp(26px,5vw,40px)",lineHeight:1.15,marginBottom:12}}>{item.title}</h2>
     <p style={{fontSize:18,lineHeight:1.5}}>{item.subtitle}</p>
     {showTip&&<aside aria-label="Coach guidance" style={{display:"flex",gap:12,alignItems:"flex-start",background:"#EAF1FB",padding:15,borderRadius:16}}><span aria-hidden="true" style={{fontSize:30}}>🏀</span><div style={{flex:1}}><strong>Coach&apos;s tip</strong><p style={{margin:"6px 0",lineHeight:1.5}}>{item.tip}</p></div><button onClick={()=>setShowTip(false)} aria-label="Hide tip" type="button" style={{minHeight:44,minWidth:44}}>×</button></aside>}
-    <div style={{display:"flex",flexWrap:"wrap",gap:12,alignItems:"center",marginTop:20}}><Link href={item.href} style={{background:"#B94008",color:"white",padding:"14px 20px",borderRadius:12,fontWeight:800,textDecoration:"none"}}>{item.action} →</Link>{index>0&&<button type="button" style={{minHeight:44}} onClick={()=>preview(index-1)}>Previous play</button>}{index<4&&<button type="button" style={{minHeight:44}} onClick={()=>preview(index+1)}>Preview next play →</button>}</div>
+    <div style={{display:"flex",flexWrap:"wrap",gap:12,alignItems:"center",marginTop:20}}>
+      {item.href === PLAYBOOK_ROLES[role].osRoute
+        ? <button type="button" ref={toggle} onClick={toggleTools} style={{...actionStyle,border:0}}>{item.action} →</button>
+        : <Link href={item.href} style={actionStyle}>{item.action} →</Link>}
+      {index>0&&<button type="button" style={{minHeight:44}} onClick={()=>preview(index-1)}>Previous play</button>}{index<4&&<button type="button" style={{minHeight:44}} onClick={()=>preview(index+1)}>Preview next play →</button>}</div>
     <p style={{fontSize:12,color:"#64748B",marginTop:16}}>Exploring steps does not mark tasks complete. Completion requires verified saved progress.</p>
     <Link href="/tutorial" style={{display:"inline-block",paddingBlock:12,fontWeight:800}}>Open my dashboard tour →</Link>
   </section>;

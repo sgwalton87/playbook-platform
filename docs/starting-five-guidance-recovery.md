@@ -15,3 +15,11 @@ Ask Playbook distinguishes dashboard tasks, support invitations and opportunitie
 - Before integration, check the latest branch and claims, apply the exact diff in an isolated full checkout with locked dependencies, run lint, type checks, tests and build, and inspect 320, 390, 430 px and desktop layouts. No T03 dispatch, connected acceptance or release.
 
 [Guidance tests](../tests/unit/home/role-guidance-recovery.test.tsx) · [Restoration tests](../tests/unit/tutorial/role-journey-resume.test.tsx) · [Design system](UI_DESIGN_SYSTEM.md)
+
+## Same-page actions
+
+The [application shell](../components/shell/UnifiedAppShell.tsx) shows the tour above its guarded dashboard. Twelve of the 75 actions have the current dashboard as their destination across 11 roles, including two Coach steps. These now collapse the tour and focus a return button. Returning restores the selected step and its action focus. The other 63 actions retain their links.
+
+All 21 distinct destination page sources were located on the parent draft. This does not certify content, permission checks or task completion. For example, the Coach workspace still needs independent evidence that a development plan can be saved.
+
+The same-page regression failed for 11 roles before correction. The updated five-file run passed 194 tests, ESLint and TypeScript in the isolated subset. These replace the previous totals and are not additive. Final test log SHA-256 `38df0bd120b24771b306a60e73af6597c53259bf794e4afa92539f1bd72adfa8`. The build stop and visual HOLD remain in effect.

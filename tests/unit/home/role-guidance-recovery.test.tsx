@@ -15,13 +15,24 @@ it.each(roles)("points %s to its own five plays without awarding credit", role =
   expect(result.answer).toMatch(/Your next play/);
   expect(result.answer).toMatch(/doesn’t mark/);
   render(<RoleJourneyDashboard role={role} />);
-  const steps = screen.getAllByRole("button", {name: /^Step \d:/});
-  expect(steps).toHaveLength(5);
+  const steps = () => screen.getAllByRole("button", {name: /^Step \d:/});
+  expect(steps()).toHaveLength(5);
   for (const [i, step] of guided[role].entries()) {
-    fireEvent.click(steps[i]);
+    fireEvent.click(steps()[i]);
     expect(screen.getByRole("heading").textContent).toBe(step.title);
-    expect(screen.getByRole("link",{name:step.action+" →"}).getAttribute("href")).toBe(step.href);
     expect(screen.getByLabelText("Coach guidance").textContent).toContain(step.tip);
+    if (step.href === PLAYBOOK_ROLES[role].osRoute) {
+      expect(screen.queryByRole("link",{name:step.action+" →"})).toBeNull();
+      fireEvent.click(screen.getByRole("button",{name:step.action+" →"}));
+      expect(screen.queryByLabelText("Your five next plays")).toBeNull();
+      const back = screen.getByRole("button",{name:"Return to step "+(i+1)});
+      expect(document.activeElement).toBe(back);
+      fireEvent.click(back);
+      expect(document.activeElement).toBe(screen.getByRole("button",{name:step.action+" →"}));
+      expect(screen.getByRole("heading").textContent).toBe(step.title);
+    } else {
+      expect(screen.getByRole("link",{name:step.action+" →"}).getAttribute("href")).toBe(step.href);
+    }
   }
 });
 
