@@ -645,3 +645,11 @@ Identity Engineering owns the [community consent route](../app/api/verification/
 At 933786ef all 26 initial [API](../tests/unit/brand/community-receipt.test.ts) and [journey](../tests/unit/brand/community-vetting-journey.test.tsx) cases failed against the stronger receipt contract. The first repair passed those checks but types flagged nullable data. After explicit null handling and three added cases including account change during recovery, 29 local checks passed. Targeted lint, isolated types and diff clean. Simulated database and HTTP replies only. Hosted persistence and independent acceptance open.
 
 SHA-256 logs · baseline `429ccba855489efdb108850b08e84e25b08c2e76c4c640693e03880084017682` · first repair `5502d5c4b0255dda768629031e3f93bce0f3c545e15f1b2ecd72fad53aca2330` · type failure `f2e40fd17b3e9d4aa870389cad87361c734a641152bbf860c6697ade3b8fa1e5` · final `c6d5f6e8c0f61d1c056cf010e2e09a2d912ff2482726b3f3c6c4ea84e481448f`.
+
+## Verification dashboard session changes · December 26, 2026
+
+Identity Engineering owns the [canonical role identity boundary](../components/role-os/CanonicalRoleIdentityBoundary.tsx). Require a matching active profile, completed onboarding, the intended canonical route and a non-operator account before mounting the child. Clear the previous screen on account changes, sign-out and page exit. Discard late replies and recheck persisted history restores. Same-account token rotation preserves edits. This UI check cannot replace backend authorization or certify every role.
+
+At 8e947595 ten new [lifecycle cases](../tests/unit/onboarding/verification-dashboard-role-boundary.test.tsx) failed. After repair 13 checks including the three educator regressions passed. Three additional focused recovery cases passed separately, including a clean replacement form. Simulated auth, profile, router and page events only. Targeted lint, isolated types and diff passed. Full connected role journeys remain unverified.
+
+SHA-256 logs · baseline `0ffcf008501f91ebb092ad856e7a43710354f465876f30f544eb0cc200451d50` · repair `383696239b774d9ca19ef6502dfbb8acfecfdef45e6e0e02ba5bc9f3f36172a2` · recovery `2bc2471f111737ba8141bb461ad2de0e7ca4a489ea7f92ff01961eb248888bc8`.
