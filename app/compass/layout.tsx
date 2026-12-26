@@ -1,10 +1,11 @@
 "use client";
 
+import { RecordOwner } from "@/components/compass/RecordOwner";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabaseClient";
 
-type View = "checking" | "unavailable" | "retry" | { summary: string | null };
+type View = "checking" | "unavailable" | "retry" | { id: string; summary: string | null };
 
 // Keep the private Record and the academic panel on the same session lifetime.
 export default function CompassLayout({ children }: { children: ReactNode }) {
@@ -41,7 +42,7 @@ export default function CompassLayout({ children }: { children: ReactNode }) {
           const { record } = await response.json();
           if (signal.aborted) return;
           if (record !== null && record?.summary !== null && typeof record?.summary !== "string") throw new Error();
-          setView({ summary: record?.summary?.trim() || null });
+          setView({ id:data.user.id, summary: record?.summary?.trim() || null });
         } catch {
           if (!signal.aborted) setView("retry");
         }
@@ -85,6 +86,10 @@ export default function CompassLayout({ children }: { children: ReactNode }) {
         setRefresh(value => value + 1);
       }}>Refresh Record</button>}
     </section>
-    {typeof view === "object" && children}
+    {typeof view === "object" && (
+      <RecordOwner.Provider key={view.id} value={{id:view.id,hide:()=>setView("unavailable")}}>
+        {children}
+      </RecordOwner.Provider>
+    )}
   </>;
 }

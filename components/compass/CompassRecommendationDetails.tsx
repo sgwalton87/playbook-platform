@@ -1,7 +1,7 @@
 import type { CompassRecommendation } from "@/lib/compass";
 
 /** Bump when recommendation interpretation, confidence, or disclosed inputs change. */
-export const COMPASS_GUIDANCE_VERSION = "1.1";
+export const COMPASS_GUIDANCE_VERSION = "1.2";
 
 export default function CompassRecommendationDetails({ recommendation, missingInputs, generatedAt }: {
   recommendation: CompassRecommendation;

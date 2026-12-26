@@ -1,11 +1,12 @@
 "use client";
 
+import type { AcademicCourse } from "@/lib/academic-intelligence/types";
 import { buildCompassReport } from "@/lib/compass";
 import CompassDeferral from "./CompassDeferral";
 import CompassRecommendationDetails from "./CompassRecommendationDetails";
 import { useMemo } from "react";
 
-export default function CompassCoreCard({ courses = [], trustScore, dataState = "ready", owner, generatedAt }: { courses?: LegacyValue[]; trustScore?: number; owner?: string; generatedAt?: string; dataState?: "loading" | "ready" | "error" }) {
+export default function CompassCoreCard({ courses = [], trustScore, dataState = "ready", owner, generatedAt }: { courses?: AcademicCourse[]; trustScore?: number; owner?: string; generatedAt?: string; dataState?: "loading" | "ready" | "error" }) {
   const report = useMemo(() => buildCompassReport({ courses, trustScore }), [courses, trustScore]);
 
   return (
@@ -14,11 +15,11 @@ export default function CompassCoreCard({ courses = [], trustScore, dataState = 
         Compass guidance
       </p>
 
-      {dataState === "loading" && <p role="status">Connecting your verified academic record…</p>}
-      {dataState === "error" && <p role="alert">Compass could not load your private record. No sample record has been substituted.</p>}
+      {dataState === "loading" && <p role="status">Checking your course progress…</p>}
+      {dataState === "error" && <p role="alert">Compass couldn’t load your course progress. Select Refresh Record to try again.</p>}
       {dataState === "ready" && courses.length === 0 && (
         <p role="status" style={{color:"#475569",lineHeight:1.6}}>
-          No verified course evidence is connected yet. Add a transcript or academic evidence to generate your guidance.
+          No usable A–G progress is available yet. Review your academic information in your Record.
         </p>
       )}
 

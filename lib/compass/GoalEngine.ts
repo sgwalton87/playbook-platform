@@ -1,4 +1,5 @@
-export function inferCompassGoals(input: { courses?: LegacyValue[] }) {
+import type { AcademicCourse } from "@/lib/academic-intelligence/types";
+export function inferCompassGoals(input: { courses?: AcademicCourse[] }) {
   const names = (input.courses || []).map(c => String(c.name || "").toLowerCase());
 
   return [

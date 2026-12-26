@@ -511,3 +511,11 @@ Identity Engineering maintains [the pending page](../app/pending/page.tsx). A si
 QA parent 9d986498 passed 15 canonical destinations and failed 14 additional [simulated checks](../tests/unit/auth/pending-page.test.tsx). After the change 29/29 passed, as did changed-file lint, isolated TypeScript and diff checks. The locked build, browser, hosted authorization, T04 and T05 remain open. No mail was sent.
 
 Local SHA-256 logs · initial `99dd36ec0155833f5dc4ede7b78c140fe4bd2f0a4cf47a58748a06ed7fbadd55` · final `57dc471c80f0b79c681a3b71549166815699f8e81a0f7307159768afb373a808`.
+
+## Compass and Record identity · December 26, 2026
+
+Guidance Engineering owns the [Compass panel](../app/compass/page.tsx). The [layout](../app/compass/layout.tsx) passes the checked Record owner to the academic panel. The panel checks that identity before and after reading A–G progress. Permission loss hides both panels. A temporary read failure hides the actions and offers Refresh Record. [Progress interpretation](../lib/compass/progress.ts) uses reported years and category requirements. Missing years are excluded, measured zero is retained and a current class is never assumed to be completed. The panel discloses the source and leaves grades and earned credits unknown. Recommendations remain provisional.
+
+On 3e24dc62 the first five [panel tests](../tests/unit/compass/academic-panel.test.tsx) had four failures. Final 13/13 simulated and engine checks passed across the panel, Record refresh and Compass core. Changed-file lint, isolated TypeScript and diff checks passed. The standalone browser fixture now supplies the checked owner. It was not run because Chromium is missing. No hosted, connected, locked build or acceptance claim.
+
+Local SHA-256 logs · initial `4be8395abaef010841378ae04e1b73d047c9dc4f31e41b34f96307f4f3a98a33` · final `708dce0d544e144e0bfbae25910c0b022f5d993617e5c1b80557a09c67f8d480`.

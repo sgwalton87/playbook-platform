@@ -1,3 +1,4 @@
+import type { AcademicCourse } from "@/lib/academic-intelligence/types";
 import type { CompassReport } from "./types";
 import { buildAcademicIntelligenceReport, buildAcademicDNA } from "@/lib/academic-intelligence";
 import { matchOpportunitiesFromSignals } from "@/lib/opportunity-graph/matching/OpportunityMatcher";
@@ -8,7 +9,7 @@ import { inferCompassGoals } from "./GoalEngine";
 import { explainCompassScore } from "./Explainability";
 
 export function buildCompassReport(input: {
-  courses?: LegacyValue[];
+  courses?: AcademicCourse[];
   trustScore?: number;
 } = {}): CompassReport {
   const courses = input.courses || [];

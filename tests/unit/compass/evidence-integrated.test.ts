@@ -86,7 +86,7 @@ it.skipIf(!process.env.M19_BROWSER_PROOF)("checks current evidence from Compass 
     } };
     const bundle = await build({
       stdin: {
-        contents: 'import {createRoot} from "react-dom/client";import Page from "./app/compass/page";createRoot(document.getElementById("fixture")).render(<Page/>);',
+        contents: 'import {createRoot} from "react-dom/client";import Page from "./app/compass/page";import {RecordOwner} from "./components/compass/RecordOwner";createRoot(document.getElementById("fixture")).render(<RecordOwner.Provider value={{id:' + JSON.stringify(owner) + ',hide:()=>{throw Error("Unexpected identity change")}}}><Page/></RecordOwner.Provider>);',
         resolveDir: process.cwd(), loader: "tsx",
       },
       bundle: true, write: false, jsx: "automatic",
