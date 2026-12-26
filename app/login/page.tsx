@@ -1,5 +1,6 @@
 "use client";
 
+import { afterInviteAuth, wantsInvitationInbox, withInviteReturn } from "@/lib/invite-auth";
 import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import { screenNewPassword } from "@/lib/auth/screenNewPassword";
 
@@ -40,7 +41,7 @@ function LoginEntry() {
   const requested = params.getAll("role");
   const choice = initialMode === "signup" && requested.length === 1
     ? PUBLIC_ONBOARDING_ROLES.find(role => role === requested[0]) : undefined;
-  return <LoginContent key={JSON.stringify([initialMode, requested])} initialMode={initialMode} initialRole={choice ?? ""} />;
+  return <LoginContent key={JSON.stringify([initialMode, requested, wantsInvitationInbox(params)])} initialMode={initialMode} initialRole={choice ?? ""} />;
 }
 
 function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "signup"; initialRole: string }) {
@@ -60,6 +61,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
 
+  const invited = wantsInvitationInbox(params);
   const isSignup = mode === "signup";
   const captchaSiteKey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY
     || (process.env.NODE_ENV === "development" ? HCAPTCHA_DEVELOPMENT_SITE_KEY : undefined);
@@ -108,7 +110,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: buildGoogleCallbackUrl(window.location.origin, isSignup ? role : null, mode),
+          redirectTo: withInviteReturn(buildGoogleCallbackUrl(window.location.origin, isSignup ? role : null, mode), invited),
         },
       });
 
@@ -151,7 +153,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
           email,
           password,
           options: {
-            emailRedirectTo: `${origin}/auth/callback`,
+            emailRedirectTo: withInviteReturn(`${origin}/auth/callback`, invited),
             captchaToken: captchaToken || undefined,
             data: buildSignupMetadata(role),
           },
@@ -167,7 +169,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
         // Keep the signup address out of browser history, referrers and request logs.
         const query = new URLSearchParams({ role });
 
-        router.push(`/check-email?${query.toString()}`);
+        router.push(withInviteReturn(`/check-email?${query.toString()}`, invited));
         return;
       }
 
@@ -225,7 +227,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
         data.user.user_metadata?.requested_role;
 
       startSignedInActivity();
-      router.replace(getLoginDestination(profile, metadataRole));
+      router.replace(afterInviteAuth(getLoginDestination(profile, metadataRole), invited, profile));
     } catch {
       // Network failures and unexpected auth/profile exceptions must not leave
       // a constituent on an indefinitely spinning login or signup form.
@@ -254,6 +256,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
             <p style={eyebrow}>The Playbook</p>
             <h1 id="playbook-auth-title" className="playbook-login-title">{copy.title}</h1>
             <p style={body}>{copy.body}</p>
+            {invited && <p style={body}>Use the invited account. You can review pending invitations after sign-in and any required setup.</p>}
           </div>
         </div>
 

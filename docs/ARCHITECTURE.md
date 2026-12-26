@@ -267,6 +267,19 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
+### Returning to an invitation · December 26, 2026
+
+Identity and Community Engineering own this [handoff](../lib/invite-auth/inviteAuth.ts). The review page no longer copies the token into new login URLs or local storage. A fixed `invite=inbox` hint carries the intent through password login, Google, signup, verification and resend. A single old 64-character hexadecimal locator is converted to that hint. Duplicate or unrecognized inputs have no effect. The marker conveys neither a decision nor permission.
+
+Active, onboarded public users reach the signed-in recipient inbox. Incomplete profiles continue through Start Here. A relationship or authority hold remains visible with an option to review invitations after a confirmed setup response. Unconfirmed saves cannot advance. Admin routing stays separate. The user chooses a pending invitation and decides again. The inbox rechecks its recipient, so switching accounts does not transfer the invitation.
+
+[Sign-in and callback cases](../tests/unit/auth/session-signin.test.tsx) · [Verification and resend](../tests/unit/auth/verification-handoff.test.tsx) · [Setup](../tests/unit/onboarding/start-safety-recovery.test.tsx) · [Review](../tests/unit/invitations/decision.test.tsx)
+
+On d245c85a, nine targeted checks failed. The updated local run passed 261/261 across 14 files. Tests simulated identity and router calls. The DOM environment cannot navigate between documents. Confirm provider redirect allowlists, message templates, real browser navigation and device behavior in the approved isolated environment before connected credit. No mail was sent.
+
+- Initial log SHA-256 `b880bfc6233d648263ad2f9a73f094816fb86d7ae79aa419f2e68952f4342024`
+- Combined log SHA-256 `45e06ccbaee7db474cdca54b58f7fd5263d86c8f2578e4c8be529aa66a3f9547`
+
 ### Support invitation review · December 26, 2026
 
 Community Engineering owns the [recipient inbox](../app/invitations/received/page.tsx) and [decision page](../app/invite/%5Btoken%5D/page.tsx). Both use signed-in handlers under [invitations](../app/api/invitations). No service-role lookup or live delivery is needed.

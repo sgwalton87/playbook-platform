@@ -107,7 +107,7 @@ it("keeps the login handoff when browser storage is disabled",async()=>{
   vi.spyOn(Storage.prototype,"setItem").mockImplementation(()=>{throw new Error("disabled");});
   render(<Invite/>);
   await choose();
-  expect(push).toHaveBeenCalledWith("/login?invite="+token);
+  expect(push).toHaveBeenCalledWith("/login?invite=inbox");
 });
 
 it.each([
@@ -154,4 +154,11 @@ it.each(["fixture","another"])("respects account-addressed recruiting decisions 
   await choose();
   expect(rpc).toHaveBeenCalledTimes(owner==="fixture"?1:0);
   expect(push).toHaveBeenCalledTimes(owner==="fixture"?1:0);
+});
+
+it("invitation return avoids copying the locator to signup or storage",async()=>{
+  render(<Invite/>);
+  await choose("Create account first");
+  expect(localStorage.getItem(INVITE_TOKEN_STORAGE_KEY)).toBeNull();
+  expect(push).toHaveBeenCalledExactlyOnceWith("/login?mode=signup&invite=inbox");
 });

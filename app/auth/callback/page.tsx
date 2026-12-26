@@ -1,5 +1,6 @@
 "use client";
 
+import { afterInviteAuth, wantsInvitationInbox, withInviteReturn } from "@/lib/invite-auth";
 import { startSignedInActivity } from "@/lib/auth/sessionTimeout";
 import { isBackOfficeProfile } from "@/lib/auth/login";
 import { Suspense, useEffect, useRef } from "react";
@@ -32,6 +33,7 @@ function AuthCallbackContent() {
     async function finishAuth() {
       // Snapshot the query before Next synchronizes the sanitized history entry.
       const query = new URLSearchParams(params.toString());
+      const invited = wantsInvitationInbox(query);
       const fragment = new URLSearchParams(window.location.hash.slice(1));
       if (window.location.search || window.location.hash) {
         window.history.replaceState(null, "", window.location.pathname);
@@ -40,7 +42,7 @@ function AuthCallbackContent() {
       const input = parseCallbackInput(query, fragment);
       const failure = query.has("token_hash") ? "/check-email?status=invalid" : "/login?error=auth_callback";
       if (input.kind === "invalid") {
-        window.location.replace(failure);
+        window.location.replace(withInviteReturn(failure, invited));
         return;
       }
 
@@ -53,7 +55,7 @@ function AuthCallbackContent() {
             : await supabase.auth.setSession({ access_token: input.access, refresh_token: input.refresh });
         signedInUserId = result.data.session?.user.id;
         if (result.error || !signedInUserId) {
-          window.location.replace(failure);
+          window.location.replace(withInviteReturn(failure, invited));
           return;
         }
       }
@@ -62,12 +64,12 @@ function AuthCallbackContent() {
       // A different tab may have switched accounts during the exchange.
       // Do not route, initialize a profile, or sign out the other account.
       if (error || !data.user || (signedInUserId && signedInUserId !== data.user.id)) {
-        window.location.replace(failure);
+        window.location.replace(withInviteReturn(failure, invited));
         return;
       }
       if (!hasVerifiedEmail(data.user)) {
         await supabase.auth.signOut();
-        window.location.replace(failure);
+        window.location.replace(withInviteReturn(failure, invited));
         return;
       }
       if (signedInUserId) startSignedInActivity();
@@ -80,7 +82,7 @@ function AuthCallbackContent() {
 
       if (profileReadError) {
         console.error("Auth profile lookup failed.");
-        window.location.replace("/login?error=profile_unavailable");
+        window.location.replace(withInviteReturn("/login?error=profile_unavailable", invited));
         return;
       }
 
@@ -122,7 +124,7 @@ function AuthCallbackContent() {
 
         // A returning Google user with no durable Playbook profile must choose a
         // role before an account can be created. Never substitute Scholar.
-        window.location.replace("/login?mode=signup&reason=role-required");
+        window.location.replace(withInviteReturn("/login?mode=signup&reason=role-required", invited));
         return;
       }
 
@@ -137,14 +139,14 @@ function AuthCallbackContent() {
       if (profileWriteError) {
         console.error("Auth profile persistence failed.");
         await supabase.auth.signOut();
-        window.location.replace("/login?error=profile_unavailable");
+        window.location.replace(withInviteReturn("/login?error=profile_unavailable", invited));
         return;
       }
 
       if (existing?.onboarding_completed) {
-        window.location.replace(getRoleDestination(role));
+        window.location.replace(afterInviteAuth(getRoleDestination(role), invited, existing));
       } else {
-        window.location.replace(getCanonicalOnboardingRoute(role));
+        window.location.replace(afterInviteAuth(getCanonicalOnboardingRoute(role), invited, existing));
       }
     }
 

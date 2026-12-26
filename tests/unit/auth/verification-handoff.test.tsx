@@ -9,14 +9,14 @@ import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import { EMAIL_VERIFICATION_RESEND_ERROR_MESSAGE } from "@/lib/auth/emailVerification";
 
 const mock = vi.hoisted(() => ({
-  params: new URLSearchParams(), push: vi.fn(), signUp: vi.fn(), resend: vi.fn(), network: vi.fn(),
+  params: new URLSearchParams(), push: vi.fn(), google: vi.fn(), signUp: vi.fn(), resend: vi.fn(), network: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mock.push }), useSearchParams: () => mock.params,
 }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/lib/auth/screenNewPassword", () => ({ screenNewPassword: async () => null }));
-vi.mock("@/lib/supabaseClient", () => ({ supabase: { auth: { signUp: mock.signUp, resend: mock.resend } } }));
+vi.mock("@/lib/supabaseClient", () => ({ supabase: { auth: { signInWithOAuth: mock.google, signUp: mock.signUp, resend: mock.resend } } }));
 vi.mock("@hcaptcha/react-hcaptcha", () => ({
   default: ({ onVerify, onExpire }: { onVerify: (value: string) => void; onExpire: () => void }) =>
     <><button type="button" onClick={() => onVerify("fixture")}>Solve fixture</button>
@@ -160,4 +160,34 @@ it("guides returning applicants from Explore to Login and opens a blank recovery
   expect(mock.resend).not.toHaveBeenCalled();
   expect(mock.signUp).not.toHaveBeenCalled();
   expect(mock.network).not.toHaveBeenCalled();
+});
+
+it("invitation return preserves signup and resend without forwarding a locator or email",async()=>{
+  const secret="c".repeat(64);
+  mock.params=new URLSearchParams({mode:"signup",invite:secret});
+  const first=render(<Login/>);
+  fireEvent.click(screen.getByText("Parent / Guardian"));
+  fireEvent.change(screen.getByLabelText("Email"),{target:{value:address}});
+  fireEvent.change(screen.getByPlaceholderText("Enter password"),{target:{value:"Synthetic fixture only!"}});
+  await click("Solve fixture");
+  await click("Create Account");
+  const target=location.origin+"/auth/callback?invite=inbox";
+  expect(mock.signUp.mock.calls[0][0].options.emailRedirectTo).toBe(target);
+  expect(mock.push).toHaveBeenCalledWith("/check-email?role=family&invite=inbox");
+  first.unmount();
+  mock.params=new URLSearchParams("role=family&invite=inbox&resend=1");
+  render(<CheckEmailPage/>);
+  expect(screen.getByText("Back to Login").getAttribute("href")).toBe("/login?invite=inbox");
+  enter();
+  await click("Solve fixture");
+  await click(send);
+  expect(mock.resend.mock.calls[0][0].options.emailRedirectTo).toBe(target);
+});
+it("invitation return preserves Google provider and chosen role only",async()=>{
+  mock.params=new URLSearchParams({mode:"signup",role:"mentor",invite:"d".repeat(64)});
+  mock.google.mockResolvedValue({error:null});
+  render(<Login/>);
+  await click("Continue with Google");
+  expect(mock.google.mock.calls[0][0].options.redirectTo)
+    .toBe(location.origin+"/auth/callback?provider=google&role=mentor&invite=inbox");
 });

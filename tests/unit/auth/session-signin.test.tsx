@@ -9,7 +9,7 @@ const mock = vi.hoisted(() => ({
   exchange: vi.fn(),
   login: vi.fn(),
   replace: vi.fn(),
-  profile: vi.fn(),
+  profile: vi.fn(), rpc: vi.fn(),
   session: vi.fn(),
   logout: vi.fn(),
 }));
@@ -25,6 +25,7 @@ vi.mock("@hcaptcha/react-hcaptcha", () => ({
 }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
+    rpc: mock.rpc,
     auth: {
       verifyOtp: mock.exchange,
       setSession: mock.exchange,
@@ -45,6 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.clear();
   history.replaceState(null, "", "/");
   vi.restoreAllMocks();
@@ -172,4 +174,42 @@ it("keeps provider exceptions out of login diagnostics and leaves existing sessi
   expect(log).not.toHaveBeenCalled();
   expect(mock.logout).not.toHaveBeenCalled();
   expect(mock.replace).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["invite=inbox",true,true,"mentor","/invitations/received"],
+  ["invite="+"b".repeat(64),true,true,"family","/invitations/received"],
+  ["invite=inbox",false,true,"family","/start?first=1&role=family&invite=inbox"],
+  ["invite=inbox",true,true,"admin","/admin"],
+  ["invite=inbox",true,false,"family","/family-os"],
+  ["invite=inbox&invite=inbox",true,true,"mentor","/mentor-os"],
+  ["invite=https://example.invalid",true,true,"mentor","/mentor-os"],
+] as const)("invitation return %s with setup %s and active %s for %s",async(query,done,active,role,expected)=>{
+  mock.params=new URLSearchParams(query);
+  mock.login.mockResolvedValue({data:{user:{id:"one"},session:{}}});
+  mock.profile.mockResolvedValue({data:{role,is_admin:role==="admin",is_active:active,onboarding_completed:done}});
+  const view=render(<Login/>);
+  fireEvent.click(screen.getByText("Test verification"));
+  await act(async()=>{fireEvent.submit(view.container.querySelector("form")!);});
+  expect(mock.replace).toHaveBeenCalledExactlyOnceWith(expected);
+});
+
+it.each([
+  ["code=fixture&provider=google&invite=inbox",true,"/invitations/received"],
+  ["type=signup&token_hash=fixture&invite=inbox",false,"/start?first=1&role=mentor&invite=inbox"],
+  ["code=fixture&provider=google&invite=inbox&invite=inbox",true,"/mentor-os"],
+  ["code=fixture&provider=google&invite=external",true,"/mentor-os"],
+  ["type=signup&token_hash=fixture&invite=inbox",true,"/invitations/received"],
+] as const)("uses the verified callback and preserves setup for %s completed %s",async(query,complete,path)=>{
+  mock.params=new URLSearchParams(query);
+  mock.exchange.mockResolvedValue({data:{session:{user:{id:"one"}}}});
+  mock.profile.mockResolvedValue({data:{role:"mentor",id:"one",is_active:true,onboarding_completed:complete}});
+  mock.rpc.mockResolvedValue({error:null});
+  const replace=vi.fn();
+  const browser=Object.create(window);
+  Object.defineProperty(browser,"location",{value:{hash:"",search:"",replace}});
+  vi.stubGlobal("window",browser);
+  await act(async()=>{render(<Callback/>);});
+  expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("initialize_playbook_profile",{desired_role:"mentor"});
+  expect(replace).toHaveBeenCalledExactlyOnceWith(path);
 });

@@ -17,11 +17,6 @@ export default function InviteAcceptPage() {
   return <Review key={token} token={token}/>;
 }
 
-function remember(token:string) {
-  try { window.localStorage.setItem(INVITE_TOKEN_STORAGE_KEY,token); }
-  catch { /* The sign-in URL also carries the invitation. */ }
-}
-
 function Review({token}:{token:string}) {
   const router=useRouter();
   const [loading,setLoading]=useState(false);
@@ -55,7 +50,6 @@ function Review({token}:{token:string}) {
       });
       if (request.signal.aborted) return;
       if (!result) {
-        remember(token);
         router.push(buildInviteLoginPath(token));
         return;
       }
@@ -96,7 +90,6 @@ function Review({token}:{token:string}) {
           </button>
           <button type="button" disabled={loading} onClick={()=>void respond("declined")} style={secondary}>Decline</button>
           <button type="button" disabled={loading} onClick={()=>{
-            remember(token);
             router.push(buildInviteSignupPath(token));
           }} style={secondary}>Create account first</button>
         </div>

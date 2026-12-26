@@ -1,5 +1,6 @@
 "use client";
 
+import { INVITATION_INBOX, wantsInvitationInbox, withInviteReturn } from "@/lib/invite-auth";
 import { boundedSetup, finishOutcome, recordedSetup, type FinishOutcome } from "@/lib/onboarding/finishOutcome";
 import { confirmOnboardingChoice, onboardingChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
 import CommunitySafetyAgreement from "@/components/trust/CommunitySafetyAgreement";
@@ -34,6 +35,7 @@ function isPublicPathway(value: string) {
 
 function StartPathway() {
   const params = useSearchParams();
+  const invited = wantsInvitationInbox(params);
   const requestedRole = params.get("role");
   const first = params.get("first") === "1";
   if (requestedRole !== null && !isPublicPathway(requestedRole)) {
@@ -43,7 +45,7 @@ function StartPathway() {
     </main>;
   }
   // Do not render a prior account form while the new role binding is still loading.
-  return <StartContent key={JSON.stringify([requestedRole, first])} requestedRole={requestedRole} first={first} />;
+  return <StartContent key={JSON.stringify([requestedRole, first, invited])} invited={invited} requestedRole={requestedRole} first={first} />;
 }
 
 // A restored draft can still carry the index from the beginning of this session.
@@ -52,7 +54,7 @@ function draftKey(answers: Record<string, unknown>, position: number) {
   return JSON.stringify({ ...answers, onboarding_step_index: position });
 }
 
-function StartContent({ requestedRole, first }: { requestedRole: string | null; first: boolean }) {
+function StartContent({ requestedRole, first, invited }: { invited:boolean; requestedRole: string | null; first: boolean }) {
   const router = useRouter();
   const [user, setUser] = useState<LegacyValue>(null);
   const [profile, setProfile] = useState<LegacyValue>(null);
@@ -225,11 +227,11 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
       });
       if (!binding.ok) {
         setJourneyError("This account has a different registered pathway. Your saved answers have not been changed.");
-        router.replace("/login?error=role_mismatch");
+        router.replace(withInviteReturn("/login?error=role_mismatch", invited));
         return;
       }
       if (binding.role !== role) {
-        router.replace(`/start?first=1&role=${encodeURIComponent(binding.role)}`);
+        router.replace(withInviteReturn(`/start?first=1&role=${encodeURIComponent(binding.role)}`, invited));
         return;
       }
 
@@ -262,7 +264,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
       setUser(null);
       setForm({});
       setJourneyError("Your session changed. Sign in again to continue.");
-      router.replace("/login");
+      router.replace(withInviteReturn("/login", invited));
     }
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
@@ -286,7 +288,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
       data.subscription.unsubscribe();
       window.removeEventListener("pageshow", restore);
     };
-  }, [role, router, requestedRole, steps.length, loadAttempt]);
+  }, [role, router, requestedRole, steps.length, loadAttempt, invited]);
 
   function update(key: string, value: LegacyValue) {
     setAutosaveStatus("idle");
@@ -544,7 +546,11 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
           if (!canContinue()) return;
           setOutcome(result);
           if (result === "complete") {
-            setTimeout(() => { if (canContinue()) router.replace(destination); }, 1500);
+            setTimeout(() => {
+              if (!canContinue()) return;
+              if (invited) router.replace(INVITATION_INBOX);
+              else router.replace(destination);
+            }, 1500);
           }
         } catch {
           if (canContinue()) setOutcome("uncertain");
@@ -585,7 +591,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
         setJourneyError(null);
         setLoadAttempt(n => n + 1);
       }}>Try loading again</button>}
-      <a href="/login" style={{ color: "inherit" }}>Sign in again</a>
+      <a href={withInviteReturn("/login", invited)} style={{ color: "inherit" }}>Sign in again</a>
     </section> : <p role="status">Preparing your Playbook…</p>}
   </main>;
 
@@ -611,6 +617,9 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
           </button> : <button type="button" style={primary} onClick={() => {
             if (canContinue()) router.replace(getOnboardingCompletionDestination(role));
           }}>Open my workspace</button>}
+          {invited && !unknown && <button type="button" style={secondary} onClick={() => {
+            if (canContinue()) router.replace(INVITATION_INBOX);
+          }}>Review my invitations</button>}
           {(outcome === "incomplete" || outcome === "review") && <button type="button" style={secondary} disabled={saving}
             onClick={() => { reconcileChoice(); setOutcome(null); }}>{outcome === "review" ? "Review agreement" : "Return to my answers"}</button>}
         </div>
@@ -633,7 +642,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
         <div style={overlay}>
           <div aria-hidden="true" style={confetti}>🎉 ✨ 🏆</div>
           <h1 style={overlayTitle}>Welcome to {PLAYBOOK_ROLES[role].osLabel}!</h1>
-          <p style={overlayText}>Your {PLAYBOOK_ROLES[role].osLabel} profile is ready. Opening your workspace…</p>
+          <p style={overlayText}>Your {PLAYBOOK_ROLES[role].osLabel} profile is ready. {invited ? "Opening your invitations…" : "Opening your workspace…"}</p>
         </div>
       )}
 

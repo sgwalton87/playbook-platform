@@ -1,5 +1,6 @@
 "use client";
 
+import { wantsInvitationInbox, withInviteReturn } from "@/lib/invite-auth";
 import { Suspense, useEffect, useRef, useState } from "react";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
 import Link from "next/link";
@@ -25,15 +26,16 @@ export default function CheckEmailPage() {
 
 function CheckEmailPathway() {
   const params = useSearchParams();
+  const invited = wantsInvitationInbox(params);
   const invalid = params.get("status") === "invalid";
   const role = params.get("role");
   const resend = params.get("resend") === "1";
   // A callback can arrive without signup context. Never select a default role
   // or take a resend destination from a URL, including older signup links.
-  return <CheckEmailContent key={JSON.stringify([role, invalid, resend])} role={role} invalid={invalid} resend={resend} />;
+  return <CheckEmailContent key={JSON.stringify([role, invalid, resend, invited])} invited={invited} role={role} invalid={invalid} resend={resend} />;
 }
 
-function CheckEmailContent({ role, invalid, resend }: { role: string | null; invalid: boolean; resend: boolean }) {
+function CheckEmailContent({ role, invalid, resend, invited }: { invited: boolean; role: string | null; invalid: boolean; resend: boolean }) {
   const pathway = USER_PATHWAYS.find(item => item.role === role);
   const [requesting, setRequesting] = useState(invalid || resend);
   const [email, setEmail] = useState("");
@@ -88,7 +90,7 @@ function CheckEmailContent({ role, invalid, resend }: { role: string | null; inv
         email: email.trim(),
         options: {
           captchaToken,
-          emailRedirectTo: buildEmailVerificationCallbackUrl(window.location.origin),
+          emailRedirectTo: withInviteReturn(buildEmailVerificationCallbackUrl(window.location.origin), invited),
         },
       });
       if (pending.current !== timer) return;
@@ -139,7 +141,7 @@ function CheckEmailContent({ role, invalid, resend }: { role: string | null; inv
           </button>
         </form> : <button type="button" style={primary} onClick={() => setRequesting(true)}>Request a new link</button>}
         <div style={actions}>
-          <a href="/login" style={secondary}>Back to Login</a>
+          <a href={withInviteReturn("/login", invited)} style={secondary}>Back to Login</a>
           <Link href="/" style={secondary}>Return Home</Link>
         </div>
         <p role="status" aria-live="polite" style={statusText}>{status}</p>

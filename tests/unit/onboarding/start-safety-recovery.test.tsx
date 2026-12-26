@@ -35,7 +35,7 @@ beforeEach(() => {
   mocks.activate.mockResolvedValue(Response.json({ok:true,role:"scholar",destination:"/dashboard",onboardingCompletedAt:"2026-12-24T06:00:00Z"}));
   mocks.rpc.mockResolvedValue(answer("review"));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+afterEach(() => { mocks.params.delete("invite"); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
 async function start(role: typeof PUBLIC_ONBOARDING_ROLES[number] = "scholar") {
   mocks.params.set("role", role);
   mocks.params.set("first", "1");
@@ -207,4 +207,25 @@ it("routes a confirmed Scholar only to the canonical workspace", async () => {
   await finishSaved();
   await tick();
   expect(mocks.router.replace.mock.calls).toEqual([["/dashboard"]]);
+});
+
+it.each(["family","mentor"] as const)("invitation return after relationship-gated %s setup keeps approval separate",async role=>{
+  mocks.params.set("invite","inbox");
+  mocks.rpc.mockResolvedValue(answer("accept",role));
+  mocks.activate.mockResolvedValue(Response.json({ok:true,role,destination:"/"+role+"-os",onboardingCompletedAt:completedAt,
+    activationState:"relationship-gated",onboardingSubmitted:true},{status:202}));
+  await start(role);
+  await click(/Finish \+ Create Profile/);
+  expect(screen.getByRole("status").textContent).toContain("approved relationship");
+  expect(mocks.router.replace).not.toHaveBeenCalled();
+  await click(/Review my invitations/);
+  expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/invitations/received");
+  expect(mocks.activate).toHaveBeenCalledTimes(1);
+});
+it("invitation return remains unavailable after an unconfirmed save",async()=>{
+  mocks.params.set("invite","inbox");
+  mocks.activate.mockResolvedValue(Response.json({ok:false}));
+  await finishSaved();
+  expect(screen.queryByText("Review my invitations")).toBeNull();
+  expect(mocks.router.replace).not.toHaveBeenCalled();
 });
