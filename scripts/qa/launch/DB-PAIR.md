@@ -118,3 +118,9 @@ SHA-256 fingerprints
 - Filename rehearsal 56bcef54da188e79651052f846f0fbe91965a8f0a08cc4ab8c06e0fc7cbd19ef
 - Signup e41240b9f0a31fe38fdad3bb25b7ae65c495b2421d746d405d3f72fa81b8015f
 - Workflow 61e6d1263f150f4e694e764800edad4d8450c7367153f7cadeade64782e98656
+
+### T04 late SQL interaction · 2026-12-26
+
+Database Engineering and Auth. At integration da8ed6b9, [the updated offline exercise](isolated/onboarding-boundary.mjs) uses 28 pinned SQL inputs including selected historical function definitions. Run `node scripts/qa/launch/isolated/onboarding-boundary.mjs` in the complete checkout. All 15 late migrations applied in order inside a single disposable PGlite transaction. Synthetic signup state, an explicit invitation decision requirement, safety confirmation and re-signing, Record retirement and public audience retirement were checked. In the reduced owner policy the shipped session predicate returned one private row, then zero after session expiry, zero on malformed session identity and one after a new session. Public posting eligibility also closed on expiry. Syntax and targeted lint passed.
+
+This supersedes the narrower eight-file exercise only for this local interaction. Synthetic JWT and session rows, a stubbed block predicate, reduced tables and fixture grants cannot establish live revocation, all function bodies, full RLS, browser, delivery or hosted recovery. The full 247-migration replay remains open. No provider activation or dispatch. Local log SHA-256 89e252b5e60118f28526d7fe945ec1771f18367deab37072bf43f7ca3865615a.
