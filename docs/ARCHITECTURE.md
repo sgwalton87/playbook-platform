@@ -734,3 +734,18 @@ Local synthetic evidence using Vitest with --no-file-parallelism
 - Final 101/101 including cancellation during dispatch. Log SHA-256 efaea30542e7a88645c8c739bbfb8015bc26407116d1d691f52149ea156dd8b7
 
 Targeted lint and isolated TypeScript checks passed. Across the three related changes, 136 + 55 + 101 less 39 overlapping cases gives 253 distinct local checks. Simulated transports only. No hosted, release or independent verdict.
+
+### 2026-12-26 · T04 local recovery sign-out · Auth owner
+
+After password change or recovery expiry, require an explicit empty session before declaring local closure. Keep the retry limited to sign-out when the provider cannot confirm closure. Protect any replacement account. This is browser-local cleanup, with no claim of global revocation.
+
+Synthetic Vitest checks using --no-file-parallelism
+
+- tests/unit/auth/recovery-cleanup.test.tsx
+- tests/unit/auth/recovery-window.test.tsx
+- tests/unit/auth/recovery-retry.test.tsx
+- tests/unit/auth/password-reset.test.ts
+- Six new regressions failed before the fix, 19 filtered. Log SHA-256 da3f48a6b0ad59edb8d86df695b6ff91ec19eeaa45ee8d076296ebf639e3d3fe
+- 49/49 passed after the fix. Log SHA-256 38d84eaae53076448252c9038be6dad8315d08c5f7972f1267a84f3d50f33968
+
+Targeted lint and isolated TypeScript passed. Simulated Auth only. Hosted provider rejection, connected session lifecycle and independent T04 acceptance remain open.

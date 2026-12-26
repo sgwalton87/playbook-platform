@@ -18,7 +18,10 @@ beforeEach(async () => {
   auth.verifyOtp.mockResolvedValue({data:{session}, error:null});
   auth.getSession.mockResolvedValue({data:{session}, error:null});
   auth.getUser.mockResolvedValue({data:{user:session.user}, error:null});
-  auth.signOut.mockResolvedValue({error:null});
+  auth.signOut.mockImplementation(async () => {
+    auth.getSession.mockResolvedValue({data:{session:null}, error:null});
+    return {error:null};
+  });
   auth.updateUser.mockResolvedValue({error:null});
   window.history.replaceState(null,"","/reset-password?token_hash=fixture&type=recovery");
   await act(async () => { render(<Reset/>); });
@@ -170,4 +173,13 @@ it.each([limit - 1000, limit])("counts %i ms spent verifying the link", async de
   expect(screen.getByText(/recovery session expired/i)).toBeTruthy();
   expect(auth.signOut).toHaveBeenCalledExactlyOnceWith({scope:"local"});
   expect(auth.updateUser).not.toHaveBeenCalled();
+});
+
+it("does not reopen the reset form while expired local state remains", async () => {
+  auth.signOut.mockResolvedValueOnce({error:null});
+  await expire();
+  expect(screen.getByText("Retry sign-out")).toBeTruthy();
+  expect(screen.queryByLabelText("New password")).toBeNull();
+  expect(auth.updateUser).not.toHaveBeenCalled();
+  expect(auth.signOut).toHaveBeenCalledTimes(1);
 });

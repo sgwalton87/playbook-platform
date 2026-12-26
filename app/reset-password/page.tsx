@@ -116,16 +116,27 @@ function ResetPasswordContent() {
     setStatus("");
     try {
       // Check local identity again before a retry. Never replay the password write.
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-      if (data.session && data.session.user.id !== cleanupUser.current) {
+      async function readOwner() {
+        const { data, error } = await supabase.auth.getSession();
+        if (error || data?.session === undefined) throw new Error("Session lookup failed.");
+        if (data.session === null) return null;
+        const id = data.session.user?.id;
+        if (!id) throw new Error("Missing session owner.");
+        return id;
+      }
+      const owner = cleanupUser.current;
+      let current = await readOwner();
+      if (current === owner) {
+        const result = await supabase.auth.signOut({ scope: "local" });
+        if (result.error) throw result.error;
+        // A successful request alone cannot establish that this browser is clear.
+        current = await readOwner();
+        if (current === owner) throw new Error("Session remains open.");
+      }
+      if (current !== null) {
         cleanupUser.current = null;
         setState("changedAccount");
         return;
-      }
-      if (data.session) {
-        const result = await supabase.auth.signOut({ scope: "local" });
-        if (result.error) throw result.error;
       }
       cleanupUser.current = null;
       if (timedOut) {
