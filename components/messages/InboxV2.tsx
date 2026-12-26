@@ -36,7 +36,7 @@ type ReportTarget = {
   sourceMessageId?: string;
 };
 type ConversationResponse = { conversations?: Conversation[]; error?: string };
-type ReceiptResponse = { currentUserId?: string; receipts?: Record<string, number>; readAt?: string; error?: string };
+type ReceiptResponse = { conversationId?: string; currentUserId?: string; receipts?: Record<string, number>; readAt?: string; error?: string };
 type BlockStateResponse = { states?: Record<string, BlockState>; error?: string };
 
 const REPORT_REASONS = [
@@ -104,6 +104,18 @@ async function fetchConversationBlockStates(conversations: Conversation[]) {
   return states;
 }
 
+async function confirmedCounts(response: Response, viewer: string, conversation: string, marking = false) {
+  if (!response.ok) throw new Error();
+  const result = await response.json() as ReceiptResponse;
+  if (result?.currentUserId !== viewer || result.conversationId !== conversation ||
+      !result.receipts || typeof result.receipts !== "object" || Array.isArray(result.receipts) ||
+      Object.values(result.receipts).some(count => !Number.isSafeInteger(count) || count < 0) ||
+      (marking && (typeof result.readAt !== "string" || !Number.isFinite(Date.parse(result.readAt))))) {
+    throw new Error();
+  }
+  return result.receipts;
+}
+
 function authorizationExpired(deadline?: string | null) {
   return deadline != null && !(Date.parse(deadline) > Date.now());
 }
@@ -156,7 +168,9 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
   const [status, setStatus] = useState("Loading governed conversations…");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [currentUserId, setCurrentUserId] = useState("");
+  const currentUserId = viewerId;
+  const [marking, setMarking] = useState(false);
+  const markPending = useRef(false);
   const [receiptCounts, setReceiptCounts] = useState<Record<string, number>>({});
   const [blockStates, setBlockStates] = useState<Record<string, BlockState>>({});
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
@@ -185,6 +199,8 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
   }
   if (scope !== draftScope) {
     setDraftScope(scope);
+    setMarking(false);
+    setReceiptCounts({});
     setUnconfirmed([]);
     setStaged([]);
     setUploading(false);
@@ -192,7 +208,11 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
     setSending(false);
     setError("");
   }
-  useLayoutEffect(() => () => { draftEpoch.current++; }, [scope]);
+  useLayoutEffect(() => () => {
+    draftEpoch.current++;
+    receiptGeneration.current++;
+    markPending.current = false;
+  }, [scope]);
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const filteredConversations = useMemo(() => {
     if (!normalizedSearch) return conversations;
@@ -204,14 +224,18 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
   }, [conversations, normalizedSearch]);
 
   const loadReceipts = useCallback(async (conversationId: string) => {
+    if (markPending.current) return;
     const ticket = ++receiptGeneration.current;
-    const response = await fetch(`/api/messages/read-receipts?conversationId=${encodeURIComponent(conversationId)}`, { cache: "no-store" });
-    const result = await response.json() as ReceiptResponse;
-    if (!response.ok) throw new Error(result.error ?? "Read receipts could not be loaded.");
-    if (ticket !== receiptGeneration.current) return;
-    setCurrentUserId(result.currentUserId ?? "");
-    setReceiptCounts(result.receipts ?? {});
-  }, []);
+    try {
+      const response = await fetch(`/api/messages/read-receipts?conversationId=${encodeURIComponent(conversationId)}`, {
+        cache:"no-store", headers:{"X-Playbook-Viewer":viewerId},
+      });
+      const counts = await confirmedCounts(response, viewerId, conversationId);
+      if (ticket === receiptGeneration.current) setReceiptCounts(counts);
+    } catch {
+      if (ticket === receiptGeneration.current) setReceiptCounts({});
+    }
+  }, [viewerId]);
 
   const load = useCallback(async () => {
     const [support, existingNetwork] = await Promise.all([
@@ -371,17 +395,9 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
 
   useEffect(() => {
     if (!active?.id) return;
-    let mounted = true;
-    const timer = window.setTimeout(() => {
-      void loadReceipts(active.id).catch(cause => {
-        if (mounted) setError(cause instanceof Error ? cause.message : "Read receipts could not be loaded.");
-      });
-    }, 0);
-    return () => {
-      mounted = false;
-      window.clearTimeout(timer);
-    };
-  }, [active?.id, loadReceipts]);
+    const timer = window.setTimeout(() => void loadReceipts(active.id), 0);
+    return () => window.clearTimeout(timer);
+  }, [active?.id, loadReceipts, scope]);
 
   function closeUserReport() {
     setReportTarget(null);
@@ -397,11 +413,12 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
   }
 
   async function reload() {
+    const epoch = draftEpoch.current;
     setLoading(true);
     setError("");
     try {
       await Promise.all([load(), loadGroups()]);
-      if (active?.id) await loadReceipts(active.id);
+      if (epoch === draftEpoch.current && active?.id) await loadReceipts(active.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Inbox could not be loaded.");
       setStatus("");
@@ -553,24 +570,33 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
   }
 
   async function markRead() {
-    if (!active) return;
+    if (!active || markPending.current) return;
+    markPending.current = true;
+    setMarking(true);
     setError("");
     const ticket = ++receiptGeneration.current;
-    const response = await fetch("/api/messages/read-receipts", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ conversationId: active.id }),
-    });
-    const result = await response.json() as ReceiptResponse;
-    if (!response.ok) {
-      setError(result.error ?? "Conversation could not be marked read.");
-      return;
+    try {
+      const response = await fetch("/api/messages/read-receipts", {
+        method: "POST", cache:"no-store",
+        headers: { "content-type": "application/json", "X-Playbook-Viewer":viewerId },
+        body: JSON.stringify({ conversationId: active.id }),
+      });
+      const counts = await confirmedCounts(response, viewerId, active.id, true);
+      if (ticket !== receiptGeneration.current) return;
+      setReceiptCounts(counts);
+      const update = active.conversation_kind === "group" ? setGroupConversations : setDirectConversations;
+      update(items => items.map(item => item === active ? {...item, unreadCount:0} : item));
+      setStatus("Conversation marked read.");
+    } catch {
+      if (ticket !== receiptGeneration.current) return;
+      setReceiptCounts({});
+      setError("We couldn’t confirm read status. Refresh the conversation.");
+    } finally {
+      if (ticket === receiptGeneration.current) {
+        markPending.current = false;
+        setMarking(false);
+      }
     }
-    if (ticket !== receiptGeneration.current) return;
-    setCurrentUserId(result.currentUserId ?? "");
-    setReceiptCounts(result.receipts ?? {});
-    setStatus("Conversation marked read. Receipt state is current.");
-    await reload();
   }
 
   async function setUserBlock(blocked: boolean) {
@@ -698,7 +724,7 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
         {!loading && !active && <p style={{ color: "#0F172A" }}>No authorized conversation exists yet. Start from a connected Network member, an existing Playbook group, or an active support relationship.</p>}
         {active && <>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button onClick={() => void act("READ")}>Mark read</button>
+            <button disabled={marking} onClick={() => void act("READ")}>Mark read</button>
             {active.conversation_kind === "group" &&
               <button onClick={() => void reopenGroupHistory()}>Reopen available group history</button>}
             <button onClick={() => void act(active.participant?.muted_at ? "UNMUTE" : "MUTE")}>

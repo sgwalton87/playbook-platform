@@ -43,3 +43,12 @@ Read actions reuse the existing Messaging status/error feedback. Receipt analyti
 - Sender-only Seen/Seen-by-N presentation is wired in the shared inbox.
 - Direct Messages, Group Messages, Conversation Search, Attachments, and downstream certification remain green.
 - CI, Database Certification, production build, and exact-head Vercel preview pass before merge.
+
+## December 26, 2026 · Scoped read acknowledgements
+
+Community Engineering maintains the [receipt route](../../app/api/messages/read-receipts/route.ts) and [inbox](../../components/messages/InboxV2.tsx). The X-Playbook-Viewer header must match the authenticated session. Each response includes the conversation ID and caller ID, with no reader identities. An explicit mark requires a database timestamp and a fresh aggregate projection. A failed projection does not trigger a second write. Switching accounts or conversations discards the previous receipt state. An unavailable projection leaves the delivery label unchanged.
+
+[Handler](../../tests/unit/messages/read-state.test.ts) and [inbox](../../tests/unit/messages/inbox-read-state.test.tsx) tests reproduced 34 failures on the simulated boundary. The repaired change based on 6d35d104 passed those 34 and six existing source checks locally. Targeted lint, subset types and diff checks passed. No hosted or full build credit.
+
+- Initial log SHA-256 a0b4b02cc43c3b141dd999e03b9a497dc24b9b0f14f67f93445f62bdca1097f7
+- Repaired log SHA-256 9c393b226e3cf6e1e1bd07fb247fdb5a03b4f07a6f7a96599f8f66215b80809b
