@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 type Evidence = {items:{title:string;issuedAt:string}[];more:boolean};
-export default function CurrentEvidence({owner,achievement,title}:{owner:string;achievement:string;title:string}) {
+export default function CurrentEvidence({owner,achievement,title,onAccessLost}:{owner:string;achievement:string;title:string;onAccessLost?:()=>void}) {
   const [result,setResult]=useState<Evidence|"loading"|"error">();
   const pending=useRef<AbortController|null>(null);
   useEffect(()=>{
@@ -29,6 +29,11 @@ export default function CurrentEvidence({owner,achievement,title}:{owner:string;
       const response=await fetch("/api/record/evidence?achievement="+encodeURIComponent(achievement),{
         cache:"no-store",headers:{"x-record-owner":owner},signal:controller.signal,
       });
+      if(controller.signal.aborted)return;
+      if(onAccessLost && (response.status===401 || response.status===403)){
+        onAccessLost();
+        return;
+      }
       if(!response.ok)throw new Error();
       const current:Evidence=await response.json();
       if(!Array.isArray(current.items))throw new Error();

@@ -535,3 +535,11 @@ Records Engineering applies the active owner check to [creation](../app/api/reco
 On b3fc20a8 the four valid owner cases passed, while 20 [denial and access-change cases](../tests/unit/application-workspace/record-owner-access.test.ts) failed. The final five-file suite passed 31/31 including two disposable PGlite cases for consent, row policies, revisions and replay. Profile reads at the API boundary were simulated. Changed-file lint, isolated TypeScript and diff checks passed. The Compass browser fixture was updated but not executed. No shared changes, production activity or connected gate credit.
 
 Local SHA-256 logs · initial `890164c6f3ec02e2f61c6f7dd30f456d88db01dde04010f1bbeee7fd837cb2c6` · final `3d5c00a6bc0bdce747fb20ff308167c1a2fa5dbbe04c583bb926db8da206acb3`.
+
+## Compass evidence withdrawal · December 26, 2026
+
+Guidance and Records Engineering maintain the [list](../components/compass/CompassEvidence.tsx) and [evidence control](../components/playbook-record/CurrentEvidence.tsx). A current 401 or 403 response hides the Compass summary, course panel, achievements and actions together. The user must refresh the Record to check access again. Temporary evidence errors permit a manual retry. Aborted requests cannot close a newer session.
+
+On 0b355a73, two of three [screen-to-handler checks](../tests/unit/compass/record-session.test.tsx) failed. All three passed after the fix, plus three existing evidence regressions. The tests use the actual layout, panel and API handlers with simulated auth, data and transport in jsdom. Changed-file lint, isolated TypeScript and diff passed. No browser, hosted or connected gate claim.
+
+Local SHA-256 logs · initial `666efa40207e8ae3635cdcc864f1c171821b15d383429b2e688760c8a23afc87` · final `4836951bd380dde6e41107152b38958fc3cdc2217d64c78135a7d5bee25a2506`.
