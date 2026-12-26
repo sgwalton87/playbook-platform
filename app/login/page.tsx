@@ -147,10 +147,8 @@ function LoginContent() {
           return;
         }
 
-        const query = new URLSearchParams({
-          email,
-          role,
-        });
+        // Keep the signup address out of browser history, referrers and request logs.
+        const query = new URLSearchParams({ role });
 
         router.push(`/check-email?${query.toString()}`);
         return;
@@ -335,9 +333,10 @@ function LoginContent() {
           )}
 
           {!isSignup && (
-            <Link href="/reset-password" style={forgotPasswordLink}>
-              Forgot your password?
-            </Link>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 16, justifyContent: "space-between" }}>
+              <Link href="/reset-password" style={forgotPasswordLink}>Forgot your password?</Link>
+              <Link href="/check-email?resend=1" style={forgotPasswordLink}>Need a new verification link?</Link>
+            </div>
           )}
 
           {(

@@ -34,3 +34,36 @@ Run `node scripts/qa/launch/isolated/start-step-visibility.mjs` from the reposit
 - Initial failure log SHA-256 `db426359ff17e548df9d38ff66be7c4a2f0c407c8f47247df6deac1a752937b8`
 - Three-width result SHA-256 `66d595054961b3f020b03312d4ef25ea5879fc6cc735f87ae00bbc5916645bdd`
 - Separate opt-in Compass browser and disposable database test on 1f871fe5 passed after the default suite skipped it. Log SHA-256 `537ef16837f61d684b05493f59a0e2bd23049d12ac3bcf46f4a5453bf15dc2df`.
+
+## Returning to setup after an interruption
+
+Identity engineering · December 26, 2026 · T04, T05, T18
+
+[Login](../app/login/page.tsx) sends only the chosen role to [Check Email](../app/check-email/page.tsx) after signup. The page ignores addresses in old links. An expired link or **Need a new verification link?** opens a blank form. Enter the signup address and complete the security check before requesting a new link. A request does not establish delivery, verify ownership or grant a role. If the response takes over two minutes, check the inbox before trying again. Every attempt requires a fresh challenge after a one-minute wait. The page never resends automatically.
+
+Start Here waits up to two minutes for identity and saved progress together. **Try loading again** repeats those reads only. Changing accounts ends the current attempt and returns to sign-in. Late results cannot replace a newer draft. No saved agreement or completion is inferred.
+
+[Handoff cases](../tests/unit/auth/verification-handoff.test.tsx) and [loading cases](../tests/unit/onboarding/start-account-loading.test.tsx) use fictional data in a simulated DOM with mocked external calls. Browser navigation, hosted delivery, live challenge behavior and connected role access remain unverified.
+
+### Local QA evidence on the 741679a8 base
+
+The Start Here tests first recorded 19 failures in 21 cases. The initial email handoff run failed 24 cases. Four countdown cases remained after the first change. A separate returning-applicant case failed before the Login link and catalog guidance were added. The first combined run passed 186 of 187. The athlete case still expected the old activation error. It now checks saved answers, the read-only status action, no repeat activation and restoration after reload.
+
+The final local subset passed 187 tests in 11 files. TypeScript and the diff check passed. ESLint reported one existing image warning in BrandPartnerLogoControl. The simulated DOM does not implement document navigation. The cached Next.js 16.4.2 build stop remains in effect. The locked 16.4.6 build, browser checks, hosted proof and independent review are outstanding.
+
+```sh
+npm test -- tests/unit/auth/verification-handoff.test.tsx tests/unit/auth/email-verification.test.ts tests/unit/auth/login.test.ts tests/unit/login/login-layout.test.ts tests/unit/auth/callback-role.test.ts tests/unit/auth/session-signin.test.tsx tests/unit/onboarding/start-account-loading.test.tsx tests/unit/onboarding/role-endpoint-resume.test.tsx tests/unit/onboarding/start-client-cutover.test.ts tests/unit/onboarding/sport-onboarding-client.test.tsx tests/unit/onboarding/start-safety-recovery.test.tsx --maxWorkers=1
+```
+
+Local log fingerprints (SHA-256)
+
+```text
+05322a6e1e7e3a61d6dc34117e14c9d3f80efecd26dc1827bf4bdef994177af9  start-load-red.log
+7c211f8a337ec4442b53acb290c664ffad9d6ee76ff2f5d3b48733f99708427b  email-handoff-red.log
+296f9851bcffc392a3c37fb06d8ae59476705c9431613deefb1d061f04d58f80  email-handoff-green.log
+cfe020515729e94c9ee926657f030c1a73694d2c75c9202f0ec5d1f0d92eafad  return-login-red.log
+f11102ff6b382574ac523d2f352dcef10e61fd067d32257bdef9905f69e6eb58  entry-regression.log
+f059328459e3823116115a61eef3ca41b244ce59d54628d8536e4527949aa42d  entry-final.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  entry-types.log
+3ca7fc09a32981cd18f2dc5e01b15583bbe968129d98a4bc0e86b3435ac4b318  entry-lint.log
+```

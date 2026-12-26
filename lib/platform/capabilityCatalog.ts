@@ -8,7 +8,7 @@ export const ACCOUNT_CAPABILITY_GROUP: CapabilityGroup = {
   icon: "✦",
   items: [
     { label: "Sign in & account access", description: "Secure email/password and Google authentication through the shared identity service.", status: "built-in" },
-    { label: "Email verification", description: "Verify ownership of the account before entering protected Playbook workflows.", status: "built-in" },
+    { label: "Email verification", description: "On the login page, choose Need a new verification link? Enter your signup email and complete the security check. Only the link in your inbox can confirm your email.", status: "built-in" },
     { label: "CAPTCHA protection", description: "Human-verification protection on account creation.", status: "built-in" },
     { label: "PKCE callback security", description: "Secure authentication-code exchange for sign-in and verification callbacks.", status: "built-in" },
     { label: "Remember Me", description: "Choose whether authentication survives the browser session.", status: "built-in" },

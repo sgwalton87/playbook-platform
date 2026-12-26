@@ -90,6 +90,10 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   const [choiceAttempt, setChoiceAttempt] = useState(0);
   const [checked, setChecked] = useState(false);
   const owner = user?.id;
+  // Keep the first observed account across retries, even before getUser resolves.
+  const observedOwner = useRef<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const liveOwner = useRef<string | null>(null);
   const canContinue = () => Boolean(owner && liveOwner.current === owner);
   const current = review && review.owner === owner && review.role === role ? review : null;
@@ -174,18 +178,26 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      onboardingLoadedRef.current = false;
-      const { data: u } = await supabase.auth.getUser();
+    const request = new AbortController();
+    function observe(id: string) {
+      if (observedOwner.current && observedOwner.current !== id) {
+        endSession();
+        return false;
+      }
+      observedOwner.current = id;
+      return true;
+    }
 
-      if (!active) return;
-      if (!u.user) {
-        router.replace("/login");
+    async function load(signal: AbortSignal) {
+      onboardingLoadedRef.current = false;
+      const { data: u, error: authError } = await supabase.auth.getUser();
+      if (!active || signal.aborted) return;
+      if (authError && authError.name !== "AuthSessionMissingError") throw authError;
+      if (authError || !u.user?.id) {
+        endSession();
         return;
       }
-
-      liveOwner.current = u.user.id;
-      setUser(u.user);
+      if (!observe(u.user.id)) return;
 
       const { data: p, error: readError } = await supabase
         .from("profiles")
@@ -193,9 +205,10 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
         .eq("id", u.user.id)
         .maybeSingle();
 
-      if (!active) return;
-      if (readError || (p && p.id !== u.user.id)) {
-        setJourneyError("We couldn’t confirm your saved account. Reload to try again.");
+      if (!active || signal.aborted) return;
+      if (readError) throw readError;
+      if (p && p.id !== u.user.id) {
+        endSession();
         return;
       }
       const safeProfile = p || {
@@ -221,6 +234,8 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
       }
 
       const onboarding = safeProfile.onboarding_data || {};
+      liveOwner.current = u.user.id;
+      setUser(u.user);
       setProfile(safeProfile);
       const resume = Number(onboarding.onboarding_step_index);
       const position = Number.isInteger(resume) && resume >= 0 && resume < steps.length ? resume : 0;
@@ -235,6 +250,8 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     function endSession() {
       if (!active) return;
       active = false;
+      request.abort();
+      setLoadFailed(false);
       liveOwner.current = null;
       finishRequest.current?.abort();
       onboardingLoadedRef.current = false;
@@ -248,23 +265,28 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
       router.replace("/login");
     }
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_OUT" || (liveOwner.current && session?.user.id !== liveOwner.current)) endSession();
+      if (!active) return;
+      if (event === "SIGNED_OUT" || (observedOwner.current && !session?.user.id)) endSession();
+      else if (session?.user.id) observe(session.user.id);
     });
     function restore(event: PageTransitionEvent) {
       if (event.persisted) endSession();
     }
     window.addEventListener("pageshow", restore);
-    void load().catch(() => {
-      if (active) setJourneyError("We couldn’t load your saved progress. Reload to try again.");
+    if (active) void boundedSetup(request, load).catch(() => {
+      if (!active) return;
+      setJourneyError("We couldn’t load your saved progress. Check your connection and try again.");
+      setLoadFailed(true);
     });
     return () => {
       active = false;
+      request.abort();
       liveOwner.current = null;
       finishRequest.current?.abort();
       data.subscription.unsubscribe();
       window.removeEventListener("pageshow", restore);
     };
-  }, [role, router, requestedRole, steps.length]);
+  }, [role, router, requestedRole, steps.length, loadAttempt]);
 
   function update(key: string, value: LegacyValue) {
     setAutosaveStatus("idle");
@@ -555,8 +577,17 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     </section>
   </main>;
 
-  if (!profile) return <main data-visual-canon="PGDS-001" style={{ minHeight:"100vh",padding:40,background:"#06172d",color:"#fff" }}>{journeyError ? <div role="alert">{journeyError}
-    <button type="button" onClick={() => window.location.reload()}>Reload</button></div> : "Preparing your Playbook…"}</main>;
+  if (!profile) return <main data-visual-canon="PGDS-001" style={page}>
+    {journeyError ? <section style={card}>
+      <p role="alert" style={formBody}>{journeyError}</p>
+      {loadFailed && <button type="button" style={primary} onClick={() => {
+        setLoadFailed(false);
+        setJourneyError(null);
+        setLoadAttempt(n => n + 1);
+      }}>Try loading again</button>}
+      <a href="/login" style={{ color: "inherit" }}>Sign in again</a>
+    </section> : <p role="status">Preparing your Playbook…</p>}
+  </main>;
 
   if (outcome && outcome !== "complete") {
     const unknown = outcome === "uncertain" || outcome === "mismatch" || outcome === "review" || outcome === "incomplete";
