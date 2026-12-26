@@ -629,3 +629,12 @@ Local log SHA-256 fingerprints
 - Initial selection failures (5, 78 filtered) c3bf33bdb51439f9cd6ba0f2be9eca5de78052d2686eb402721fd5c32d9135b6
 - Initial safety failure (1) 8268bfe14017e01a07b928e718b03d0ff1f78b26bdf8fbd7a9af4a5deab3a850
 - Combined corrected run f227f05ac065f241421e7e3d0240352867bcde70b562e0e3d7c11d670e2d24de
+
+### December 26, 2026 · Account transitions and old public audiences
+
+Auth, Permissions and Database Engineering own this [isolated safeguard](../supabase/migrations/20261226222500_retire_feed_authority_on_account_change.sql). On 690f00d8 with the accepted T03 visibility function, a synthetic public binding stopped resolving during deactivation but resolved again after reactivation without a new decision. The proposed trigger retires only the affected owner's current decision on changes to activity, admin status, completion, role or mode. It leaves prior records intact. The resolver also checks public onboarding eligibility. Keep this guard during application rollback. No production issuer, backfill, publishing authorization or policy change. Existing historical decisions, simultaneous issuance and cached audiences need review before adoption.
+
+Run `node scripts/qa/launch/isolated/onboarding-boundary.mjs /path/to/pinned-inputs` from the repository root. Supply [the exact T03 SQL file](https://github.com/sgwalton87/playbook-platform/blob/6ff3d8132620cd2cb6ff3183bd203fc83c3442ae/supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql) by its original filename in that directory if missing from the checkout. The [exercise](../scripts/qa/launch/isolated/onboarding-boundary.mjs) checks all eight Git blob IDs before opening an in-memory PGlite database. It applies selected migrations in order with reduced tables, stubbed writer and session predicates and synthetic decisions. The corrected run verified activation without implied publication, hidden content, inactive denial, Record retirement, safety review on return, staff and pathway changes, and new permission without revival of older posts. This is a partial interaction test. The full migration chain, T05/T07 permissions, T13, browser and hosted gates remain open.
+
+- Initial reactivation failure SHA-256 0d64a9b169b9ae9db8cf5e8e0360f2843011491a3297c08fcbb6c78091971071
+- Corrected interaction SHA-256 4aade091cdc2f737b27036b5e68191f7e1b5d3bc40bdebc410106865b83b8228
