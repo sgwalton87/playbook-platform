@@ -559,3 +559,11 @@ Records Engineering owns the [seal handler](../app/api/record/seal/route.ts) and
 On 009554f6 nine of ten [new scenarios](../tests/unit/application-workspace/seal-owner-access.test.mjs) failed. The repaired set covers 26 distinct cases across targeted runs using a [disposable database](../tests/unit/application-workspace/dsr-fixture.mjs) with the issuance migration, ephemeral keys and simulated auth, mail, PDF output and RPC transport. Three learner pathways completed synthetic issuance. Fourteen other roles were denied learner operations, including operators with learner mode. Four [supervisor screen tests](../tests/unit/application-workspace/dsr-supervisor-route.test.tsx) also passed. The original font-dependent PDF integration case was not run. Lint, isolated types and diff passed. No hosted evidence, live signature, email, activation or release.
 
 Local SHA-256 logs · initial `8b05faee8ca47ff22c7220c6b05f31822c25cfed4f61267e2805079662cd5b62` · repaired `554f0afb19439afa407776149e16c5717c19933a87db2bfa638d2b303cc94085` · added roles `2bef3baab4e34e350fe80b0270893fe841ca05e0c89bb8780f6ca7fd9011592f` · changed stages `397a3072a3b88d0aeea62e877b800790634097ee76ad504bfb1d810fdbe1aed1`.
+
+## DSR signature panel recovery · December 26, 2026
+
+Records Engineering maintains the [learner panel](../components/playbook-record/SealPanel.tsx). Submission now checks the selected entry and explicit consent even if native validation does not run. A duplicate verified digest suppresses the seal form. A learner-side 403 asks the user to reopen their Record with an active account and preserves an already acknowledged send. Supervisor requests stay separate.
+
+At 4fedee15 all five [new panel cases](../tests/unit/application-workspace/dsr-recovery.test.tsx) failed. After repair, 28/28 panel and [supervisor screen](../tests/unit/application-workspace/dsr-supervisor.test.tsx) tests passed using jsdom and simulated requests. Changed-file lint, isolated types and diff checks passed. No hosted, device or release credit.
+
+Local SHA-256 logs · initial `ce3525cf93eb6f0721a1b5435fa1855528716b7b7c38f765581c520aeddacb77` · repaired `863df6f55dfce63285fee8a96be0ed3c8b0d0f706ae5dd552b23d8a5bb3fa65d`.

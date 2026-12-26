@@ -34,12 +34,15 @@ export function EntryCard({ entry: e }: { entry: Entry }) {
     </div>
   );
 }
+class LearnerAccessError extends Error {}
+
 export async function requestSeal(body: object) {
   const response = await fetch("/api/record/seal", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (response.status === 403 && "owner" in body) throw new LearnerAccessError();
   if (!response.ok)
     throw new Error(
       response.status === 401
@@ -115,6 +118,8 @@ export default function SealPanel({ owner }: { owner: string }) {
         ) ||
         unassigned.some((row) => !row?.id || typeof row.title !== "string")
       ) throw new Error();
+      const digests = next.filter(row => row.status === "verified").map(row => row.digest);
+      if (new Set(digests).size !== digests.length) throw new Error();
       setItems(next);
       setSources(unassigned);
       setMessage(
@@ -130,7 +135,10 @@ export default function SealPanel({ owner }: { owner: string }) {
       if (inFlight.current !== request) return;
       const detail = error instanceof Error ? error.message : "";
       const recovery = "Choose Check signatures to reload without sending an email.";
-      if (confirmation) {
+      if (error instanceof LearnerAccessError) {
+        const account = "Open your Record with your active learner account to check signatures.";
+        setMessage(confirmation ? confirmation + " " + account : account);
+      } else if (confirmation) {
         setMessage(confirmation + " Status could not be refreshed. " + recovery);
       } else if (detail.startsWith("Sign in with the invited account")) {
         setMessage("Sign in again and return to your Digital Scholar Record.");
@@ -177,7 +185,14 @@ export default function SealPanel({ owner }: { owner: string }) {
             onSubmit={(e) => {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
-              const source = sources[Number(form.get("source"))];
+              const selected = form.get("source");
+              const source = typeof selected === "string" && /^\d+$/.test(selected)
+                ? sources[Number(selected)] : undefined;
+              if (!source) {
+                setMessage("Choose an entry before checking your supervisor.");
+                return;
+              }
+              if (!e.currentTarget.reportValidity()) return;
               void refresh({
                 action: "match",
                 kind: source.kind,
@@ -228,6 +243,11 @@ export default function SealPanel({ owner }: { owner: string }) {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const form = new FormData(e.currentTarget);
+                  if (!form.has("consent")) {
+                    setMessage("Review this entry and confirm sharing before you request a signature.");
+                    return;
+                  }
+                  if (!e.currentTarget.reportValidity()) return;
                   void refresh({
                     id: item.id,
                     entry: item.entry,

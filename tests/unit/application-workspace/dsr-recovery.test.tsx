@@ -156,3 +156,55 @@ it("does not continue or resend an interrupted invite and offers a status check"
   expect(await screen.findByText("Waiting for signature")).toBeTruthy();
   expect(actions()).toEqual(["list", "invite", "list"]);
 });
+
+it("requires a selected entry instead of silently matching the first option", async () => {
+  api.mockResolvedValueOnce(Response.json({ items: [], unassigned: [entry] }));
+  open();
+  const button = await screen.findByText("Check supervisor");
+  for (const [label, value] of [
+    ["Supervisor name", ready.signer], ["Organization", entry.organization],
+    ["School email", "coach@example.invalid"],
+  ]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.submit(button.closest("form")!);
+  expect(actions()).toEqual(["list"]);
+  expect(screen.getByRole("status").textContent).toMatch(/Choose an entry/);
+});
+
+it("keeps the entry editable without contacting the service before consent", async () => {
+  api.mockResolvedValueOnce(list());
+  open();
+  const button = await screen.findByText("Request signature");
+  fireEvent.change(screen.getByLabelText("Supervisor email"), { target: { value: "coach@example.invalid" } });
+  fireEvent.submit(button.closest("form")!);
+  expect(actions()).toEqual(["list"]);
+  expect(screen.getByRole("status").textContent).toMatch(/confirm sharing/);
+  expect(screen.getByLabelText("Supervisor email")).toHaveProperty("value", "coach@example.invalid");
+});
+
+it("distinguishes revoked access from a temporary failure and drops prior digests", async () => {
+  api.mockResolvedValueOnce(signed()).mockResolvedValueOnce(new Response("private detail", { status: 403 }));
+  open();
+  await screen.findByText("Seal and open my DSR");
+  fireEvent.click(screen.getByText("Check signatures"));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/active learner account/));
+  expect(screen.queryByText(/private detail|Reading club|Seal and open/)).toBeNull();
+  expect(document.querySelector('input[name="include"]')).toBeNull();
+  expect(actions()).toEqual(["list", "list"]);
+});
+
+it("preserves sent confirmation on access loss without suggesting a resend", async () => {
+  api.mockResolvedValueOnce(list()).mockResolvedValueOnce(Response.json({ sent: true }))
+    .mockResolvedValueOnce(new Response("private detail", { status: 403 }));
+  await invite();
+  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Request sent.*active learner account/));
+  expect(screen.queryByText(/private detail|Request signature/)).toBeNull();
+  expect(actions()).toEqual(["list", "invite", "list"]);
+});
+
+it("withholds the seal action on a repeated verified digest", async () => {
+  const item = { ...ready, status: "verified", digest: "a".repeat(64) };
+  api.mockResolvedValueOnce(Response.json({ items: [item, { ...item, id: "second" }], unassigned: [] }));
+  open();
+  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Status unavailable/));
+  expect(screen.queryByText("Seal and open my DSR")).toBeNull();
+});
