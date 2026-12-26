@@ -607,3 +607,9 @@ Athletics and Records Engineering own [the media kit screen](../app/recruiting/n
 At 06cd38df three [new cases](../tests/unit/portfolio-sharing/owner-revocation.test.tsx) failed. After repair all 20 cases passed locally, including the screen calling the actual POST handler through a test adapter with simulated authentication and database. Direct database access, hosted operation and physical devices remain unverified. No commercial activation.
 
 Local SHA-256 logs · initial `d5ea78e2dfd9498238a468526d242d12d7beeaed696d2010aefe47c2a00217f2` · final `16f1d430084674b793e4194c681e4248f740e440ad0462e09862b0bca8e8bc67`.
+
+## Direct media kit access · December 26, 2026
+
+Records Engineering and Privacy own the [direct database guard](DATABASE.md#media-kit-sharing-eligibility--december-26-2026). On d74d61ab the [extended creation and lookup tests](../tests/unit/portfolio-sharing/portfolio-share-creation.test.ts) initially hit a fixture SQL quoting error. After fixture correction an inactive owner could create a link in both extension layouts. The first verification kept a synthetic peer session during owner setup. After restoring the owner, both PGlite cases passed with unchanged function identities and grants. Changed-file lint, isolated types and diff passed. No hosted claim.
+
+Local SHA-256 logs · fixture `6dd1476f5bfb625d110d4093ee1d6812e004952733ffe1e4e8d39426904c7b4d` · baseline `a23f9dbd72730ff12b92565c728b2a4292878183340ef72b66bdaa2b66256a65` · peer session `4207eca592e20b0e17a6c921740ca396c340a24aa5ee9928f2192e5041aac153` · repaired `98d217167a3101c0d6bfee987dbbfe3aa2c7c5ee6c86f43d41eafaa2bd092a75`.
