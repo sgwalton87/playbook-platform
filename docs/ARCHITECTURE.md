@@ -503,3 +503,11 @@ Start Here now reads the current community safety decision from the signed-in us
 Both the role endpoint and the scholar compatibility endpoint require `X-Playbook-Safety-Receipt` for completion. Callers must pass the current acceptance returned by `onboarding_safety_choice`. A missing or stale decision returns 409 before activation. The UUID alone cannot authorize another account. Database completion checks the latest decision under the profile lock. A pending connector response still means pending.
 
 See [the client contract](../lib/onboarding/safetyChoice.ts) and [the data model](DATABASE.md#community-safety-during-onboarding).
+
+## Applicant verification status · December 26, 2026
+
+Identity Engineering maintains [the pending page](../app/pending/page.tsx). A signed-in owner can recheck verification and retry a failed read. Approval uses the [active public pathway and onboarding rules](../lib/auth/login.ts). A requested role alone never establishes access. Private account details are removed on sign-out or identity replacement. Both pending and denied applicants can contact the verification inbox or sign out. Navigation grants no permissions.
+
+QA parent 9d986498 passed 15 canonical destinations and failed 14 additional [simulated checks](../tests/unit/auth/pending-page.test.tsx). After the change 29/29 passed, as did changed-file lint, isolated TypeScript and diff checks. The locked build, browser, hosted authorization, T04 and T05 remain open. No mail was sent.
+
+Local SHA-256 logs · initial `99dd36ec0155833f5dc4ede7b78c140fe4bd2f0a4cf47a58748a06ed7fbadd55` · final `57dc471c80f0b79c681a3b71549166815699f8e81a0f7307159768afb373a808`.

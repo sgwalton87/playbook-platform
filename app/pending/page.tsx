@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
-import {
-  getRoleDefinition,
-  getRoleDestination,
-  normalizePlaybookRole,
-} from "@/lib/roles/registry";
+import { getLoginDestination, requireActivePublicPathway } from "@/lib/auth/login";
+import { logout } from "@/lib/auth/logout";
+import { PLAYBOOK_ROLES, type PlaybookRole } from "@/lib/roles/registry";
+
+type Status =
+  | { kind: "loading" | "error" }
+  | { kind: "ready"; role: PlaybookRole; firstName: string; rejected: boolean; daysLeft: number | null };
+
+const verificationContact = "mailto:onboarding@playbookseriesinc.org";
 
 const T = {
   navy: "#0F172A",
@@ -25,54 +29,87 @@ const T = {
 
 export default function PendingPage() {
   const router = useRouter();
-  const [profile, setProfile] = useState<LegacyValue>(null);
-  const [daysLeft, setDaysLeft] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const role = useMemo(
-    () => normalizePlaybookRole(profile?.profile_mode ?? profile?.role ?? profile?.requested_role),
-    [profile]
-  );
-  const roleDefinition = getRoleDefinition(role);
+  const [status, setStatus] = useState<Status>({kind:"loading"});
+  const [attempt, setAttempt] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const leaving = useRef(false);
+  const owner = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    (async () => {
-      const { data: userResult } = await supabase.auth.getUser();
-      if (!userResult.user) {
+    let active = true;
+    function leave(path: string) {
+      if (!active || leaving.current) return;
+      leaving.current = true;
+      setStatus({kind:"loading"});
+      router.replace(path);
+    }
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || leaving.current) return;
+      if (event === "SIGNED_OUT" || (owner.current && session?.user.id !== owner.current)) {
+        leave("/login");
+        return;
+      }
+      owner.current = session?.user.id;
+    });
+    async function checkStatus() {
+      const {data, error:authError} = await supabase.auth.getUser();
+      if (!active || leaving.current) return;
+      if (authError || !data.user || (owner.current && owner.current !== data.user.id)) return leave("/login");
+      const id = data.user.id;
+      owner.current = id;
+      const {data:profile, error} = await supabase.from("profiles")
+        .select("id,role,profile_mode,is_active,onboarding_completed,verification_status,verification_expires_at,first_name")
+        .eq("id",id).single();
+      if (!active || leaving.current) return;
+      if (error || !profile) return setStatus({kind:"error"});
+      if (profile.id !== id) return leave("/login?error=role_mismatch");
+      let role: PlaybookRole;
+      try {
+        role = requireActivePublicPathway(profile);
+      } catch {
+        return leave("/login?error=role_mismatch");
+      }
+      if (profile.verification_status === "approved") return leave(getLoginDestination(profile));
+      const expiry = Date.parse(profile.verification_expires_at ?? "");
+      setStatus({
+        kind:"ready", role, rejected:profile.verification_status === "rejected",
+        firstName:typeof profile.first_name === "string" ? profile.first_name : "",
+        daysLeft:Number.isFinite(expiry) ? Math.max(0,Math.ceil((expiry-Date.now())/86400000)) : null,
+      });
+    }
+    void checkStatus().catch(()=>{
+      if (active && !leaving.current) setStatus({kind:"error"});
+    });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, [router,attempt]);
+
+  function refresh() {
+    setLogoutError("");
+    setStatus({kind:"loading"});
+    setAttempt(value=>value+1);
+  }
+
+  async function signOut() {
+    if (signingOut || leaving.current) return;
+    setSigningOut(true);
+    setLogoutError("");
+    try {
+      const result = await logout(supabase);
+      if (!result.ok) setLogoutError(result.message);
+      else if (!leaving.current) {
+        leaving.current = true;
+        setStatus({kind:"loading"});
         router.replace("/login");
-        return;
       }
+    } catch {
+      setLogoutError("We couldn't sign you out. Check your connection and try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
-      const { data: loadedProfile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", userResult.user.id)
-        .single();
-
-      if (!loadedProfile) {
-        router.replace("/login");
-        return;
-      }
-
-      const durableRole = normalizePlaybookRole(
-        loadedProfile.profile_mode ?? loadedProfile.role ?? loadedProfile.requested_role
-      );
-
-      if (loadedProfile.verification_status === "approved") {
-        router.replace(getRoleDestination(durableRole));
-        return;
-      }
-
-      setProfile(loadedProfile);
-      if (loadedProfile.verification_expires_at) {
-        const ms = new Date(loadedProfile.verification_expires_at).getTime() - Date.now();
-        setDaysLeft(Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24))));
-      }
-      setLoading(false);
-    })();
-  }, [router]);
-
-  if (loading) {
+  if (status.kind !== "ready") {
     return (
       <div
         data-visual-canon="PGDS-001"
@@ -87,11 +124,16 @@ export default function PendingPage() {
           color: "#C7D5E5",
         }}
       >
-        Preparing your Playbook…
+        {status.kind === "error" ? <div style={{textAlign:"center",padding:20}}>
+          <p role="alert">We couldn’t check your verification status.</p>
+          <button type="button" onClick={refresh} style={{marginTop:16,padding:14}}>Try again</button>
+        </div> : <span role="status">Checking your account…</span>}
       </div>
     );
   }
 
+  const roleDefinition = PLAYBOOK_ROLES[status.role];
+  const {daysLeft} = status;
   return (
     <div
       data-visual-canon="PGDS-001"
@@ -139,7 +181,7 @@ export default function PendingPage() {
           </div>
         </div>
 
-        {profile?.verification_status === "rejected" ? (
+        {status.rejected ? (
           <div
             style={{
               background: T.surface,
@@ -164,10 +206,10 @@ export default function PendingPage() {
               Verification denied
             </h1>
             <p style={{ fontSize: 14, color: T.muted, lineHeight: 1.65, marginBottom: 24 }}>
-              Your {roleDefinition.label} verification was not approved. Contact us if you believe this is an error.
+              Your {roleDefinition.label} verification was not approved. Contact verification if you believe this is an error.
             </p>
             <a
-              href="mailto:stephishawalton@gmail.com"
+              href={verificationContact}
               style={{
                 display: "inline-block",
                 fontFamily: T.mono,
@@ -182,7 +224,7 @@ export default function PendingPage() {
                 textDecoration: "none",
               }}
             >
-              Contact us
+              Contact verification
             </a>
           </div>
         ) : (
@@ -232,10 +274,10 @@ export default function PendingPage() {
                   marginBottom: 12,
                 }}
               >
-                Almost there{profile?.first_name ? `, ${profile.first_name}` : ""}!
+                Almost there{status.firstName ? `, ${status.firstName}` : ""}!
               </h1>
               <p style={{ fontSize: 14, color: "rgba(248,247,244,.6)", lineHeight: 1.65, marginBottom: 20 }}>
-                Your <strong style={{ color: "#F8F7F4" }}>{roleDefinition.label}</strong> account is pending its independent verification contract. Once approved, Playbook will take you to <strong style={{ color: "#F8F7F4" }}>{roleDefinition.osLabel}</strong>.
+                Your <strong style={{ color: "#F8F7F4" }}>{roleDefinition.label}</strong> account is waiting for verification. After approval, finish any remaining setup to open <strong style={{ color: "#F8F7F4" }}>{roleDefinition.osLabel}</strong>.
               </p>
 
               {daysLeft !== null && (
@@ -260,8 +302,8 @@ export default function PendingPage() {
                     {daysLeft}
                   </div>
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "#F8F7F4" }}>days remaining</div>
-                    <div style={{ fontSize: 12, color: "rgba(248,247,244,.5)" }}>Request expires after 14 days</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "#F8F7F4" }}>{daysLeft === 1 ? "day" : "days"} remaining</div>
+                    <div style={{ fontSize: 12, color: "rgba(248,247,244,.5)" }}>{daysLeft === 0 ? "Contact verification for next steps." : "Until your request expires"}</div>
                   </div>
                 </div>
               )}
@@ -293,14 +335,15 @@ export default function PendingPage() {
                 { icon: "👤", label: "Complete your profile", path: "/profile", desc: "Finish setting up your profile" },
                 { icon: "🔔", label: "View notifications", path: "/notifications", desc: "See platform updates" },
               ].map(({ icon, label, path, desc }) => (
-                <div
+                <a
                   key={label}
-                  onClick={() => router.push(path)}
+                  href={path}
                   style={{
                     display: "flex",
                     alignItems: "center",
                     gap: 12,
                     padding: "12px 0",
+                    textDecoration: "none",
                     borderBottom: `1px solid ${T.line}`,
                     cursor: "pointer",
                   }}
@@ -311,7 +354,7 @@ export default function PendingPage() {
                     <div style={{ fontSize: 12, color: T.muted }}>{desc}</div>
                   </div>
                   <span style={{ color: T.orange }}>→</span>
-                </div>
+                </a>
               ))}
             </div>
 
@@ -357,7 +400,7 @@ export default function PendingPage() {
 
             <div style={{ display: "flex", gap: 10 }}>
               <a
-                href="mailto:stephishawalton@gmail.com"
+                href={verificationContact}
                 style={{
                   flex: 1,
                   fontFamily: T.mono,
@@ -374,32 +417,22 @@ export default function PendingPage() {
                   display: "block",
                 }}
               >
-                Contact us
+                Contact verification
               </a>
-              <button
-                onClick={async () => {
-                  await supabase.auth.signOut();
-                  router.replace("/login");
-                }}
-                style={{
-                  fontFamily: T.mono,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: "0.05em",
-                  textTransform: "uppercase",
-                  background: "transparent",
-                  color: T.muted,
-                  border: `1.5px solid ${T.line}`,
-                  borderRadius: 12,
-                  padding: "13px 20px",
-                  cursor: "pointer",
-                }}
-              >
-                Sign out
-              </button>
             </div>
           </div>
         )}
+        <div style={{display:"flex",flexWrap:"wrap",gap:12,marginTop:14}}>
+          <button type="button" onClick={refresh} disabled={signingOut}
+            style={{flex:1,minHeight:48,background:T.surface,color:T.navy,border:0,borderRadius:12,fontWeight:700,cursor:"pointer"}}>
+            Check status
+          </button>
+          <button type="button" onClick={signOut} disabled={signingOut}
+            style={{padding:"12px 20px",minHeight:48,color:"#fff",background:"transparent",border:"1px solid #C7D5E5",borderRadius:12,cursor:"pointer"}}>
+            {signingOut ? "Signing out…" : "Sign out"}
+          </button>
+        </div>
+        {logoutError && <p role="alert" style={{marginTop:12}}>{logoutError}</p>}
       </div>
     </div>
   );
