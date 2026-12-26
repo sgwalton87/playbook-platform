@@ -16,7 +16,7 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     await db.exec(`create role anon;create role authenticated;create schema auth;create schema private;
       grant usage on schema auth,private to authenticated;
       create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
-      create table profiles(id uuid primary key,role text,profile_mode text,onboarding_completed boolean default true);
+      create table profiles(id uuid primary key,role text,profile_mode text,onboarding_completed boolean default true,is_active boolean default true);
       insert into profiles(id,role) values ('${owner}','scholar'),('${issuer}','mentor'),('${other}','mentor');`);
     await db.exec(sql("20260701_playbook_graph").replace("create extension if not exists pgcrypto;",""));
     const helper=sql("202608160022_application_workspace_authority_hardening").split("create or replace function private.current_user_is_onboarded_learner()")[1].split("$$;")[0];
@@ -25,6 +25,7 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
       "20261214200000_record_evidence_authority"]) await db.exec(sql(file));
     await db.exec(sql("20261214210000_current_achievement_evidence"));
     await db.exec(sql("20261214231000_assigned_record_decisions"));
+    await db.exec(sql("20261226162000_active_record_issuer"));
     const assignments=async()=> (await db.query<Record<string,unknown>>("select * from public.assigned_record_decisions()")).rows;
     const check=async()=> (await db.query("select title from public.current_achievement_evidence($1)",[achievement])).rows;
     await db.exec(`insert into playbook_records(id,profile_id) values ('${record}','${owner}');
@@ -55,7 +56,24 @@ it("allows only an independently scoped issuer, preserves withdrawals and reject
     const pending=await assignments();
     expect(pending).toHaveLength(2);
     expect(Object.keys(pending[0]).sort()).toEqual(["achievement_title","evidence_title","expires_at","issued","scope_id"]);
+    const setActive=async(value:boolean|null)=>{
+      await db.exec("reset role");
+      await db.query("update profiles set is_active=$1 where id=$2",[value,issuer]);
+      await as(issuer);
+    };
+    for(const flag of [false,null]){
+      await setActive(flag);
+      await expect(assignments()).rejects.toMatchObject({code:"42501"});
+      await expect(decide(true)).rejects.toMatchObject({code:"42501"});
+    }
+    await setActive(true);
+    expect((await assignments()).every(row=>row.issued===false)).toBe(true);
     const issued=await decide(true);
+    await setActive(false);
+    await expect(decide(false)).rejects.toMatchObject({code:"42501"});
+    await expect(db.query("select private.decide_record_evidence($1,false)",[scope]))
+      .rejects.toMatchObject({code:"42501"});
+    await setActive(true);
     expect(await assignments()).toContainEqual(expect.objectContaining({scope_id:scope,issued:true}));
     expect((await decide(true)).rows).toEqual(issued.rows);
     expect(await active()).toEqual([]);

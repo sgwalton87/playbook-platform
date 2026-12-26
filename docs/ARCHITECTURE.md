@@ -567,3 +567,11 @@ Records Engineering maintains the [learner panel](../components/playbook-record/
 At 4fedee15 all five [new panel cases](../tests/unit/application-workspace/dsr-recovery.test.tsx) failed. After repair, 28/28 panel and [supervisor screen](../tests/unit/application-workspace/dsr-supervisor.test.tsx) tests passed using jsdom and simulated requests. Changed-file lint, isolated types and diff checks passed. No hosted, device or release credit.
 
 Local SHA-256 logs · initial `ce3525cf93eb6f0721a1b5435fa1855528716b7b7c38f765581c520aeddacb77` · repaired `863df6f55dfce63285fee8a96be0ed3c8b0d0f706ae5dd552b23d8a5bb3fa65d`.
+
+## Issuer access and failure handling · December 26, 2026
+
+Records Engineering owns [the issuer API](../app/api/record/issuer/route.ts) and [the database boundary](DATABASE.md#record-issuer-account-status--december-26-2026). Issuers still require independent assignment. The API returns a private 403 on a database denial, rejects ambiguous query parameters and withholds details on transport failures. A missing decision response does not trigger a second write.
+
+On 12ac236e all six [handler cases](../tests/unit/application-workspace/issuer-access.test.ts) and the extended database case failed. The first repair passed 13 handler and UI checks but a SQL delimiter error prevented loading the migration. After correction the [PGlite case](../tests/unit/application-workspace/record-evidence-authority.test.ts) passed. Local total 14 distinct checks. Auth and transport were simulated. Lint, isolated types and diff passed. The prior full build stop remains. No shared schema, hosted or release claim.
+
+Local SHA-256 logs · original `28449a2dcd9f06d5c43010112a759239311626427a4d4bc0201b15697225c2a6` · intermediate `246d3e28a23a7d0a41702f89fa42b76eeb0b33fe89c9e724e4cb7c67709567b4` · database correction `246b131e40c52a1600bdd027794c4bc670b8e62b5beb4c0936d49d024c3025a2`.
