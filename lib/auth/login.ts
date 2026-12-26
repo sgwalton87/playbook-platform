@@ -1,6 +1,8 @@
 import { getCanonicalOnboardingRoute } from "@/lib/onboarding";
 import { getRoleDestination, requirePlaybookRole } from "@/lib/roles/registry";
 
+import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
+
 export type LoginProfile = {
   is_active?: boolean | null;
   is_admin?: boolean | null;
@@ -15,6 +17,13 @@ export function isBackOfficeProfile(profile: LoginProfile | null): boolean {
   return profile?.role === "admin" && profile.is_admin === true && profile.is_active === true;
 }
 
+export function requireActivePublicPathway(profile: LoginProfile) {
+  if (profile.is_active !== true || isPlatformOperatorRole(profile.role)) {
+    throw new Error("Profile unavailable.");
+  }
+  return requirePlaybookRole(profile.profile_mode ?? profile.role);
+}
+
 export function getLoginDestination(
   profile: LoginProfile | null,
   metadataRole?: string | null
@@ -23,11 +32,9 @@ export function getLoginDestination(
   // Durable profile truth always outranks mutable auth user metadata, including
   // before onboarding is complete. Metadata is only a bootstrap source when no
   // profile row exists yet.
-  const role = requirePlaybookRole(
-    profile?.profile_mode || profile?.role || metadataRole
-  );
+  const role = profile ? requireActivePublicPathway(profile) : requirePlaybookRole(metadataRole);
 
-  return profile?.onboarding_completed
+  return profile?.onboarding_completed === true
     ? getRoleDestination(role)
     : getCanonicalOnboardingRoute(role);
 }

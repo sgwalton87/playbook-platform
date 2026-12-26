@@ -4,7 +4,7 @@ import { getLoginDestination, getLoginErrorMessage } from "@/lib/auth/login";
 describe("login authority routing", () => {
   it("routes an onboarded role to its canonical operating system", () => {
     expect(getLoginDestination({
-      onboarding_completed: true,
+      is_active: true, onboarding_completed: true,
       profile_mode: "family",
       role: "family",
     })).toBe("/family-os");
@@ -24,7 +24,7 @@ describe("login authority routing", () => {
 
   it("preserves the durable profile role while onboarding is incomplete", () => {
     expect(getLoginDestination({
-      onboarding_completed: false,
+      is_active: true, onboarding_completed: false,
       profile_mode: "scholar-athlete",
       role: "scholar-athlete",
     }, "family")).toBe("/start?first=1&role=scholar-athlete");
@@ -34,7 +34,7 @@ describe("login authority routing", () => {
     expect(
       getLoginDestination(
         {
-          onboarding_completed: true,
+          is_active: true, onboarding_completed: true,
           profile_mode: "mentor",
           role: "mentor",
         },
@@ -64,4 +64,11 @@ describe("back office login", () => {
     expect(() => getLoginDestination({...profile,is_admin:false})).toThrow();
     expect(getLoginDestination({...profile,role:"district"},"admin")).toBe("/district-os");
   });
+});
+
+it.each([false,null,undefined])("requires explicit active status on existing accounts (%s)",is_active=>{
+  expect(()=>getLoginDestination({role:"family",profile_mode:null,onboarding_completed:true,is_active},"mentor")).toThrow();
+});
+it("does not substitute metadata for an existing profile with no approved pathway",()=>{
+  expect(()=>getLoginDestination({role:null,profile_mode:null,is_active:true,onboarding_completed:false},"family")).toThrow();
 });

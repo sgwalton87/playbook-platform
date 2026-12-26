@@ -126,3 +126,12 @@ describe("canonical Playbook role registry", () => {
     expect(() => getOnboardingCompletionEndpoint("totally-unknown-role")).toThrow("Unsupported Playbook role");
   });
 });
+
+it.each(["constructor","__proto__","  CONSTRUCTOR  "])("rejects non-registry keys in strict pathways (%s)",role=>{
+  expect(()=>requirePlaybookRole(role)).toThrow("Unsupported Playbook role");
+  expect(()=>getOnboardingSteps(role)).toThrow("Unsupported Playbook role");
+  expect(normalizePlaybookRole(role)).toBe("scholar");
+});
+it("requires an actual string even when runtime metadata arrives as an array",()=>{
+  expect(()=>requirePlaybookRole(["mentor"] as unknown as string)).toThrow();
+});

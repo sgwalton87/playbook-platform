@@ -55,6 +55,8 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
   const [role, setRole] = useState(initialRole);
   const [status, setStatus] = useState(() => {
     if (params.get("reason") === "session-timeout") return SESSION_TIMEOUT_MESSAGE;
+    if (params.get("error") === "profile_unavailable") return "We couldn’t confirm your profile access. Check your account before trying again.";
+    if (params.get("error") === "session_unconfirmed") return "We couldn’t confirm sign-out. Keep this device with you and check the signed-in account.";
     return params.get("error") ? GOOGLE_LOGIN_ERROR_MESSAGE : "";
   });
   const [loading, setLoading] = useState(false);
@@ -188,15 +190,24 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
         return;
       }
 
+      let destination: string;
       let profile: LoginProfile | null;
       try {
         const result = await supabase
           .from("profiles")
-          .select("onboarding_completed,profile_mode,role,is_admin,is_active")
+          .select("id,onboarding_completed,profile_mode,role,is_admin,is_active")
           .eq("id", data.user.id)
-          .maybeSingle<LoginProfile>();
+          .maybeSingle<LoginProfile & {id: string}>();
         if (result.error) throw result.error;
+        if (result.data && result.data.id !== data.user.id) throw new Error("Profile mismatch");
         profile = result.data;
+        const current = await supabase.auth.getSession();
+        if (current.error || current.data.session?.user.id !== data.user.id ||
+            !data.session.access_token || current.data.session.access_token !== data.session.access_token) {
+          throw new Error("Session changed");
+        }
+        const metadata = data.user.user_metadata;
+        destination = getLoginDestination(profile, metadata?.profile_mode || metadata?.role || metadata?.requested_role);
       } catch {
         setPassword("");
         setCaptchaToken(null);
@@ -221,13 +232,8 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
         return;
       }
 
-      const metadataRole =
-        data.user.user_metadata?.profile_mode ||
-        data.user.user_metadata?.role ||
-        data.user.user_metadata?.requested_role;
-
       startSignedInActivity();
-      router.replace(afterInviteAuth(getLoginDestination(profile, metadataRole), invited, profile));
+      router.replace(afterInviteAuth(destination, invited, profile));
     } catch {
       // Network failures and unexpected auth/profile exceptions must not leave
       // a constituent on an indefinitely spinning login or signup form.

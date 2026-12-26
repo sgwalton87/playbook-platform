@@ -50,8 +50,8 @@ export const ROLE_ALIASES: Record<string, PlaybookRole> = {
  */
 export function normalizePlaybookRole(role?: string | null): PlaybookRole {
   const key = String(role || "scholar").trim().toLowerCase();
-  if (key in PLAYBOOK_ROLES) return key as PlaybookRole;
-  return ROLE_ALIASES[key] || "scholar";
+  if (Object.hasOwn(PLAYBOOK_ROLES, key)) return key as PlaybookRole;
+  return Object.hasOwn(ROLE_ALIASES, key) ? ROLE_ALIASES[key] : "scholar";
 }
 
 /**
@@ -62,11 +62,10 @@ export function normalizePlaybookRole(role?: string | null): PlaybookRole {
  * administration, employer/workforce partners, and community partners.
  */
 export function requirePlaybookRole(role?: string | null): PlaybookRole {
-  const key = String(role ?? "").trim().toLowerCase();
+  const key = typeof role === "string" ? role.trim().toLowerCase() : "";
   if (!key) throw new Error("A Playbook role is required.");
-  if (key in PLAYBOOK_ROLES) return key as PlaybookRole;
-  const alias = ROLE_ALIASES[key];
-  if (alias) return alias;
+  if (Object.hasOwn(PLAYBOOK_ROLES, key)) return key as PlaybookRole;
+  if (Object.hasOwn(ROLE_ALIASES, key)) return ROLE_ALIASES[key];
   throw new Error(`Unsupported Playbook role: ${key}`);
 }
 

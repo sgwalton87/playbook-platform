@@ -24,7 +24,7 @@ describe("profile authority hardening", () => {
   });
 
   it("routes durable role creation and role selection through governed RPCs", () => {
-    expect(callback).toContain('rpc(\n        "initialize_playbook_profile"');
+    expect(callback).toMatch(/supabase\.rpc\(\s*"initialize_playbook_profile",\s*\{\s*desired_role:\s*role\s*\}\s*\)/);
     expect(callback).not.toContain('.from("profiles").upsert(');
     expect(roleSelect).toContain('rpc("select_playbook_role"');
     expect(roleSelect).not.toContain('.from("profiles").upsert(');

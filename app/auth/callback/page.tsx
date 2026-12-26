@@ -2,7 +2,7 @@
 
 import { afterInviteAuth, wantsInvitationInbox, withInviteReturn } from "@/lib/invite-auth";
 import { startSignedInActivity } from "@/lib/auth/sessionTimeout";
-import { isBackOfficeProfile } from "@/lib/auth/login";
+import { isBackOfficeProfile, requireActivePublicPathway } from "@/lib/auth/login";
 import { Suspense, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -47,6 +47,7 @@ function AuthCallbackContent() {
       }
 
       let signedInUserId: string | undefined;
+      let exchangedToken: string | undefined;
       if (input.kind !== "existing") {
         const result = input.kind === "email"
           ? await supabase.auth.verifyOtp({ token_hash: input.hash, type: input.type })
@@ -54,6 +55,7 @@ function AuthCallbackContent() {
             ? await supabase.auth.exchangeCodeForSession(input.code)
             : await supabase.auth.setSession({ access_token: input.access, refresh_token: input.refresh });
         signedInUserId = result.data.session?.user.id;
+        exchangedToken = result.data.session?.access_token;
         if (result.error || !signedInUserId) {
           window.location.replace(withInviteReturn(failure, invited));
           return;
@@ -67,86 +69,100 @@ function AuthCallbackContent() {
         window.location.replace(withInviteReturn(failure, invited));
         return;
       }
-      if (!hasVerifiedEmail(data.user)) {
-        await supabase.auth.signOut();
-        window.location.replace(withInviteReturn(failure, invited));
-        return;
+      async function stop(path: string) {
+        // Clean up only a session created by this exchange and still current.
+        if (signedInUserId && exchangedToken) {
+          try {
+            const current = await supabase.auth.getSession();
+            if (current.error) throw current.error;
+            const session = current.data.session;
+            if (session?.user.id === signedInUserId && session.access_token === exchangedToken) {
+              const cleanup = await supabase.auth.signOut({scope:"local"});
+              if (cleanup.error) throw cleanup.error;
+            }
+          } catch {
+            path = "/login?error=session_unconfirmed";
+          }
+        }
+        window.location.replace(withInviteReturn(path, invited));
       }
-      if (signedInUserId) startSignedInActivity();
+      if (!hasVerifiedEmail(data.user)) return stop(failure);
 
-      const { data: existing, error: profileReadError } = await supabase
-        .from("profiles")
-        .select("id,onboarding_completed,profile_mode,role,is_admin,is_active")
-        .eq("id", data.user.id)
-        .maybeSingle();
-
-      if (profileReadError) {
-        console.error("Auth profile lookup failed.");
-        window.location.replace(withInviteReturn("/login?error=profile_unavailable", invited));
-        return;
+      const owner = data.user.id;
+      async function stillCurrent() {
+        const current = await supabase.auth.getSession();
+        const session = current.data.session;
+        return !current.error && session?.user.id === owner &&
+          (!signedInUserId || (!!exchangedToken && session.access_token === exchangedToken));
       }
 
-      if (isBackOfficeProfile(existing)) {
-        window.location.replace("/admin");
-        return;
-      }
-
-      const verifiedSignupRole = input.kind === "email" && input.type === "signup"
-        ? data.user.user_metadata?.profile_mode ||
-          data.user.user_metadata?.role ||
-          data.user.user_metadata?.requested_role
-        : null;
-
-      let role;
+      const unavailable = "/login?error=profile_unavailable";
       try {
-        const googleRequestedRole = getGoogleRequestedRole(
-          query.get("provider"),
-          query.get("role"),
-          typeof data.user.app_metadata?.provider === "string"
-            ? data.user.app_metadata.provider
-            : null,
-          Boolean(existing)
+        const { data: existing, error: profileReadError } = await supabase
+          .from("profiles")
+          .select("id,onboarding_completed,profile_mode,role,is_admin,is_active")
+          .eq("id", data.user.id)
+          .maybeSingle();
+
+        if (profileReadError || (existing && existing.id !== data.user.id)) return stop(unavailable);
+
+        if (isBackOfficeProfile(existing)) {
+          if (!await stillCurrent()) return stop(unavailable);
+          if (signedInUserId) startSignedInActivity();
+          window.location.replace("/admin");
+          return;
+        }
+
+        const verifiedSignupRole = input.kind === "email" && input.type === "signup"
+          ? data.user.user_metadata?.profile_mode ||
+            data.user.user_metadata?.role ||
+            data.user.user_metadata?.requested_role
+          : null;
+
+        let role;
+        try {
+          const googleRequestedRole = getGoogleRequestedRole(
+            query.get("provider"),
+            query.get("role"),
+            typeof data.user.app_metadata?.provider === "string"
+              ? data.user.app_metadata.provider
+              : null,
+            Boolean(existing)
+          );
+
+          role = existing ? requireActivePublicPathway(existing) : resolveAuthCallbackRole({
+            verifiedSignupRole,
+            googleRequestedRole,
+            metadataProfileMode: data.user.user_metadata?.profile_mode,
+            metadataRole: data.user.user_metadata?.role,
+            metadataRequestedRole: data.user.user_metadata?.requested_role,
+          });
+        } catch {
+          if (existing) return stop(unavailable);
+
+          // A returning Google user with no durable Playbook profile must choose a
+          // role before an account can be created. Never substitute Scholar.
+          return stop("/login?mode=signup&reason=role-required");
+        }
+
+        // Durable identity creation/confirmation is authority-bearing. The client
+        // may request the verified signup role, but only the governed RPC may
+        // create the profile or confirm that it matches existing durable identity.
+        if (!await stillCurrent()) return stop(unavailable);
+        const { error: profileWriteError } = await supabase.rpc(
+          "initialize_playbook_profile",
+          { desired_role: role }
         );
 
-        role = resolveAuthCallbackRole({
-          // Durable profile identity always outranks mutable auth metadata.
-          existingProfileMode: existing?.profile_mode,
-          existingProfileRole: existing?.role,
-          verifiedSignupRole,
-          googleRequestedRole,
-          metadataProfileMode: data.user.user_metadata?.profile_mode,
-          metadataRole: data.user.user_metadata?.role,
-          metadataRequestedRole: data.user.user_metadata?.requested_role,
-        });
+        if (profileWriteError || !await stillCurrent()) return stop(unavailable);
+        if (signedInUserId) startSignedInActivity();
+        if (existing?.onboarding_completed === true) {
+          window.location.replace(afterInviteAuth(getRoleDestination(role), invited, existing));
+        } else {
+          window.location.replace(afterInviteAuth(getCanonicalOnboardingRoute(role), invited, existing));
+        }
       } catch {
-        console.error("Auth callback role resolution failed closed.");
-        await supabase.auth.signOut();
-
-        // A returning Google user with no durable Playbook profile must choose a
-        // role before an account can be created. Never substitute Scholar.
-        window.location.replace(withInviteReturn("/login?mode=signup&reason=role-required", invited));
-        return;
-      }
-
-      // Durable identity creation/confirmation is authority-bearing. The client
-      // may request the verified signup role, but only the governed RPC may
-      // create the profile or confirm that it matches existing durable identity.
-      const { error: profileWriteError } = await supabase.rpc(
-        "initialize_playbook_profile",
-        { desired_role: role }
-      );
-
-      if (profileWriteError) {
-        console.error("Auth profile persistence failed.");
-        await supabase.auth.signOut();
-        window.location.replace(withInviteReturn("/login?error=profile_unavailable", invited));
-        return;
-      }
-
-      if (existing?.onboarding_completed) {
-        window.location.replace(afterInviteAuth(getRoleDestination(role), invited, existing));
-      } else {
-        window.location.replace(afterInviteAuth(getCanonicalOnboardingRoute(role), invited, existing));
+        return stop(unavailable);
       }
     }
 

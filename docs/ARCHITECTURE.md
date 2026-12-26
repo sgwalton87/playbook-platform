@@ -275,6 +275,16 @@ The form shows the full selected role in text associated with its selector. The 
 
 [Offline browser check](../scripts/qa/launch/isolated/invitation-sender-mobile.mjs) · HOLD at 0/4 widths. The first harness had a syntax error. After correction the Chromium launcher had no executable. The separate browser could not reach loopback. The final script passed syntax checking only. Run `node scripts/qa/launch/isolated/invitation-sender-mobile.mjs` with local Playwright Chromium or a trusted local Chromium binary selected via CHROMIUM_PATH. Verify 320, 390, 430 and 1280 CSS pixels. Uses synthetic intercepted responses, a plain link substitute and no Next server. Check real devices separately.
 
+## Account access before routing · December 26, 2026
+
+Identity Engineering owns [password sign-in](../app/login/page.tsx), [callback](../app/auth/callback/page.tsx) and [role resolution](../lib/roles/registry.ts). Existing public profiles require an active account, matching owner and registered role. Metadata is only for a missing profile. An operator role cannot enter through a public profile mode. Active admin routing keeps the explicit grant requirement. Strict role checks reject inherited keys and non-string values. The legacy display helper retains its documented default.
+
+On a new exchange, check the current session before initialization and again before navigation. Cleanup on a failed profile check is local and limited to the matching exchange. The client cannot undo a submitted write. Never infer permission from a destination.
+
+On 13762783, 21 targeted tests failed with 64 excluded. A broader run passed 185/186. Its source assertion depended on indentation. The updated [contract test](../tests/unit/onboarding/profile-authority-hardening.test.ts) checks the governed RPC and desired role argument. The prior inactive Family routing expectation was replaced by explicit denial. Final 189/189 in 10 files including [session changes](../tests/unit/auth/session-signin.test.tsx), [login](../tests/unit/auth/login.test.ts) and [canonical roles](../tests/unit/onboarding/role-registry.test.ts). Types and diff passed with one existing lint warning. Simulated auth and destinations only. Real redirects, the locked build, hosted permissions and review remain open.
+
+Local SHA-256 logs · initial `eb82c6256bc8c7dc3b54d583f027c77c9ebb58de990f0687dc247e0b3156b81f` · intermediate `125ed6f4e497bac26c915c8803f3e9fffce3e60eeb82d47e28a472abb1f4c46c` · final `b3174f2572baa6f5effd49f3da140e3b55508670c85de2681281ff2897efb792`.
+
 ## Sender invitation recovery · December 26, 2026
 
 Community Engineering owns [the sender view](../components/invitations/InvitationCenter.tsx), [history](../app/api/invitations/manage/route.ts) and [creation](../app/api/invitations/send/route.ts). History and creation require an explicitly active Scholar Record role and exclude platform operators. Private responses disable caching. History removes codes outside pending status. Withdrawal continues through the signed-in owner RPC. A missing or negative RPC decision cannot confirm withdrawal.
