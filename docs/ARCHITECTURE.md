@@ -267,7 +267,17 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
-### Returning to an invitation · December 26, 2026
+### Sender invitation recovery · December 26, 2026
+
+Community Engineering owns [the sender view](../components/invitations/InvitationCenter.tsx), [history](../app/api/invitations/manage/route.ts) and [creation](../app/api/invitations/send/route.ts). History and creation require an explicitly active Scholar Record role and exclude platform operators. Private responses disable caching. History removes codes outside pending status. Withdrawal continues through the signed-in owner RPC. A missing or negative RPC decision cannot confirm withdrawal.
+
+The form serializes actions and hides old private details as soon as a write begins. A creation link requires a matching receipt, same-origin invitation path and matching pending entry on readback. A confirmed withdrawal cannot reappear as pending during this visit. If an outcome is unclear, Check invitations reads status without sending or withdrawing again. Existing copies of a link outside this screen and other open sessions still require server enforcement.
+
+[Sender simulations](../tests/unit/invitations/sender.test.tsx) and [endpoint cases](../tests/unit/invitations/pending-api.test.ts) with [role checks](../tests/unit/invitations/invitations.test.tsx) · Baseline e94410bf failed 15 of 28. First fix passed 28 but failed initialization lint. Final local subset passed 35 of 35 including seven more cases. Types and diff passed, lint has one existing profile image warning. No mail or live database. Browser, locked build, hosted authorization, database enforcement and release remain unverified.
+
+Local log SHA-256 · initial `18f204ca1c2c8baf573f378bbaee8553640a390171f396ffad0bd1648837a485` · final `4f8888fdb8412964c08ce83abc23614ed26e6467fea683f39b46e7d2c42e0637`.
+
+## Returning to an invitation · December 26, 2026
 
 Identity and Community Engineering own this [handoff](../lib/invite-auth/inviteAuth.ts). The review page no longer copies the token into new login URLs or local storage. A fixed `invite=inbox` hint carries the intent through password login, Google, signup, verification and resend. A single old 64-character hexadecimal locator is converted to that hint. Duplicate or unrecognized inputs have no effect. The marker conveys neither a decision nor permission.
 

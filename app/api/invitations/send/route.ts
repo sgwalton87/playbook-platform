@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateResponse } from "@/lib/pbos/private-response";
+import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
 
 import {
   buildInvitationEmail,
@@ -40,27 +42,30 @@ export async function POST(req: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return privateResponse({ error: "Unauthorized" }, { status: 401 });
     }
 
     const inviterProfile = await supabase
       .from("profiles")
-      .select("role,profile_mode,full_name")
+      .select("role,profile_mode,full_name,is_active")
       .eq("id", user.id)
       .maybeSingle();
 
     if (inviterProfile.error) {
-      return NextResponse.json({ error: inviterProfile.error.message }, { status: 400 });
+      return privateResponse({ error: "Unable to check your account." }, { status: 400 });
     }
 
+    if (inviterProfile.data?.is_active !== true || isPlatformOperatorRole(inviterProfile.data.role)) {
+      return privateResponse({ error: "Use an active Scholar Record account." }, { status: 403 });
+    }
     let inviterRole: string;
     try {
       inviterRole = requirePlaybookRole(inviterProfile.data?.profile_mode ?? inviterProfile.data?.role);
     } catch {
-      return NextResponse.json({ error: "A valid Scholar Record role is required to send invitations." }, { status: 403 });
+      return privateResponse({ error: "A valid Scholar Record role is required to send invitations." }, { status: 403 });
     }
     if (!SCHOLAR_RECORD_ROLES.has(inviterRole)) {
-      return NextResponse.json(
+      return privateResponse(
         { error: "Only a self-owned Scholar Record account may invite members into its support system." },
         { status: 403 }
       );
@@ -72,13 +77,13 @@ export async function POST(req: NextRequest) {
     const inviteeEmail = String(body.inviteeEmail || "").trim().toLowerCase();
 
     if (!relationship || !RELATIONSHIP_KINDS.has(relationship)) {
-      return NextResponse.json({ error: "Invalid or legacy support relationship. Choose the exact role relationship." }, { status: 400 });
+      return privateResponse({ error: "Invalid or legacy support relationship. Choose the exact role relationship." }, { status: 400 });
     }
     if (!inviteeName || !inviteeEmail) {
-      return NextResponse.json({ error: "Invitee name and email are required." }, { status: 400 });
+      return privateResponse({ error: "Invitee name and email are required." }, { status: 400 });
     }
     if (user.email?.trim().toLowerCase() === inviteeEmail) {
-      return NextResponse.json({ error: "A Scholar cannot invite the same account as its own supporter." }, { status: 400 });
+      return privateResponse({ error: "A Scholar cannot invite the same account as its own supporter." }, { status: 400 });
     }
 
     const scholarName = String(inviterProfile.data?.full_name || "Scholar").trim();
@@ -107,7 +112,7 @@ export async function POST(req: NextRequest) {
       });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return privateResponse({ error: "Unable to save this invitation." }, { status: 400 });
     }
 
     const email = buildInvitationEmail({
@@ -153,7 +158,7 @@ export async function POST(req: NextRequest) {
         } catch { /* Scholar copy failure does not roll back the invitation. */ }
       }
     }
-    return NextResponse.json({
+    return privateResponse({
       ok: true, invitation: record, email, deliveryStatus, scholarReceiptStatus,
       ...(emailConfigured ? {} : {
         deliveryError: "Email service is not configured. The invitee can sign in using the exact email and enter their invitation code at /invitations/received.",
@@ -161,7 +166,7 @@ export async function POST(req: NextRequest) {
     }, { status: deliveryStatus === "sent" ? 200 : 202 });
 
   } catch {
-    return NextResponse.json(
+    return privateResponse(
       { error: "Unable to create invitation." },
       { status: 500 }
     );

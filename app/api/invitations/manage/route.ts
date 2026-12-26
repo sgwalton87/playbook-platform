@@ -1,14 +1,18 @@
 import { privateResponse } from "@/lib/pbos/private-response";
 import { NextRequest } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
+import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
 import { requirePlaybookRole } from "@/lib/roles/registry";
 
 export async function GET(request: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
     if (!user) return privateResponse({ error: "Authentication required." }, { status: 401 });
-    const profile = await supabase.from("profiles").select("role,profile_mode").eq("id", user.id).maybeSingle();
+    const profile = await supabase.from("profiles").select("role,profile_mode,is_active").eq("id", user.id).maybeSingle();
     if (profile.error) throw profile.error;
+    if (profile.data?.is_active !== true || isPlatformOperatorRole(profile.data.role)) {
+      return privateResponse({ authorized: false, error: "Use an active Scholar Record account." }, { status: 403 });
+    }
     let role: string;
     try { role = requirePlaybookRole(profile.data?.profile_mode ?? profile.data?.role); }
     catch { return privateResponse({ authorized: false, error: "Your Playbook account type must be completed before inviting supporters." }, { status: 403 }); }
@@ -27,8 +31,11 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.from("support_invitations")
       .select("id,invitee_name,invitee_email,relationship,status,invite_code,created_at")
       .eq("scholar_id", user.id).order("created_at", { ascending: false }).limit(100);
-    if (error) throw error;
-    return privateResponse({ authorized: true, invitations: data || [] });
+    if (error || !data) throw new Error("Invitation history unavailable");
+    const invitations = data.map(({ id, invitee_name, invitee_email, relationship, status, invite_code, created_at }) => ({
+      id, invitee_name, invitee_email, relationship, status, created_at, invite_code: status === "pending" ? invite_code : null,
+    }));
+    return privateResponse({ authorized: true, invitations });
   } catch {
     return privateResponse({ error: "Invitations unavailable." }, { status: 400 });
   }

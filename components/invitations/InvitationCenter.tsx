@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { boundedSetup } from "@/lib/onboarding/finishOutcome";
 
 
 const INVITABLE_RELATIONSHIPS = [
@@ -19,81 +20,122 @@ const INVITABLE_RELATIONSHIPS = [
 ] as const;
 
 type ManagedInvitation = { id: string; invitee_name: string; invitee_email: string; relationship: string; status: string; invite_code?: string | null };
-type InviteResult = {
-  invitation?: { id: string; inviteeName: string; inviteeEmail: string; inviteCode?: string };
-  email?: { url?: string };
-  deliveryStatus?: string;
-  deliveryError?: string;
-  error?: string;
-};
+type Draft = { inviteeName: string; inviteeEmail: string; relationship: string };
+type Action = { kind: "send"; draft: Draft } | { kind: "withdraw"; id: string };
+type Receipt = { id: string; name: string; link: string; sent: boolean };
+
+function isInvitation(value: unknown): value is ManagedInvitation {
+  const row = value as Partial<ManagedInvitation> | null;
+  return typeof row?.id === "string" && !!row.id && typeof row.invitee_name === "string" &&
+    typeof row.invitee_email === "string" && typeof row.relationship === "string" &&
+    typeof row.status === "string" && (row.invite_code == null || typeof row.invite_code === "string");
+}
+
+async function readInvitations(signal: AbortSignal): Promise<ManagedInvitation[] | null> {
+  const response = await fetch("/api/invitations/manage", { cache: "no-store", signal });
+  if ([401, 403].includes(response.status)) return null;
+  const payload = await response.json();
+  if (!response.ok || payload?.authorized !== true || !Array.isArray(payload.invitations) ||
+      !payload.invitations.every(isInvitation)) throw new Error("Incomplete list");
+  return payload.invitations;
+}
+
+async function saveInvitation(action: Action, signal: AbortSignal): Promise<Receipt | null> {
+  const sending = action.kind === "send";
+  const response = await fetch(sending ? "/api/invitations/send" : "/api/invitations/manage", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal, cache: "no-store",
+    body: JSON.stringify(sending ? action.draft : { action: "withdraw", invitationId: action.id }),
+  });
+  const payload = await response.json();
+  if (!response.ok || payload?.ok !== true) throw new Error("Missing receipt");
+  if (!sending) return null;
+  const row = payload.invitation;
+  if (typeof row?.id !== "string" || !row.id || row.status !== "pending" ||
+      row.inviteeEmail !== action.draft.inviteeEmail || row.inviteeName !== action.draft.inviteeName ||
+      row.relationship !== action.draft.relationship) throw new Error("Unexpected invitation");
+  const link = new URL(payload.email?.url);
+  if (link.origin !== window.location.origin || !/^\/invite\/[0-9a-f]{64}$/.test(link.pathname)) {
+    throw new Error("Unexpected link");
+  }
+  return { id: row.id, name: row.inviteeName, link: link.pathname, sent: payload.deliveryStatus === "sent" };
+}
 
 export default function InvitationCenter() {
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [name, setName] = useState("");
   const [relationship, setRelationship] = useState<string>("parent_guardian");
   const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<"read" | "send" | "withdraw" | null>("read");
   const [error, setError] = useState("");
-  const [result, setResult] = useState<InviteResult | null>(null);
+  const [notice, setNotice] = useState("");
+  const [result, setResult] = useState<Receipt | null>(null);
   const [invitations, setInvitations] = useState<ManagedInvitation[]>([]);
+  const current = useRef<AbortController | null>(null);
+  const withdrawn = useRef(new Set<string>());
+  const busy = operation !== null || !!error;
 
-  useEffect(() => {
-    let mounted = true;
-    void fetch("/api/invitations/manage", { cache: "no-store" })
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!mounted) return;
-        setAuthorized(response.ok && payload.authorized === true);
-        if (response.ok) setInvitations(payload.invitations || []);
-        else setError(payload.error || "Unable to verify invitation permissions.");
-      })
-      .catch(() => { if (mounted) { setAuthorized(false); setError("Unable to verify invitation permissions. Try signing in again."); } });
-    return () => { mounted = false; };
-  }, []);
-
-  async function reloadInvitations() {
-    try {
-      const response = await fetch("/api/invitations/manage", { cache: "no-store" });
-      if (!response.ok) return;
-      const payload = await response.json();
-      setInvitations(payload.invitations || []);
-    } catch { /* Form stays usable on list failures. */ }
+  function start(action?: Action) {
+    if (current.current) return;
+    setOperation(action?.kind ?? "read");
+    setResult(null);
+    setError("");
+    setNotice("");
+    setInvitations([]);
+    void refresh(action);
   }
 
-  async function withdrawInvitation(invitationId: string) {
-    if (!window.confirm("Withdraw this pending invitation? To select a different role, send a new one.")) return;
-    setError("");
+  async function refresh(action?: Action) {
+    const request = new AbortController();
+    current.current = request;
     try {
-      const response = await fetch("/api/invitations/manage", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "withdraw", invitationId }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Unable to withdraw invitation.");
-      await reloadInvitations();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to withdraw invitation.");
+      const receipt = action ? await boundedSetup(request, signal => saveInvitation(action, signal)) : null;
+      if (current.current !== request) return;
+      if (action?.kind === "withdraw") withdrawn.current.add(action.id);
+      const rows = await boundedSetup(request, readInvitations);
+      if (current.current !== request) return;
+      setAuthorized(rows !== null);
+      if (!rows) return;
+      if (rows.some(row => withdrawn.current.has(row.id) && row.status === "pending")) {
+        throw new Error("Stale invitation history");
+      }
+      if (action?.kind === "withdraw") {
+        setNotice("Withdrawal confirmed.");
+      }
+      if (action?.kind === "send" && receipt) {
+        const match = rows.find(row => row.id === receipt.id);
+        if (!match || match.invitee_email !== action.draft.inviteeEmail ||
+            match.relationship !== action.draft.relationship) throw new Error("Invitation not confirmed");
+        if (match.status === "pending") setResult(receipt);
+      }
+      setInvitations(rows);
+    } catch {
+      if (current.current !== request) return;
+      setError(action ? "We couldn't confirm the latest status. Check your invitations before trying again."
+        : "We couldn't load your invitations. Check your connection and try again.");
+    } finally {
+      if (current.current === request) {
+        current.current = null;
+        setOperation(null);
+      }
     }
   }
 
-  async function sendInvitation(event: React.FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    void refresh();
+    return () => { current.current?.abort(); current.current = null; };
+  }, []);
+
+  function withdrawInvitation(id: string) {
+    if (!busy && window.confirm("Withdraw this pending invitation? To select a different role, send a new one.")) {
+      start({ kind: "withdraw", id });
+    }
+  }
+
+  function sendInvitation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setError("");
-    setResult(null);
-    try {
-      const response = await fetch("/api/invitations/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inviteeName: name.trim(), inviteeEmail: email.trim(), relationship }),
-      });
-      const payload: InviteResult = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Unable to create invitation.");
-      setResult(payload);
-      await reloadInvitations();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to create invitation.");
-    } finally { setBusy(false); }
+    if (!busy) start({ kind: "send", draft: {
+      inviteeName: name.trim(), inviteeEmail: email.trim().toLowerCase(), relationship,
+    } });
   }
 
   return (
@@ -102,21 +144,21 @@ export default function InvitationCenter() {
         <p style={{ color: "#FF9A6C", fontWeight: 800, letterSpacing: 2, fontSize: 12 }}>SCHOLAR SUPPORT NETWORK</p>
         <h1 style={{ fontSize: "clamp(30px,4vw,48px)", lineHeight: 1.12 }}>Invite someone to your Support Network</h1>
         <p style={{ lineHeight: 1.6, color: "#D2DEEF" }}>You decide who can support your journey. An invitation does not transfer ownership of your record. Select a role and send the invitation to the exact email the supporter will use. Each support relationship follows its own verification requirements.</p>
-        {authorized === null && <p role="status">Checking your Scholar account…</p>}
-        {authorized === false && <p role="alert">Your account cannot currently send invitations. Check the authorization message below or sign in with the Scholar, Scholar-Athlete, or Transition Youth account that owns this record.</p>}
+        {operation === "read" && <p role="status">Checking invitations…</p>}
+        {authorized === false && <p role="alert">Your account cannot currently send invitations. Sign in with the Scholar, Scholar-Athlete, or Transition Youth account that owns this record.</p>}
         {authorized && <Link style={{color:"#FFC28C"}} href="/invitations?view=pending">View pending invitations</Link>}
         {authorized && (
           <form onSubmit={sendInvitation} style={{ display: "grid", gap: 16, marginTop: 24 }}>
             <label htmlFor="support-role">Proposed supporter account type</label>
-            <select id="support-role" value={relationship} onChange={(event) => setRelationship(event.target.value)} style={field}>
+            <select disabled={busy} id="support-role" value={relationship} onChange={(event) => setRelationship(event.target.value)} style={field}>
               {INVITABLE_RELATIONSHIPS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
             <p style={{ color: "#D2DEEF", margin: 0 }}>The invited person must use exactly this email to accept. The proposed relationship type cannot be changed after sending. To choose a different type, revoke the pending invitation and send a new one. Existing account roles are not automatically changed.</p>
             <label htmlFor="guardian-name">Invitee name</label>
-            <input id="guardian-name" required value={name} onChange={event => setName(event.target.value)} autoComplete="name" style={field} />
+            <input disabled={busy} id="guardian-name" required value={name} onChange={event => setName(event.target.value)} autoComplete="name" style={field} />
             <label htmlFor="guardian-email">Invitee email</label>
-            <input id="guardian-email" required type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" style={field} />
-            <button disabled={busy} type="submit" style={button}>{busy ? "Creating invitation…" : "Send Support Network invitation"}</button>
+            <input disabled={busy} id="guardian-email" required type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" style={field} />
+            <button disabled={busy} type="submit" style={button}>{operation === "send" ? "Creating invitation…" : "Send Support Network invitation"}</button>
           </form>
         )}
         {authorized && <section style={{ marginTop: 26 }}>
@@ -127,16 +169,20 @@ export default function InvitationCenter() {
               <strong>{invitation.invitee_name}</strong>
               <p style={{ overflowWrap: "anywhere" }}>{invitation.invitee_email} · {invitation.relationship.replaceAll("_", " ")} · {invitation.status}</p>
               {invitation.status === "pending" && invitation.invite_code && <p>Private invite code: <strong style={{ fontFamily: "monospace", letterSpacing: 2 }}>{invitation.invite_code}</strong> · Give only to the intended recipient. Their signed-in email must match.</p>}
-              {invitation.status === "pending" && <button type="button" style={button} onClick={() => void withdrawInvitation(invitation.id)}>Withdraw pending request</button>}
+              {invitation.status === "pending" && <button type="button" style={button} disabled={busy} onClick={() => withdrawInvitation(invitation.id)}>Withdraw pending request</button>}
             </div>
           ))}
         </section>}
-        {error && <p role="alert" style={{ color: "#FFC1AD" }}>{error}</p>}
+        {operation === "withdraw" && <p role="status">Checking withdrawal…</p>}
+        {notice && <p role="status">{notice}</p>}
+        {error && <>
+          <p role="alert" style={{ color: "#FFC1AD" }}>{error}</p>
+          <button type="button" style={button} onClick={() => start()}>Check invitations</button>
+        </>}
         {result && <div role="status" style={{ marginTop: 24, padding: 18, borderRadius: 14, background: "#1C3551" }}>
-          <strong>Invitation created for {result.invitation?.inviteeName}.</strong>
-          <p>{result.deliveryStatus === "sent" ? "The invitation email was sent." : "Email delivery was not confirmed. Use the secure invitation link below to share it privately with the invited person."}</p>
-          {result.invitation?.inviteCode && <p>Private invite code: <strong style={{ fontFamily: "monospace", letterSpacing: 2 }}>{result.invitation.inviteCode}</strong> · Acceptance requires the exact invited email.</p>}
-          {result.email?.url && <p><a style={{ color: "#FFC28C", overflowWrap: "anywhere" }} href={result.email.url}>Open invitation link</a> — share only with the intended recipient.</p>}
+          <strong>Invitation created for {result.name}.</strong>
+          <p>{result.sent ? "The invitation email was sent." : "Email delivery was not confirmed. Share the invitation privately with the intended recipient."}</p>
+          <p><a style={{ color: "#FFC28C", overflowWrap: "anywhere" }} href={result.link}>Open invitation link</a></p>
         </div>}
         <p style={{ marginTop: 22, fontSize: 13, color: "#ABBED2" }}>The Family relationship grants only progress, deadlines and support-task permissions. Access can be revoked.</p>
       </section>
