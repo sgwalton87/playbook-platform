@@ -61,3 +61,46 @@ it("ignores invalid storage and remains navigable when writes are denied",()=>{
   fireEvent.click(step(5));
   expect(step(5).getAttribute("aria-current")).toBe("step");
 });
+
+it.each(Object.keys(PLAYBOOK_ROLES) as PlaybookRole[])("reopens each %s tip in place without saving progress",role=>{
+  render(tour(role));
+  settle();
+  const writes=vi.spyOn(Storage.prototype,"setItem");
+  guided[role].forEach((play,i)=>{
+    fireEvent.click(step(i+1));
+    writes.mockClear();
+    const toggle=screen.getByRole("button",{name:"Hide tip"});
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(document.activeElement).toBe(toggle);
+    expect(screen.queryByRole("complementary",{name:"Coach guidance"})).toBeNull();
+    expect(screen.getByRole("button",{name:"Show tip"})).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    const tip=screen.getByRole("complementary",{name:"Coach guidance"});
+    expect(tip.textContent).toContain(play.tip);
+    expect(tip.id).toBeTruthy();
+    expect(toggle.getAttribute("aria-controls")).toBe(tip.id);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(toggle);
+    expect(step(i+1).getAttribute("aria-current")).toBe("step");
+    expect(writes).not.toHaveBeenCalled();
+  });
+});
+
+it("leaves restore focus alone and focuses the new heading when a navigation button disappears",()=>{
+  sessionStorage.setItem(key("scholar"),"3");
+  render(tour("scholar"));
+  step(1).focus();
+  settle();
+  expect(document.activeElement).toBe(step(1));
+  const next=screen.getByText(/Preview next play/);
+  next.focus();
+  fireEvent.click(next);
+  expect(document.activeElement).toBe(screen.getByRole("heading",{name:guided.scholar[4].title}));
+  fireEvent.click(step(2));
+  const back=screen.getByText("Previous play");
+  back.focus();
+  fireEvent.click(back);
+  expect(document.activeElement).toBe(screen.getByRole("heading",{name:guided.scholar[0].title}));
+});

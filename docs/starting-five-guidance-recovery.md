@@ -1,6 +1,6 @@
 # Starting Five and Ask Playbook recovery
 
-Updated December 25, 2026 · Role UX and Guidance
+Updated December 26, 2026 · Role UX and Guidance
 
 The public role dashboard shows five previews. A tap saves only the role’s preview position for this browser session. Reopening the panel must preserve the selection. Switching roles resets the visible tip and uses the destination role’s own position. Exploring a step never grants completion.
 
@@ -23,3 +23,16 @@ The [application shell](../components/shell/UnifiedAppShell.tsx) shows the tour 
 All 21 distinct destination page sources were located on the parent draft. This does not certify content, permission checks or task completion. For example, the Coach workspace still needs independent evidence that a development plan can be saved.
 
 The same-page regression failed for 11 roles before correction. The updated five-file run passed 194 tests, ESLint and TypeScript in the isolated subset. These replace the previous totals and are not additive. Final test log SHA-256 `38df0bd120b24771b306a60e73af6597c53259bf794e4afa92539f1bd72adfa8`. The build stop and visual HOLD remain in effect.
+
+## Coach tips and keyboard focus
+
+On QA parent a3b2682e, hiding guidance removed the focused control. Moving to the first or last play could also leave focus on the page body. The [regression cases](../tests/unit/tutorial/role-journey-resume.test.tsx) recorded 16 failures and 18 passes before the change.
+
+One button now hides and reopens the current tip. It exposes the expanded state, retains focus, and never writes progress. Explicit previous and next controls move focus to the updated heading. Restoring a session leaves focus alone.
+
+Run `npm test -- tests/unit/tutorial/role-journey-resume.test.tsx tests/unit/home/role-guidance-recovery.test.tsx --maxWorkers=1` with synthetic configuration. The local DOM simulation passed 67 of 67 checks across two files, including all five tips for each of 15 public roles and both boundaries for Scholar. These results overlap prior runs. They do not establish task completion, device behavior or hosted readiness.
+
+| Local log | SHA-256 |
+| --- | --- |
+| Before, resume file only | `0d432ee2752e1db1cdde7cb6c3b071944bc303ce1180762860d790eb582fd82f` |
+| After, both files | `a9b1b6600ac1ee69a5e62dd9c35a9d5e0fa75ab4009bcaf1c9f341dd957a5f12` |
