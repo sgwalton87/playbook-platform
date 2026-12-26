@@ -1,5 +1,13 @@
 # Playbook OS Database Handbook
 
+## Active profile edits · December 26, 2026
+
+Database Engineering owns the [QA proposal](../supabase/migrations/20261226051000_active_profile_edits.sql) and [isolated PostgreSQL cases](../tests/unit/onboarding/role-editor-access-loss.test.ts). No hosted schema was changed. The role and advanced editors call confirm_profile_changes. The proposed change requires an active owner and a supported public pathway when locking the row, before either applying a patch or replaying a receipt. Admin and Founder cannot use a public mode to submit edits. Null activity and empty or unsupported profile modes fail closed. The advanced editor keeps its narrower role list. The change preserves the invoker, existing grants, column restrictions and revision checks. A new public role or alias needs a matching SQL review.
+
+On aa78246d the inactive Scholar save returned success under the synthetic owner-only policy. This demonstrates a missing check inside the function, without establishing hosted behavior. The corrected local PGlite run passed both cases. It covers all 15 canonical public roles and registered aliases, inactive and operator accounts, withdrawal of update permission, anonymous denial and retries. The test uses a reduced schema, simulated authenticated identity and no provider. Review the grants and historical profiles in the approved fresh and legacy environments before integration. This does not change T03 or authorize migration.
+
+Local SHA-256 logs · initial `b92bd080d3a22e9cf2a23e67a7915b809667b5b56f79cd24187d1164370d056e` · final `fba8a4bfc134a1f791d0dc9b6d7aed6c6e13928c7a53eb82a3608ca655f36850`.
+
 ## Explicit invitation decisions · December 26, 2026
 
 Database Engineering owns the [proposed change](../supabase/migrations/20261226033000_explicit_invitation_decision.sql) to the public invitation wrapper and private claim function. Both previously defaulted a missing decision to acceptance. The proposal keeps the signatures and replaces that default with null. The private function rejects null and unknown decisions before locking or changing a row. The migration checks for the expected default and guard or wrapper text, and stops on a mismatch. It reuses the installed function definitions without replacing existing grants. No shared migration or backfill was performed.
