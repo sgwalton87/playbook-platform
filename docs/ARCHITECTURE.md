@@ -267,6 +267,24 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
+### Support invitation review · December 26, 2026
+
+Community Engineering owns the [recipient inbox](../app/invitations/received/page.tsx) and [decision page](../app/invite/%5Btoken%5D/page.tsx). Both use signed-in handlers under [invitations](../app/api/invitations). No service-role lookup or live delivery is needed.
+
+- GET received uses a nonnegative offset and 30 pending rows ordered by creation time and ID, with one extra row for pagination. Only exact email matches are returned. The active profile determines the return link. POST code looks up a single pending invitation. Both lookups require an active public role and return private, non-cacheable responses. Finding a code grants no access.
+- POST accept requires an explicit accepted or declined decision. Missing decisions return 400. The account email and pending status are checked before either action. Acceptance also checks the current role, activity and canonical destination. The existing database claim remains authoritative for concurrency, permissions and verification. A mismatched result returns an error even if the transaction already committed.
+- The client checks token, decision, relationship, activation state and destination before routing an acceptance. Mentor validation requires a request ID. A relationship-only result does not authorize record access. A timed-out decision is never automatically retried. The inbox shows pending items only. Absence does not prove the outcome.
+- Historical links with a stale destination must be reconciled before acceptance. Paging is a live view, so concurrent changes can shift page boundaries. The hosted database, role policies, legacy links, expiry, concurrent claims and device layouts still require separate proof.
+
+Run `npm test -- tests/unit/invitations/inbox.test.tsx tests/unit/invitations/decision.test.tsx tests/unit/invitations/received-invitation-recovery.test.ts --maxWorkers=1` with synthetic settings. On parent 5ec6306d, 25 inbox and 20 decision cases failed. Three additional preflight cases failed before the final correction. The combined run passed 55/55 with simulated auth, router and database responses. It did not run hosted SQL or send email.
+
+| Isolated log | SHA-256 |
+| --- | --- |
+| Inbox before | `d86c20a1c3fbb08014e69600328f4bfa4cd8c52ef0440b76dd306ea82d121771` |
+| Decision before | `821404cf32a3a9973bd063b6a1a7dac4428917197ee96140c672cbd84fa386b1` |
+| Additional preflight cases | `64865d2fe18a951b897e44381540b6f3281d7ea4d9214dc4788a53319f6e7636` |
+| Combined | `6c0a01cefcf137b11f87b92a8828fc91010751ba675798326c1b0f2cb7b3061c` |
+
 ### Transcript PDF · December 22, 2026
 
 Playbook OS Engineering maintains [the transcript download](../app/api/record/transcript/route.ts). The Save or print menu submits a native POST with a matching owner and an inline or attachment mode. The server uses the authenticated learner's ID for all reads and checks onboarding and role before reading and again before responding. It streams no raw evidence to the browser. PDF and text responses are private and uncached. Invalid mode returns 400, missing session 401, mismatched owner or role 403 and failed reads or rendering 503. [Route tests](../tests/unit/application-workspace/transcript-pdf.test.ts) exercise the renderer with isolated data.

@@ -1,7 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
-import type { InvitationStatus } from "@/lib/invitations";
+import { NextRequest } from "next/server";
+import { privateReply } from "@/lib/invitations/server/recipient";
+import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
+import { confirmsDecision, invitedRole } from "@/lib/invitations/decision";
 import { requireUser } from "@/lib/supabase/server";
-import { requirePlaybookRole } from "@/lib/roles/registry";
+import { requirePlaybookRole, PLAYBOOK_ROLES } from "@/lib/roles/registry";
 
 function statusForClaimError(message: string) {
   if (message.includes("Authentication required")) return 401;
@@ -12,51 +14,51 @@ function statusForClaimError(message: string) {
   return 400;
 }
 
-const EXPECTED_ROLE: Record<string, string> = {
-  parent_guardian: "family", mentor: "mentor", educator: "educator",
-  counselor: "high-school-counselor", coach: "coach", district_admin: "district",
-  college_recruiter: "college-coach", college_admissions: "college-admissions",
-  community_partner: "other", brand_partner: "brand-partner", employer_partner: "employer",
-};
-
 export async function POST(req: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
-    if (!user) {
-      return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    if (!user?.email?.trim()) {
+      return privateReply({ error: "Sign in required." }, { status: 401 });
     }
 
     const body = await req.json();
-    const token = body.token as string | undefined;
-    const status = (body.status || "accepted") as InvitationStatus;
+    const token = body?.token;
+    const status = body?.status;
 
-    if (!token) {
-      return NextResponse.json({ error: "Missing invitation token." }, { status: 400 });
+    if (typeof token !== "string" || !token.trim()) {
+      return privateReply({ error: "Missing invitation token." }, { status: 400 });
     }
 
     if (status !== "accepted" && status !== "declined") {
-      return NextResponse.json({ error: "Invalid invitation status." }, { status: 400 });
+      return privateReply({ error: "Invalid invitation status." }, { status: 400 });
     }
 
+    // Catch stale links before the mutation. The RPC still checks ownership and locks the row.
+    const { data: invite, error: inviteError } = await supabase.from("support_invitations")
+      .select("relationship,invitee_email,status,destination").eq("token", token).maybeSingle();
+    if (inviteError) return privateReply({error:"Invitation validation unavailable."},{status:503});
+    if (!invite || invite.status!=="pending" ||
+        invite.invitee_email?.trim().toLowerCase()!==user.email.trim().toLowerCase()) {
+      return privateReply({error:"No pending invitation for this account."},{status:404});
+    }
+    const relationship=invite.relationship;
     if (status === "accepted") {
-      const { data: invite, error: inviteError } = await supabase.from("support_invitations")
-        .select("relationship").eq("token", token).maybeSingle();
-      if (inviteError) return NextResponse.json({ error: "Invitation validation unavailable." }, { status: 400 });
-      if (!invite) return NextResponse.json({ error: "Invitation not found for this account and email." }, { status: 404 });
-      {
-        const expected = EXPECTED_ROLE[invite.relationship];
-        if (!expected) return NextResponse.json({ error: "This relationship requires separate verification." }, { status: 403 });
-        const { data: profile, error: profileError } = await supabase.from("profiles")
-          .select("role,profile_mode").eq("id", user.id).maybeSingle();
-        if (profileError) return NextResponse.json({ error: "Cannot verify account type." }, { status: 400 });
-        let actual: string;
-        try { actual = requirePlaybookRole(profile?.profile_mode ?? profile?.role); }
-        catch { return NextResponse.json({ error: "Complete the correct Playbook account type before accepting." }, { status: 409 }); }
-        if (actual !== expected) {
-          return NextResponse.json({
-            error: `This invitation is for a ${expected} account, but your account is ${actual}. The Scholar must withdraw the pending invitation and invite you with your correct relationship type. Existing account roles are never changed automatically.`
-          }, { status: 409 });
-        }
+      const expected = invitedRole(relationship);
+      if (!expected) return privateReply({error:"This relationship requires separate verification."},{status:403});
+      if (invite.destination !== PLAYBOOK_ROLES[expected].osRoute)
+        return privateReply({error:"This invitation needs a current workspace link."},{status:409});
+      const { data: profile, error: profileError } = await supabase.from("profiles")
+        .select("role,profile_mode,is_active").eq("id", user.id).maybeSingle();
+      if (profileError) return privateReply({ error: "Cannot verify account type." }, { status: 400 });
+      if (profile?.is_active !== true || isPlatformOperatorRole(profile.role))
+        return privateReply({error:"Check your account before accepting."},{status:403});
+      let actual: string;
+      try { actual = requirePlaybookRole(profile?.profile_mode ?? profile?.role); }
+      catch { return privateReply({ error: "Complete the correct Playbook account type before accepting." }, { status: 409 }); }
+      if (actual !== expected) {
+        return privateReply({
+          error: `This invitation is for a ${expected} account, but your account is ${actual}. The Scholar must withdraw the pending invitation and invite you with your correct relationship type. Existing account roles are never changed automatically.`
+        }, { status: 409 });
       }
     }
 
@@ -66,20 +68,26 @@ export async function POST(req: NextRequest) {
     });
 
     if (error) {
-      return NextResponse.json(
+      return privateReply(
         { error: error.message },
         { status: statusForClaimError(error.message) }
       );
     }
 
-    const claim = Array.isArray(data) ? data[0] : data;
+    const claim = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
     if (!claim) {
-      return NextResponse.json({ error: "Invitation claim returned no result." }, { status: 500 });
+      return privateReply({ error: "Invitation claim returned no result." }, { status: 500 });
+    }
+
+    if (relationship !== claim.relationship ||
+        !confirmsDecision(status, claim.status, claim.relationship, claim.activation_state,
+          claim.destination, claim.validation_request_id)) {
+      return privateReply({ error: "Check your invitations to confirm what was saved." }, {status:502});
     }
 
     const pendingMentorValidation = claim.activation_state === "pending_validation";
 
-    return NextResponse.json({
+    return privateReply({
       ok: true,
       // Every accepted role enters its own Operating System. Mentor OS is
       // responsible for rendering the pending-validation gate without exposing
@@ -109,7 +117,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch {
-    return NextResponse.json(
+    return privateReply(
       { error: "Unable to process invitation." },
       { status: 500 }
     );
