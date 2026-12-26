@@ -13,13 +13,17 @@ export async function GET(request: Request) {
     const role=await recipientRole(supabase,user.id);
     if (!role) return privateReply({error:"Check your account before reviewing invitations."},{status:403});
     const email = user.email.trim().toLowerCase();
+    // Quote the PostgREST literal separately from escaping the ILIKE pattern.
+    const pattern=email.replace(/[\\%_]/g,"\\$&").replace(/["\\]/g,"\\$&");
     const { data, error } = await supabase.from("support_invitations")
-      .select("id,token,scholar_name,relationship,invitee_email,status,created_at")
-      .eq("status","pending").ilike("invitee_email",email.replace(/[\\%_]/g,"\\$&"))
+      .select("id,token,scholar_name,relationship,invitee_user_id,invitee_email,status,created_at")
+      .eq("status","pending")
+      .or(`invitee_user_id.eq.${user.id},and(invitee_user_id.is.null,invitee_email.ilike."${pattern}")`)
       .order("created_at",{ascending:false}).order("id",{ascending:false}).range(start,start+30);
     if (error || !Array.isArray(data)) throw new Error();
     // Never forward the extra row, a different recipient's token or an email address.
-    const invitations=data.slice(0,30).filter(i=>i.status==="pending" && i.invitee_email.trim().toLowerCase()===email)
+    const invitations=data.slice(0,30).filter(i=>i.status==="pending" && (i.invitee_user_id != null ?
+      i.invitee_user_id===user.id : typeof i.invitee_email==="string" && i.invitee_email.trim().toLowerCase()===email))
       .map(i=>({id:i.id,token:i.token,scholarName:i.scholar_name,relationship:i.relationship,createdAt:i.created_at}));
     return privateReply({role,invitations,more:data.length>30});
   } catch {

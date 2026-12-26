@@ -271,8 +271,8 @@ API route handlers in `app/api/` own server-side integrations, trusted writes, a
 
 Community Engineering owns the [recipient inbox](../app/invitations/received/page.tsx) and [decision page](../app/invite/%5Btoken%5D/page.tsx). Both use signed-in handlers under [invitations](../app/api/invitations). No service-role lookup or live delivery is needed.
 
-- GET received uses a nonnegative offset and 30 pending rows ordered by creation time and ID, with one extra row for pagination. Only exact email matches are returned. The active profile determines the return link. POST code looks up a single pending invitation. Both lookups require an active public role and return private, non-cacheable responses. Finding a code grants no access.
-- POST accept requires an explicit accepted or declined decision. Missing decisions return 400. The account email and pending status are checked before either action. Acceptance also checks the current role, activity and canonical destination. The existing database claim remains authoritative for concurrency, permissions and verification. A mismatched result returns an error even if the transaction already committed.
+- GET received uses a nonnegative offset and 30 pending rows ordered by creation time and ID, with one extra row for pagination. Directory invitations require the exact signed-in account ID. Only email-addressed rows can use the exact email match. The active profile determines the return link. POST code looks up a single pending email invitation. Both lookups require an active public role and return private, non-cacheable responses. Finding a code grants no access.
+- POST accept requires an explicit accepted or declined decision. Missing decisions return 400. The recipient binding and pending status are checked before either action. Acceptance also checks the current role, activity and canonical destination. The existing database claim remains authoritative for concurrency, permissions and verification. A mismatched result returns an error even if the transaction already committed.
 - The client checks token, decision, relationship, activation state and destination before routing an acceptance. Mentor validation requires a request ID. A relationship-only result does not authorize record access. A timed-out decision is never automatically retried. The inbox shows pending items only. Absence does not prove the outcome.
 - Historical links with a stale destination must be reconciled before acceptance. Paging is a live view, so concurrent changes can shift page boundaries. The hosted database, role policies, legacy links, expiry, concurrent claims and device layouts still require separate proof.
 
@@ -284,6 +284,14 @@ Run `npm test -- tests/unit/invitations/inbox.test.tsx tests/unit/invitations/de
 | Decision before | `821404cf32a3a9973bd063b6a1a7dac4428917197ee96140c672cbd84fa386b1` |
 | Additional preflight cases | `64865d2fe18a951b897e44381540b6f3281d7ea4d9214dc4788a53319f6e7636` |
 | Combined | `6c0a01cefcf137b11f87b92a8828fc91010751ba675798326c1b0f2cb7b3061c` |
+
+The [explicit decision follow-up](DATABASE.md#explicit-invitation-decisions--december-26-2026) supersedes the initial run. Three additional directory cases failed on 720a0e4e, and the original SQL accepted an omitted decision. The updated suite passed 59/59 including disposable PostgreSQL. To reproduce, add `tests/unit/invitations/explicit-decision-db.test.ts` to the command above. PostgREST query parsing, hosted RLS and concurrency remain untested.
+
+| Additional isolated log | SHA-256 |
+| --- | --- |
+| Directory failures | `119d0c4dcb6a2f879f0980fa4e0e83d7725097cde2456e7686d14ea2a868eb14` |
+| Original SQL | `daa0a3f088b166cdc7b79f073f07cb2f29fc02faeabbe4b8977532293dafcdab` |
+| Final four files | `bd584cfbd3b4565d448a43f66a7a14aaa39aabd8e16b783ad6fe6278c9a69abd` |
 
 ### Transcript PDF · December 22, 2026
 

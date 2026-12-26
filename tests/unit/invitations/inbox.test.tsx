@@ -16,8 +16,8 @@ const code="ABCDEF123456";
 const endpoint="http://localhost/api/invitations/";
 function setup(role:string,active=true,count=1){
   const rows=Array.from({length:count},(_,n)=>({id:String(n),token:token+n,scholar_name:"Fixture "+n,
-    relationship:"mentor",status:"pending",invitee_email:address,created_at:"2026-12-26T00:00:00Z"}));
-  const q={select:()=>q,eq:vi.fn(()=>q),ilike:vi.fn(()=>q),order:vi.fn(()=>q),
+    relationship:"mentor",status:"pending",invitee_email:address,invitee_user_id:null as string|null,created_at:"2026-12-26T00:00:00Z"}));
+  const q={select:()=>q,eq:vi.fn(()=>q),ilike:vi.fn(()=>q),or:vi.fn(()=>q),order:vi.fn(()=>q),
     limit:async (n:number)=>({data:rows.slice(0,n)}),
     range:async (a:number,b:number)=>({data:rows.slice(a,b+1)}),
     maybeSingle:async()=>({data:rows[0]})};
@@ -89,4 +89,17 @@ it("recovers a stalled inbox without showing an empty result",async()=>{
   expect(screen.queryByText(/No pending/)).toBeNull();
   await act(async()=>{fireEvent.click(screen.getByText("Check again"));});
   expect(screen.getByText(/Fixture 0/)).toBeTruthy();
+});
+
+it("includes the directory owner and never substitutes an email for a different account",async()=>{
+  const {rows,q}=setup("college-coach",true,2);
+  rows[0].invitee_user_id="fixture";
+  rows[0].invitee_email="private-routing@playbook.invalid";
+  rows[1].invitee_user_id="other";
+  const response=await read();
+  expect((await response.json()).invitations.map((i:{id:string})=>i.id)).toEqual(["0"]);
+  expect(q.or).toHaveBeenCalledWith(expect.stringContaining("invitee_user_id.eq.fixture"));
+  rows[0].invitee_user_id="other";
+  rows[0].invitee_email=address;
+  expect((await find()).status).toBe(404);
 });

@@ -35,10 +35,11 @@ export async function POST(req: NextRequest) {
 
     // Catch stale links before the mutation. The RPC still checks ownership and locks the row.
     const { data: invite, error: inviteError } = await supabase.from("support_invitations")
-      .select("relationship,invitee_email,status,destination").eq("token", token).maybeSingle();
+      .select("relationship,invitee_user_id,invitee_email,status,destination").eq("token", token).maybeSingle();
     if (inviteError) return privateReply({error:"Invitation validation unavailable."},{status:503});
     if (!invite || invite.status!=="pending" ||
-        invite.invitee_email?.trim().toLowerCase()!==user.email.trim().toLowerCase()) {
+        (invite.invitee_user_id != null ? invite.invitee_user_id!==user.id :
+          invite.invitee_email?.trim().toLowerCase()!==user.email.trim().toLowerCase())) {
       return privateReply({error:"No pending invitation for this account."},{status:404});
     }
     const relationship=invite.relationship;

@@ -14,7 +14,7 @@ beforeEach(()=>{user.mockResolvedValue({data:{user:{id:"fixture"}}});});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();vi.clearAllMocks();localStorage.clear();});
 const mentor={relationship:"mentor",status:"accepted",activation_state:"pending_validation",
   validation_request_id:"fixture-validation",destination:"/mentor-os",scholar_id:"fixture-scholar",invitee_name:"Fixture"};
-function fixture(role:string,row=mentor,active=true, invitation={invitee_email:"fixture@example.invalid",status:"pending",destination:row.destination}){
+function fixture(role:string,row=mentor,active=true, invitation:{invitee_email:string;invitee_user_id?:string;status:string;destination:string}={invitee_email:"fixture@example.invalid",status:"pending",destination:row.destination}){
   const rpc=vi.fn(async()=>({data:[row]}));
   const from=(name:string)=>{
     const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:name==="profiles"?
@@ -144,4 +144,14 @@ it("suppresses a second click while the first decision is pending",async()=>{
   expect(submit).toHaveBeenCalledTimes(1);
   await act(async()=>finish(Response.json({ok:false},{status:409})));
   expect(push).not.toHaveBeenCalled();
+});
+
+it.each(["fixture","another"])("respects account-addressed recruiting decisions for %s",async owner=>{
+  const row={...mentor,relationship:"college_recruiter",activation_state:"active_relationship_only",destination:"/recruiting-os"};
+  const rpc=fixture("college-coach",row,true,{invitee_user_id:owner,status:"pending",destination:row.destination,
+    invitee_email:owner==="fixture"?"private-routing@playbook.invalid":"fixture@example.invalid"});
+  render(<Invite/>);
+  await choose();
+  expect(rpc).toHaveBeenCalledTimes(owner==="fixture"?1:0);
+  expect(push).toHaveBeenCalledTimes(owner==="fixture"?1:0);
 });

@@ -100,7 +100,7 @@ export default function ReceivedInvitationsPage(){
     <section style={{maxWidth:720,margin:"auto",padding:"clamp(12px,4vw,24px)",borderRadius:20,background:"white"}}>
       <p style={{textTransform:"uppercase",color:"#B94008",fontWeight:800}}>Your Support Network</p>
       <h1>Invitations waiting for me</h1>
-      <p>Sign in with the email that was invited. Reviewing an invitation does not grant access to a scholar’s records.</p>
+      <p>Use the invited email or the account selected in the recruiting directory. Reviewing an invitation does not grant access to a scholar’s records.</p>
       <InvitationCode/>
       <h2 tabIndex={-1} ref={heading}>Pending invitations</h2>
       {failed ? <div>

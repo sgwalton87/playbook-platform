@@ -15,12 +15,12 @@ export async function POST(request: NextRequest) {
     if (!await recipientRole(supabase,user.id))
       return privateReply({error:"Check your account before reviewing invitations."},{status:403});
     const {data,error} = await supabase.from("support_invitations")
-      .select("token,invitee_email,status")
+      .select("token,invitee_user_id,invitee_email,status")
       .eq("invite_code",code.trim().toUpperCase())
       .eq("status","pending")
       .maybeSingle();
     if (error) return privateReply({error:"Unable to verify invitation code."},{status:400});
-    if (!data || data.status !== "pending" || !data.token || data.invitee_email.trim().toLowerCase() !== user.email.trim().toLowerCase())
+    if (!data || data.status !== "pending" || !data.token || data.invitee_user_id != null || data.invitee_email.trim().toLowerCase() !== user.email.trim().toLowerCase())
       return privateReply({error:"No pending invitation matches this code and signed-in email."},{status:404});
     return privateReply({url:`/invite/${encodeURIComponent(data.token)}`});
   } catch {
