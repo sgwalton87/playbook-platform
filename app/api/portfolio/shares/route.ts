@@ -1,3 +1,4 @@
+import { isMediaKitPacket } from "@/lib/portfolio-sharing/mediaKitPacket";
 import { NextRequest, NextResponse } from "next/server";
 import { requireLearnerAuthority } from "@/lib/auth/learner-authority";
 import {
@@ -15,16 +16,6 @@ const fail = (status: number, error: string) => NextResponse.json({ error }, { s
 const denied = () => fail(403, "Check your active learner account and reopen your portfolio.");
 const uncertain = () => fail(503, "We couldn't confirm the link. Check saved links before creating another.");
 const unavailable = () => fail(503, "We couldn't load saved links. Try again later.");
-const sections = new Set([
-  "include_bio", "include_profile_media", "include_social_links", "include_brand_interests",
-  "include_athlete_profile", "include_highlight_film", "include_media_summary",
-]);
-
-function isPacket(value: unknown): value is Record<string, boolean> {
-  return !!value && typeof value === "object" && !Array.isArray(value) &&
-    Object.entries(value).every(([key, selected]) => sections.has(key) && typeof selected === "boolean") &&
-    Object.values(value).includes(true);
-}
 
 function checkOwner(client: Parameters<typeof requireLearnerAuthority>[0], owner: string) {
   return requireLearnerAuthority(client, owner, {
@@ -47,7 +38,7 @@ export async function POST(req: NextRequest) {
     }
     if (targetUse !== "nil") return fail(409, "This sharing option is unavailable. Nothing was shared.");
     const packet: unknown = body.packet;
-    if (!isPacket(packet)) return fail(400, "Choose at least one available media kit section.");
+    if (!isMediaKitPacket(packet)) return fail(400, "Choose at least one available media kit section.");
     const expiresAt: unknown = body.expiresAt ?? null;
     if (expiresAt !== null && (typeof expiresAt !== "string" || !(Date.parse(expiresAt) > Date.now()))) {
       return fail(400, "Choose a future expiration date.");

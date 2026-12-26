@@ -613,3 +613,11 @@ Local SHA-256 logs · initial `d5ea78e2dfd9498238a468526d242d12d7beeaed696d2010a
 Records Engineering and Privacy own the [direct database guard](DATABASE.md#media-kit-sharing-eligibility--december-26-2026). On d74d61ab the [extended creation and lookup tests](../tests/unit/portfolio-sharing/portfolio-share-creation.test.ts) initially hit a fixture SQL quoting error. After fixture correction an inactive owner could create a link in both extension layouts. The first verification kept a synthetic peer session during owner setup. After restoring the owner, both PGlite cases passed with unchanged function identities and grants. Changed-file lint, isolated types and diff passed. No hosted claim.
 
 Local SHA-256 logs · fixture `6dd1476f5bfb625d110d4093ee1d6812e004952733ffe1e4e8d39426904c7b4d` · baseline `a23f9dbd72730ff12b92565c728b2a4292878183340ef72b66bdaa2b66256a65` · peer session `4207eca592e20b0e17a6c921740ca396c340a24aa5ee9928f2192e5041aac153` · repaired `98d217167a3101c0d6bfee987dbbfe3aa2c7c5ee6c86f43d41eafaa2bd092a75`.
+
+## Portfolio recipient boundaries · December 26, 2026
+
+Records Engineering and Privacy own the [recipient screen](../app/portfolio/[shareId]/page.tsx). A new account clears the prior projection before a new lookup. Signing out cancels pending reads and leaves the screen closed until sign-in or reopening the public link. The recipient and creation API share [one section validator](../lib/portfolio-sharing/mediaKitPacket.ts). The screen rejects multiple rows or invalid selections and hides unselected fields. The database remains responsible for the actual disclosure boundary.
+
+At 94ddfa1a all seven new [recipient cases](../tests/unit/app-shell/portfolio-history-withdrawal.test.tsx) failed. After repair all nine recipient cases and all 32 previously counted API cases passed. Auth and RPCs were simulated. Targeted lint, isolated types and diff passed. No hosted or device claim.
+
+Local SHA-256 logs · initial `831ab584369faffb774160a79de2ac9f9636f930af3a29d98e3acefc7be960df` · repaired `e8b1ecf0cdc1862dc9b7562647f257ec49e611190cc9c0e178479be5637a0d81`.
