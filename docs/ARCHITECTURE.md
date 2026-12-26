@@ -719,3 +719,18 @@ Local synthetic evidence using Vitest with --no-file-parallelism
 - Final 55/55 across seven files. Includes one repeated database case from the re-signing suite. 190 distinct cases across the two changes. Log SHA-256 06cea74db437c6d428ce8e6c38bbe26d095f366f3f2eeaa1fd204abca584473f
 
 Targeted lint and isolated TypeScript checks passed. Real handlers with synthetic authentication, isolated SQL and simulated transport. Hosted recovery, connected journeys, locked build and independent acceptance remain open.
+
+### 2026-12-26 · Start Here recovery · Identity Engineering
+
+Start Here now requires an unambiguous calendar instant for both completion responses and subsequent status reads. Do not navigate on impossible dates, absent time zones or unsupported precision. The shared setup and invitation request helper rejects pre-cancelled work, discards late results and removes its listener on settlement.
+
+Local synthetic evidence using Vitest with --no-file-parallelism
+
+- tests/unit/onboarding/start-safety-recovery.test.tsx
+- tests/unit/invitations/decision.test.tsx
+- tests/unit/invitations/inbox.test.tsx
+- Initial six regressions failed (38 filtered). Log SHA-256 b95ee5e5e896ba5532c2f1ebe6ac34b617bce3e0a0d97241f667e73e79dd25b0
+- Intermediate 100/100. Log SHA-256 bb8c92cac7e7fa435c27446176776d0d67e5a3d06bb52d09de6a068854a4e867
+- Final 101/101 including cancellation during dispatch. Log SHA-256 efaea30542e7a88645c8c739bbfb8015bc26407116d1d691f52149ea156dd8b7
+
+Targeted lint and isolated TypeScript checks passed. Across the three related changes, 136 + 55 + 101 less 39 overlapping cases gives 253 distinct local checks. Simulated transports only. No hosted, release or independent verdict.

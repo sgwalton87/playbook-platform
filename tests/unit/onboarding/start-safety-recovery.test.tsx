@@ -1,3 +1,4 @@
+import { boundedSetup } from "@/lib/onboarding/finishOutcome";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import StartPage from "@/app/start/page";
@@ -141,6 +142,9 @@ it.each(["response","body"])("reconciles a stalled activation %s without a secon
 });
 
 it.each([
+  {ok:true, onboardingCompletedAt:"2026-02-30T10:00:00Z"},
+  {ok:true, onboardingCompletedAt:"2026-12-24T10:00:00"},
+  {ok:true, onboardingCompletedAt:"2026-12-24T10:00:00.1234567Z"},
   {}, {ok:false}, {role:"mentor",ok:true}, {ok:true, onboardingCompletedAt:"invalid"},
   {ok:true, activationState:"pending-pbos-activation"},
 ])("rejects an unconfirmed activation response %j", async overrides => {
@@ -152,7 +156,8 @@ it.each([
   expect(screen.getByText("Check setup status")).toBeTruthy();
 });
 
-it.each([{id:"new"}, {profile_mode:"family"}, {is_active:false}, {onboarding_completed_at:null}])("rejects invalid status %j", async overrides => {
+it.each([{id:"new"}, {profile_mode:"family"}, {is_active:false}, {onboarding_completed_at:null},
+  {onboarding_completed_at:"2026-02-30T10:00:00Z"}, {onboarding_completed_at:"2026-12-24T10:00:00"}])("rejects invalid status %j", async overrides => {
   mocks.activate.mockRejectedValue(new Error("private transport detail"));
   await finishSaved();
   expect(screen.queryByText(/private transport detail/)).toBeNull();
@@ -228,4 +233,22 @@ it("invitation return remains unavailable after an unconfirmed save",async()=>{
   await finishSaved();
   expect(screen.queryByText("Review my invitations")).toBeNull();
   expect(mocks.router.replace).not.toHaveBeenCalled();
+});
+
+it("never starts a setup request after its session was cancelled", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const send = vi.fn(async () => true);
+  await expect(boundedSetup(controller, send)).rejects.toThrow("Setup interrupted");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("discards a late success if a request is cancelled during dispatch", async () => {
+  const controller = new AbortController();
+  const remove = vi.spyOn(controller.signal, "removeEventListener");
+  await expect(boundedSetup(controller, async () => {
+    controller.abort();
+    return true;
+  })).rejects.toThrow("Setup interrupted");
+  expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
 });
