@@ -450,7 +450,12 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
     setPendingPreview(URL.createObjectURL(file));
   }
 
-  async function checkWriter(owner: string, ticket: number) {
+  async function checkWriter(owner: string, ticket: number, audience: TimelineVisibility) {
+    // Recheck at each public write boundary. Consent can change while a
+    // composition is open or while media uploads. Storage and RLS remain authoritative.
+    if (audience === "public" && !(await canPublishPublicStory())) {
+      throw new Error("We couldn’t confirm public sharing. Check your permissions before trying again.");
+    }
     const viewer = await supabase.auth.getUser();
     if (viewer.error || viewer.data.user?.id !== owner || ticket !== generation.current || document.hidden) {
       throw new Error("Your session changed. Check your account before sharing.");
@@ -464,15 +469,15 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
       setError("Only me stories cannot attach public-bucket media.");
       return;
     }
-    setBusy("publish"); setError("");
+    setBusy("publish"); setError(""); setMessage("");
     try {
       const ticket = generation.current;
-      await checkWriter(userId, ticket);
+      await checkWriter(userId, ticket, visibility);
       const id = crypto.randomUUID();
       const isVideo = visibility === "public" && pendingFile && pendingMediaKind === "video";
       const imageUrl = visibility === "public" && pendingFile && pendingMediaKind === "image" ? await uploadStoryMedia(userId, id, pendingFile, "image") : null;
       const videoUrl = isVideo && pendingFile ? await uploadStoryMedia(userId, id, pendingFile, "video") : null;
-      if (pendingFile) await checkWriter(userId, ticket);
+      if (pendingFile) await checkWriter(userId, ticket, visibility);
       const result = await supabase.from("feed_posts").insert({
         id, user_id: userId,
         post_type: category.toLowerCase(),
@@ -493,13 +498,13 @@ function Timeline({resetViewer}: {resetViewer: () => void}) {
 
   async function uploadGallery(file?: File) {
     if (!publicAllowed || !writerProfile || loading || !file || !userId) return;
-    setBusy("gallery"); setError("");
+    setBusy("gallery"); setError(""); setMessage("");
     try {
       const ticket = generation.current;
-      await checkWriter(userId, ticket);
+      await checkWriter(userId, ticket, "public");
       const id = crypto.randomUUID();
       const url = await uploadStoryMedia(userId, id, file, "image");
-      await checkWriter(userId, ticket);
+      await checkWriter(userId, ticket, "public");
       const result = await supabase.from("feed_posts").insert({ id, user_id: userId, post_type: "community", body: "", image_url: url, media_type: "image", visibility: "public" });
       if (result.error) throw new Error(result.error.message);
       await load(); setMessage("Gallery photo published.");

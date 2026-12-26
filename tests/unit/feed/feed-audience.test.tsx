@@ -1,3 +1,6 @@
+import Explore from "@/app/explore/page";
+import { getRoleNavigation } from "@/lib/navigation/roleNavigation";
+import { PLAYBOOK_ROLES } from "@/lib/roles/registry";
 import { POST } from "@/app/api/trust/report/route";
 import { NextRequest } from "next/server";
 
@@ -23,11 +26,13 @@ const mixed = [row("Public", "public"), row("Own draft", "private", "owner"),
   row("Other draft", "private"), row("No scope", null), row("Unknown", "school"),
   row("Removed", "public", "owner", "hidden"), row("No moderation", "public", "other", "")];
 let activeMode = "scholar";
+let storedRole = "scholar";
 let publicAllowed: unknown = true;
 let more: (() => void) | undefined;
 const interactions = vi.fn();
 beforeEach(() => {
   activeMode = "scholar";
+  storedRole = "scholar";
   publicAllowed = true;
   more = undefined;
   vi.stubGlobal("IntersectionObserver", class {
@@ -41,7 +46,7 @@ beforeEach(() => {
     const query = {
       select: () => query, eq: () => query, like: () => query, order: () => query,
       in: (_: string, ids: string[]) => { interactions(ids); return query; },
-      single: async () => ({data:{id:"owner", first_name:"Test", role:"scholar", profile_mode:activeMode, onboarding_completed:true, is_active:true}}), limit: async () => ({data:[]}), data: [],
+      single: async () => ({data:{id:"owner", first_name:"Test", role:storedRole, profile_mode:activeMode, onboarding_completed:true, is_active:true}}), limit: async () => ({data:[]}), data: [],
     };
     return query;
   });
@@ -356,4 +361,104 @@ it("renders only the matching video route, never a legacy poster or another stor
   render(<PublicFeed/>);
   await screen.findByTestId("public-news-post");
   expect(screen.queryByLabelText("Published Playbook story video")).toBeNull();
+});
+
+it.each([false, null, "true"])("rechecks public permission before sending gallery bytes when the new answer is %s", async decision => {
+  const { uploadStoryMedia } = await import("@/lib/supabase/story-upload");
+  await selectGalleryPhoto();
+  publicAllowed = decision;
+  fireEvent.click(screen.getByRole("button", {name:"Publish publicly"}));
+  await screen.findByText(/couldn’t confirm public sharing/);
+  expect(uploadStoryMedia).not.toHaveBeenCalled();
+  expect(screen.queryByText("Gallery photo published.")).toBeNull();
+});
+
+it("stops before gallery insert if consent is withdrawn during an upload", async () => {
+  const { uploadStoryMedia } = await import("@/lib/supabase/story-upload");
+  await selectGalleryPhoto();
+  const insert = vi.fn().mockResolvedValue({error:null});
+  fake.from.mockReturnValueOnce({insert});
+  vi.mocked(uploadStoryMedia).mockImplementation(async () => {
+    publicAllowed = false;
+    return "/api/social/media/synthetic";
+  });
+  fireEvent.click(screen.getByRole("button", {name:"Publish publicly"}));
+  await screen.findByText(/couldn’t confirm public sharing/);
+  expect(uploadStoryMedia).toHaveBeenCalledTimes(1);
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it("preserves a denied public draft for an explicit private save after a failed permission check", async () => {
+  render(<Feed />);
+  await screen.findByText("Own draft");
+  fireEvent.change(screen.getByPlaceholderText(/Share progress/), {target:{value:"Synthetic text"}});
+  fireEvent.change(screen.getByLabelText("Story visibility"), {target:{value:"public"}});
+  const insert = vi.fn().mockResolvedValue({error:null});
+  fake.from.mockReturnValueOnce({insert});
+  fake.rpc.mockRejectedValueOnce(new Error("synthetic timeout"));
+  fireEvent.click(screen.getByRole("button", {name:"Publish story"}));
+  await screen.findByText(/couldn’t confirm public sharing/);
+  expect(insert).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("Synthetic text")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Story visibility"), {target:{value:"private"}});
+  fireEvent.click(screen.getByRole("button", {name:"Save only for me"}));
+  await waitFor(() => expect(insert).toHaveBeenCalledWith(expect.objectContaining({visibility:"private",body:"Synthetic text"})));
+  expect(insert).toHaveBeenCalledTimes(1);
+});
+
+it("rejects a stale viewer even if the new public permission check returns true", async () => {
+  await selectGalleryPhoto();
+  const { uploadStoryMedia } = await import("@/lib/supabase/story-upload");
+  fake.rpc.mockImplementationOnce(async () => {
+    fake.auth.getUser.mockResolvedValue({data:{user:{id:"other"}}});
+    return {data:true};
+  });
+  fireEvent.click(screen.getByRole("button", {name:"Publish publicly"}));
+  await screen.findByText(/Your session changed/);
+  expect(uploadStoryMedia).not.toHaveBeenCalled();
+});
+
+it.each(["application/pdf", "image/svg+xml", "image/png"])("refuses unsupported or empty gallery selections (%s)", async type => {
+  const { uploadStoryMedia } = await import("@/lib/supabase/story-upload");
+  await selectGalleryPhoto();
+  const file = new File(type === "image/png" ? [] : ["example"], "sample.png", { type });
+  fireEvent.change(screen.getByLabelText("Choose a photo"), {target:{files:[file]}});
+  expect(screen.queryByText("Publish publicly")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/JPEG, PNG/);
+  expect(uploadStoryMedia).not.toHaveBeenCalled();
+});
+
+async function exploreFeed(role: string) {
+  const query = {
+    select: () => query, eq: () => query,
+    maybeSingle: async () => ({ data: { id: "owner", role, profile_mode: role } }),
+  };
+  session.mockResolvedValue({ user: { id: "owner" }, supabase: { from: () => query } });
+  expect(getRoleNavigation(role, role).items.some(item => item.href === "/explore")).toBe(true);
+  const directory = render(await Explore());
+  fireEvent.change(screen.getByRole("searchbox"), {target: {value: "Community feed"}});
+  const card = screen.getByRole("link", {name: /Community feed/});
+  expect(card.getAttribute("href")).toBe("/feed");
+  return {directory, card};
+}
+
+it("explains that the Community feed listing does not grant public posting", async () => {
+  const {card} = await exploreFeed("mentor");
+  expect(card.textContent).toContain("Public posting requires eligibility and consent.");
+});
+
+it.each([...Object.keys(PLAYBOOK_ROLES), "founder", "admin"])("checks discovery and Feed controls separately for %s", async role => {
+  storedRole = activeMode = role;
+  const {directory} = await exploreFeed(role);
+  directory.unmount();
+  // Mount the actual destination locally. No browser navigation or hosted authority is implied.
+  render(<Feed />);
+  await screen.findByText("Own draft");
+  expect(screen.queryByText("Other draft")).toBeNull();
+  const writer = ["scholar", "scholar-athlete", "transition-youth"].includes(role);
+  expect(Boolean(screen.queryByLabelText("Story visibility"))).toBe(writer);
+  expect(Boolean(screen.queryByRole("option", {name:"Public"}))).toBe(writer);
+  expect(fake.rpc.mock.calls.some(([name]) => name === "can_publish_feed_publicly")).toBe(writer);
+  fireEvent.click(screen.getByRole("button", {name:"Gallery"}));
+  expect(Boolean(screen.queryByLabelText("Choose a photo"))).toBe(writer);
 });

@@ -68,3 +68,11 @@ Create Post is complete when:
 - authenticated UPDATE/DELETE privileges are absent until their dedicated tasks;
 - existing Feed composer remains compatible;
 - database preflight, CI, Database Certification, and production build are green.
+
+## Community Feed controls updated December 25, 2026
+
+Explore links to the Feed for discovery. Opening the link does not grant publishing rights. The composer still requires an active, onboarded learner. A public post needs a fresh affirmative decision from `can_publish_feed_publicly` and the same active viewer before the write. For media the client checks before upload and again before inserting a post. If permission changes during upload, the second check prevents the post. It does not erase bytes already sent. Storage policies and row-level security remain authoritative.
+
+Private text requires an explicit save. A failed public check cannot silently change the audience. The gallery picker rejects empty, oversized (over 10 MiB) and unsupported selections before confirmation. This browser check only helps the user choose a file.
+
+[Local Feed tests](../../tests/unit/feed/feed-audience.test.tsx) exercise the directory and destination as separately mounted components with simulated permissions. They do not establish browser routing, actual role eligibility, database enforcement or connected acceptance. See [moderation](FEED_MODERATION_SPEC.md).

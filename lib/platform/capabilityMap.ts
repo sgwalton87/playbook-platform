@@ -91,7 +91,7 @@ export const CAPABILITY_GROUPS: CapabilityGroup[] = [
     description: "Build trusted relationships, share updates, and stay connected to the people around your journey.",
     icon: "∞",
     items: [
-      { label: "Community feed", description: "Create and engage with community posts using real member identity.", href: "/feed", status: "available" },
+      { label: "Community feed", description: "Read community stories and report concerns. Public posting requires eligibility and consent.", href: "/feed", status: "available" },
       { label: "Connections", description: "Manage connection requests and your trusted network.", href: "/connections", status: "available" },
       { label: "Support network", description: "Coordinate authorized family, mentors, coaches, counselors, and supporters.", href: "/support-network", status: "available" },
       { label: "Mentor Connect", description: "Explore mentorship and trusted support pathways.", href: "/mentor-connect", status: "available" },

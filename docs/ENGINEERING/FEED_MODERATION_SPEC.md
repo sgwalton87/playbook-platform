@@ -4,6 +4,9 @@
 
 Close Phase 6 Feed Moderation by integrating Feed reporting and publication enforcement with Playbook's existing shared Trust & Safety service.
 
+Owner — Feed and Playbook Trust & Safety engineering
+Updated December 25, 2026. See [Feed creation](FEED_CREATE_POST_SPEC.md) and [session tests](../../tests/unit/feed/report-story-session.test.tsx).
+
 ## Canonical ownership
 
 - `moderation_reports` remains the canonical case record.
@@ -12,6 +15,10 @@ Close Phase 6 Feed Moderation by integrating Feed reporting and publication enfo
 - No duplicate moderation table or role-specific moderation service may be introduced.
 
 ## User reporting
+
+An open report belongs to one story and one viewer. The signed-in Feed supplies its viewer. On a public story, sign-in is checked before accepting private details. Submission checks the account again. A changed account or story discards the draft. Leaving the page cancels the client request and a late identity check cannot start a write.
+
+After 15 seconds the form returns control to the user. Before dispatch, the user may retry. After dispatch, the server may already have recorded the case. Never replay it automatically. Preserve the same viewer's text for an uncertain response and advise checking with Support. Only an affirmative response with the requested story and a valid report UUID confirms submission. Aborting a request cannot undo a case already recorded.
 
 Authenticated users may report a public Feed story through the existing `/api/trust/report` service using `target_type = 'post'`.
 

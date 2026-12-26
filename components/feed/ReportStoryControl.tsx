@@ -1,67 +1,122 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 
 const REASONS = ["Safety concern", "Harassment", "Spam", "Misleading content", "Other"] as const;
 
-export function ReportStoryControl({ postId, viewerId }: { postId: string; viewerId?: string }) {
+type Props = { postId: string; viewerId?: string };
+const REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UNCERTAIN = "We couldn’t confirm your report. Your details are still here. Check with Playbook Support before sending again.";
+const NOT_SENT = "We couldn’t check your sign-in. Your report was not sent. Please try again.";
+
+export function ReportStoryControl(props: Props) {
+  return <StoryReport key={JSON.stringify([props.postId, props.viewerId])} {...props} />;
+}
+
+function StoryReport({ postId, viewerId }: Props) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [reporter, setReporter] = useState<string | null>(null);
   const [reason, setReason] = useState<(typeof REASONS)[number]>("Safety concern");
   const [detail, setDetail] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const sending = useRef(false);
+  const active = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => {
+    active.current?.abort();
+    active.current = null;
+  }, []);
 
-  async function submit() {
-    if (sending.current || message) return;
-    sending.current = true;
-    setBusy(true); setError(""); setMessage("");
+  function discard() {
+    setReporter(null);
+    setDetail("");
+    setReason("Safety concern");
+    setError("");
+  }
+
+  async function proceed() {
+    if (active.current || message) return;
+    setError("");
+    // Feed supplies its bound viewer. The public story page has no viewer
+    // until we check, so establish one before accepting private text.
+    if (!reporter && viewerId) {
+      setReporter(viewerId);
+      return;
+    }
+    const request = new AbortController();
+    active.current = request;
+    setBusy(true);
+    let dispatched = false;
+    const deadline = window.setTimeout(() => {
+      request.abort();
+      active.current = null;
+      setError(dispatched ? UNCERTAIN : NOT_SENT);
+      setBusy(false);
+    }, 15000);
+    request.signal.addEventListener("abort", () => window.clearTimeout(deadline), { once: true });
     try {
-      const { data } = await supabase.auth.getUser();
+      const { data, error: authError } = await supabase.auth.getUser();
+      if (request.signal.aborted) return;
       if (!data.user) {
-        router.push(`/login?next=/story/${postId}`);
+        discard();
+        router.push(`/login?next=/story/${encodeURIComponent(postId)}`);
         return;
       }
-      if (viewerId && viewerId !== data.user.id) {
-        setError("Your account changed. Reopen the Feed before reporting.");
+      if (authError || !data.user.id) throw new Error();
+      if (!reporter) {
+        setReporter(data.user.id);
         return;
       }
+      if (reporter !== data.user.id) {
+        discard();
+        setError("Your account changed. Reopen the story before reporting.");
+        return;
+      }
+      dispatched = true;
       const response = await fetch("/api/trust/report", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-feed-viewer": data.user.id },
+        signal: request.signal,
+        headers: { "content-type": "application/json", "x-feed-viewer": reporter },
         body: JSON.stringify({ targetType: "post", targetId: postId, reason, detail }),
       });
+      if (request.signal.aborted) return;
       if (response.status === 404) {
         setError("This story is no longer available to report.");
         return;
       }
       if (response.status === 401 || response.status === 403) {
+        discard();
         setError("Check your sign-in and reopen this story before reporting.");
         return;
       }
       if (!response.ok) throw new Error();
       const result = await response.json();
+      if (request.signal.aborted) return;
       if (result?.ok !== true || result.report?.targetId !== postId ||
-          typeof result.report.id !== "string" || !result.report.id.trim()) throw new Error();
+          typeof result.report.id !== "string" || !REPORT_ID.test(result.report.id)) throw new Error();
+      discard();
       setMessage("Report submitted to Playbook Trust & Safety.");
-      setDetail("");
-      setOpen(false);
     } catch {
-      setError("We couldn’t confirm your report. Your details are still here. Check with Playbook Support before sending again.");
+      if (!request.signal.aborted) setError(dispatched ? UNCERTAIN : NOT_SENT);
     } finally {
-      sending.current = false;
-      setBusy(false);
+      window.clearTimeout(deadline);
+      if (active.current === request) {
+        active.current = null;
+        setBusy(false);
+      }
     }
   }
 
   return (
     <section style={shell} aria-label="Report this Playbook story">
-      {message ? null : !open ? <button type="button" onClick={() => { setOpen(true); setError(""); }} style={linkButton}>Report story</button> : (
+      {message ? null : !reporter ? (
+        <button type="button" disabled={busy} onClick={() => void proceed()} style={linkButton}>
+          {busy ? "Checking sign-in…" : "Report story"}
+        </button>
+      ) : (
         <div style={panel}>
           <strong style={title}>Report this story</strong>
           <p style={copy}>Send this story to Playbook Trust & Safety for human review.</p>
@@ -74,8 +129,8 @@ export function ReportStoryControl({ postId, viewerId }: { postId: string; viewe
             <textarea disabled={busy} value={detail} onChange={(event) => setDetail(event.target.value)} maxLength={2000} style={textarea} />
           </label>
           <div style={actions}>
-            <button type="button" onClick={() => void submit()} disabled={busy} style={primary}>{busy ? "Submitting…" : "Submit report"}</button>
-            <button type="button" onClick={() => { setOpen(false); setDetail(""); setReason("Safety concern"); setError(""); }} disabled={busy} style={secondary}>Cancel</button>
+            <button type="button" onClick={() => void proceed()} disabled={busy} style={primary}>{busy ? "Submitting…" : "Submit report"}</button>
+            <button type="button" onClick={discard} disabled={busy} style={secondary}>Cancel</button>
           </div>
         </div>
       )}
