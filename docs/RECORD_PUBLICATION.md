@@ -22,3 +22,9 @@ The preview discloses the added metadata before the Scholar agrees to
 `record-public-provenance-v1`. Existing `record-public-v1` links keep their
 previous disclosure scope. Reconfirmation under the new version creates a
 fresh link and retires the previous link using the existing publication rules.
+
+## Link retirement · December 26, 2026
+
+Records Engineering and Privacy own the [account check](../supabase/migrations/20261226162500_active_record_publication.sql). A public Record requires an active, onboarded learner outside the Founder and Admin roles. Deactivation and learner pathway changes retire the current link. Restoring access alone does not restore sharing. The learner can confirm a fresh selection if still eligible. Existing withdrawal and reviewer controls remain in force.
+
+The [recipient checks](../tests/unit/public-profile/shared-record-access.test.ts) use fictional accounts and a disposable database. The route returns the same unavailable page for a withdrawn or expired link and keeps upstream error details private.

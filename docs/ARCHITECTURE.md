@@ -583,3 +583,11 @@ Records Engineering maintains the [issuer screen](../app/record/issuer/page.tsx)
 On 786db69d six of seven initial [session tests](../tests/unit/application-workspace/issuer-session.test.tsx) failed. After repair, 17 local cases passed across session, expiry and review suites. One added delayed decision case passed separately. Seven review cases overlap the preceding API checks. These are jsdom tests with simulated sessions and requests. Targeted lint, isolated types and diff checks passed. No connected or device claim.
 
 Local SHA-256 logs · initial `d4e904527265e7ca9fb7a7e8a29fde979b4a0b6d2c2b265a269bdd37b5edc42f` · repaired `90f445f2dceda1e27b293cd1f2ab512c8d626082d3717950b2780bd622935883` · delayed decision `a0eeaaac9a0337585811d228053952cdcd992ec80d46d0fd6b6b9e773b1c646f`.
+
+## Shared Record access · December 26, 2026
+
+Records Engineering and Privacy own [recipient delivery](../app/record/shared/[token]/route.ts) and [link retirement](RECORD_PUBLICATION.md). The handler withholds private errors and distinguishes temporary failure from an unavailable link. The [database-backed route checks](../tests/unit/public-profile/shared-record-access.test.ts) use PGlite and simulated transport with synthetic users.
+
+At 241f804f seven of nine initial cases failed. Eleven route and provenance cases passed after repair. Three of four added cases passed before an expiry fixture tried to edit an immutable decision. The corrected fixture seeds a separate historical decision and link. Both expiry and revocation passed. Total 15 distinct checks including the [two provenance checks](../tests/unit/public-profile/shared-record-provenance.test.ts). Lint, isolated types and diff passed. No shared schema, hosted, device or release claim.
+
+Local SHA-256 logs · initial `a5d0c72e63bbd996433c1d3090642b22d9d899bbea184775a71bf64efbee5982` · repaired `1351bf8839a2315ca19ad78b26f5958024776aef68f51f9f888967c79a03a987` · added cases `828b82009016f4aedbde53f8a9cd7ec07797f22e35248975d9657a292d1aca6c` · expiry correction `d13cee568cb5f50b8dd26dc954c4ccdaa8bc51cf256b19a76e67c6e6df6cc18a`.

@@ -23,16 +23,20 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token)) {
     return page("Record unavailable", "", 404);
   }
-  const { url, publishableKey } = getPlaybookPublicSupabaseConfig();
-  const client = createClient(url, publishableKey, { auth: { autoRefreshToken: false, persistSession: false } });
-  const { data, error } = await client.rpc("read_record_publication", { link_token: token });
-  if (error) return page("Record temporarily unavailable", "", 503);
-  if (!Array.isArray(data) || !data.length) return page("Record unavailable", "", 404);
+  try {
+    const { url, publishableKey } = getPlaybookPublicSupabaseConfig();
+    const client = createClient(url, publishableKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { data, error } = await client.rpc("read_record_publication", { link_token: token });
+    if (error) return page("Record temporarily unavailable", "", 503);
+    if (data === null || (Array.isArray(data) && !data.length)) return page("Record unavailable", "", 404);
 
-  if (!data.every(isRecordPublicationValue)) return page("Record temporarily unavailable", "", 503);
-  const values = data.map((item) => {
-    const details = sharedRecordProvenanceLabels(item).map((label) => `<p>${escapeHtml(label)}</p>`).join("");
-    return `<div><dt>${recordPublicationFields[item.field]}</dt><dd>${escapeHtml(item.value)}${details}</dd></div>`;
-  }).join("");
-  return page("Digital Scholar Record", `<dl>${values}</dl>`, 200);
+    if (!Array.isArray(data) || !data.every(isRecordPublicationValue)) return page("Record temporarily unavailable", "", 503);
+    const values = data.map((item) => {
+      const details = sharedRecordProvenanceLabels(item).map((label) => `<p>${escapeHtml(label)}</p>`).join("");
+      return `<div><dt>${recordPublicationFields[item.field]}</dt><dd>${escapeHtml(item.value)}${details}</dd></div>`;
+    }).join("");
+    return page("Digital Scholar Record", `<dl>${values}</dl>`, 200);
+  } catch {
+    return page("Record temporarily unavailable", "<p>Try opening the link again later.</p>", 503);
+  }
 }
