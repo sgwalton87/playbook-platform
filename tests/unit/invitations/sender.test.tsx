@@ -121,3 +121,25 @@ it("keeps a cancelled withdrawal intact without issuing a request",async()=>{
   expect(fetcher).toHaveBeenCalledTimes(3);
   expect(screen.getByText("Open invitation link")).toBeTruthy();
 });
+
+it("keeps the complete proposed role visible beside a narrow select",async()=>{
+  await setup();
+  const role=screen.getByLabelText("Proposed supporter account type");
+  fireEvent.change(role,{target:{value:"district_admin"}});
+  expect(screen.getByText("Selected role: District / School Administrator").id).toBe(role.getAttribute("aria-describedby"));
+  expect(role.style.minWidth).toBe("0px");
+  expect(role.closest("form")?.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
+});
+it("specifies a minimum touch height and allows names to wrap",async()=>{
+  const fetcher=await setup();
+  const name="Sample"+"Supporter".repeat(8);
+  fireEvent.change(screen.getByLabelText("Invitee name"),{target:{value:name}});
+  fetcher.mockResolvedValueOnce(Response.json({...created,invitation:{...created.invitation,inviteeName:name}}))
+    .mockResolvedValueOnce(Response.json({authorized:true,invitations:[{...pending,invitee_name:name}]}));
+  send();
+  await screen.findByText("Open invitation link");
+  for(const control of document.querySelectorAll<HTMLElement>("button, input, select, a")){
+    expect(control.style.minHeight).toBe("44px");
+  }
+  expect(screen.getByText(name).closest("main")?.style.overflowWrap).toBe("anywhere");
+});

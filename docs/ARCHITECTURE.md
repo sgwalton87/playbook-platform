@@ -267,7 +267,15 @@ The Event Bus enables scalable platform evolution while minimizing coupling betw
 ## API Strategy
 API route handlers in `app/api/` own server-side integrations, trusted writes, and workflows that must not expose secrets to browsers. API responses should use predictable status codes and stable JSON shapes. New APIs must document data ownership, permissions, validation, errors, and test coverage.
 
-### Sender invitation recovery · December 26, 2026
+### Invitation controls on narrow screens · December 26, 2026
+
+Community Engineering · [Sender](../components/invitations/InvitationCenter.tsx) · [Local tests](../tests/unit/invitations/sender.test.tsx)
+
+The form shows the full selected role in text associated with its selector. The grid can shrink, names can wrap and controls and links request at least 44 CSS pixels in height. On a13e4b66 both new assertions failed (11 excluded). Final sender file passed 13/13 including 11 earlier checks. These inspect declared styles in a simulated DOM. Types and diff passed. Lint retained one existing image warning.
+
+[Offline browser check](../scripts/qa/launch/isolated/invitation-sender-mobile.mjs) · HOLD at 0/4 widths. The first harness had a syntax error. After correction the Chromium launcher had no executable. The separate browser could not reach loopback. The final script passed syntax checking only. Run `node scripts/qa/launch/isolated/invitation-sender-mobile.mjs` with local Playwright Chromium or a trusted local Chromium binary selected via CHROMIUM_PATH. Verify 320, 390, 430 and 1280 CSS pixels. Uses synthetic intercepted responses, a plain link substitute and no Next server. Check real devices separately.
+
+## Sender invitation recovery · December 26, 2026
 
 Community Engineering owns [the sender view](../components/invitations/InvitationCenter.tsx), [history](../app/api/invitations/manage/route.ts) and [creation](../app/api/invitations/send/route.ts). History and creation require an explicitly active Scholar Record role and exclude platform operators. Private responses disable caching. History removes codes outside pending status. Withdrawal continues through the signed-in owner RPC. A missing or negative RPC decision cannot confirm withdrawal.
 

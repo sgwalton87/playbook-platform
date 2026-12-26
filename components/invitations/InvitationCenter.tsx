@@ -139,20 +139,21 @@ export default function InvitationCenter() {
   }
 
   return (
-    <main style={{ minHeight: "100vh", padding: "clamp(20px,4vw,52px)  clamp(20px,4vw,52px) calc(180px + env(safe-area-inset-bottom))", background: "#07182D", color: "#fff" }}>
+    <main style={{ overflowWrap: "anywhere", minHeight: "100vh", padding: "clamp(20px,4vw,52px)  clamp(20px,4vw,52px) calc(180px + env(safe-area-inset-bottom))", background: "#07182D", color: "#fff" }}>
       <section style={{ maxWidth: 720, margin: "0 auto", padding: "clamp(24px,4vw,42px)", background: "#102540", border: "1px solid #36506E", borderRadius: 24 }}>
         <p style={{ color: "#FF9A6C", fontWeight: 800, letterSpacing: 2, fontSize: 12 }}>SCHOLAR SUPPORT NETWORK</p>
         <h1 style={{ fontSize: "clamp(30px,4vw,48px)", lineHeight: 1.12 }}>Invite someone to your Support Network</h1>
         <p style={{ lineHeight: 1.6, color: "#D2DEEF" }}>You decide who can support your journey. An invitation does not transfer ownership of your record. Select a role and send the invitation to the exact email the supporter will use. Each support relationship follows its own verification requirements.</p>
         {operation === "read" && <p role="status">Checking invitations…</p>}
         {authorized === false && <p role="alert">Your account cannot currently send invitations. Sign in with the Scholar, Scholar-Athlete, or Transition Youth account that owns this record.</p>}
-        {authorized && <Link style={{color:"#FFC28C"}} href="/invitations?view=pending">View pending invitations</Link>}
+        {authorized && <Link style={touchLink} href="/invitations?view=pending">View pending invitations</Link>}
         {authorized && (
-          <form onSubmit={sendInvitation} style={{ display: "grid", gap: 16, marginTop: 24 }}>
+          <form onSubmit={sendInvitation} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, marginTop: 24 }}>
             <label htmlFor="support-role">Proposed supporter account type</label>
-            <select disabled={busy} id="support-role" value={relationship} onChange={(event) => setRelationship(event.target.value)} style={field}>
+            <select disabled={busy} id="support-role" aria-describedby="selected-support-role" value={relationship} onChange={(event) => setRelationship(event.target.value)} style={field}>
               {INVITABLE_RELATIONSHIPS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
+            <p id="selected-support-role" style={{ margin: 0 }}>Selected role: {INVITABLE_RELATIONSHIPS.find(option => option.value === relationship)?.label}</p>
             <p style={{ color: "#D2DEEF", margin: 0 }}>The invited person must use exactly this email to accept. The proposed relationship type cannot be changed after sending. To choose a different type, revoke the pending invitation and send a new one. Existing account roles are not automatically changed.</p>
             <label htmlFor="guardian-name">Invitee name</label>
             <input disabled={busy} id="guardian-name" required value={name} onChange={event => setName(event.target.value)} autoComplete="name" style={field} />
@@ -182,12 +183,13 @@ export default function InvitationCenter() {
         {result && <div role="status" style={{ marginTop: 24, padding: 18, borderRadius: 14, background: "#1C3551" }}>
           <strong>Invitation created for {result.name}.</strong>
           <p>{result.sent ? "The invitation email was sent." : "Email delivery was not confirmed. Share the invitation privately with the intended recipient."}</p>
-          <p><a style={{ color: "#FFC28C", overflowWrap: "anywhere" }} href={result.link}>Open invitation link</a></p>
+          <p><a style={touchLink} href={result.link}>Open invitation link</a></p>
         </div>}
         <p style={{ marginTop: 22, fontSize: 13, color: "#ABBED2" }}>The Family relationship grants only progress, deadlines and support-task permissions. Access can be revoked.</p>
       </section>
     </main>
   );
 }
-const field: React.CSSProperties = { width: "100%", boxSizing: "border-box", borderRadius: 10, background: "#fff", color: "#07182D", padding: 13, border: "1px solid #A3B3C8", fontSize: 16 };
-const button: React.CSSProperties = { background: "#F97338", color: "#fff", padding: 14, borderRadius: 12, fontWeight: 800, border: "none", cursor: "pointer" };
+const touchLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", maxWidth: "100%", minHeight: 44, color: "#FFC28C" };
+const field: React.CSSProperties = { minHeight: 44, minWidth: 0, width: "100%", boxSizing: "border-box", borderRadius: 10, background: "#fff", color: "#07182D", padding: 13, border: "1px solid #A3B3C8", fontSize: 16 };
+const button: React.CSSProperties = { minHeight: 44, maxWidth: "100%", whiteSpace: "normal", background: "#F97338", color: "#fff", padding: 14, borderRadius: 12, fontWeight: 800, border: "none", cursor: "pointer" };
