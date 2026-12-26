@@ -86,6 +86,18 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
         if (watching && state.generation === initialGeneration) void refresh();
       });
     }
+    // Activity keeps drafts mounted when SessionGuard pauses. Relationship
+    // labels must disappear even from the retained tree until a fresh read.
+    function clearSelection() {
+      state.generation++;
+      setAvailable([]);
+      setActive(null);
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) clearSelection();
+    }
+    window.addEventListener("pagehide", clearSelection);
+    window.addEventListener("pageshow", restore);
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
@@ -96,6 +108,8 @@ export default function ActiveScholarContextSelector({ compact = false }: { comp
       state.subscribed = false;
       if (channel) void supabase.removeChannel(channel);
       state.generation++;
+      window.removeEventListener("pagehide", clearSelection);
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", refresh);

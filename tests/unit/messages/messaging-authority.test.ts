@@ -34,7 +34,8 @@ describe("governed messaging authority convergence", () => {
   it("only allows staged attachment deletion and supports orphan cleanup", () => {
     expect(cleanupMigration).toContain("a.message_id is null");
     expect(cleanupMigration).toContain("not exists (select 1 from public.pbos_message_attachments");
-    expect(attachmentRoute).toContain('if (attachment.data.message_id) return NextResponse.json({ error: "Sent attachments cannot be removed from message history." }');
+    expect(attachmentRoute).toContain('.is("message_id", null).select("id").maybeSingle()');
+    expect(attachmentRoute).toContain('if (file.message_id !== null) return privateResponse({ error: "Sent attachments cannot be removed from message history." }');
   });
 
   it("binds attachments before PBOS publishes message delivery", () => {

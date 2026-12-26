@@ -342,3 +342,50 @@ it.each(["exchange", "identity check", "initialization", "cleanup", "rejection"]
     expect(replace).not.toHaveBeenCalled();
     expect(localStorage.getItem(key)).toBe("1");
   });
+
+it("closes a stalled callback without auto-replay or late profile initialization", async () => {
+  vi.useFakeTimers();
+  try {
+    mock.params = new URLSearchParams("code=fixture");
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    mock.exchange.mockImplementation(async () => {
+      await wait;
+      return { data: { session: { user: { id: "one" }, access_token: "fixture" } } };
+    });
+    await act(async () => { render(<StrictMode><Callback /></StrictMode>); });
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+    expect(screen.getByRole("link", { name: "Return to sign in" }).getAttribute("href")).toBe("/login");
+    await act(async () => release());
+    expect(mock.exchange).toHaveBeenCalledTimes(1);
+    expect(mock.profile).not.toHaveBeenCalled();
+    expect(mock.rpc).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe("1");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("leaves a stalled password login closed when a late success arrives", async () => {
+  vi.useFakeTimers();
+  try {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    mock.login.mockImplementation(async () => {
+      await wait;
+      return { data: { user: { id: "one" }, session: { access_token: "fixture" } } };
+    });
+    const view = render(<Login />);
+    fireEvent.click(screen.getByText("Test verification"));
+    await act(async () => { fireEvent.submit(view.container.querySelector("form")!); });
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+    expect(screen.getByRole("button", { name: "Reload to retry" })).toBeTruthy();
+    await act(async () => release());
+    expect(mock.login).toHaveBeenCalledOnce();
+    expect(mock.profile).not.toHaveBeenCalled();
+    expect(mock.replace).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe("1");
+  } finally {
+    vi.useRealTimers();
+  }
+});

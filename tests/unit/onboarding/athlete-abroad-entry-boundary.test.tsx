@@ -6,7 +6,7 @@ import AthleteAbroadOSLayout from "@/app/athlete-abroad-os/layout";
 const mocks = vi.hoisted(() => ({ replace: vi.fn(), getUser: vi.fn(), maybeSingle: vi.fn(), fetch: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }), usePathname: () => "/athlete-abroad-os" }));
 vi.mock("@/lib/supabaseClient", () => ({ supabase: {
-  auth: { getUser: mocks.getUser },
+  auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }), getUser: mocks.getUser },
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.maybeSingle }) }) }),
 } }));
 
@@ -18,7 +18,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const show = () => render(<AthleteAbroadOSLayout><p>Approved global workspace</p></AthleteAbroadOSLayout>);
 const ownProfile = () => mocks.maybeSingle.mockResolvedValue({ data: {
-  role: "athlete-abroad", profile_mode: "athlete-abroad", onboarding_completed: true,
+  id: "synthetic", is_active: true, role: "athlete-abroad", profile_mode: "athlete-abroad", onboarding_completed: true,
 }, error: null });
 const review = (readiness: string, jurisdiction: string) => Response.json({ onboardingCompleted: true, review: {
   review_status: readiness, jurisdiction_scope_status: jurisdiction,
@@ -27,7 +27,7 @@ const review = (readiness: string, jurisdiction: string) => Response.json({ onbo
 
 describe("Athlete Abroad route layout sequencing", () => {
   it("reproduces District wrong-route entry and redirects before readiness can hide identity checks", async () => {
-    mocks.maybeSingle.mockResolvedValue({ data: { role: "district", profile_mode: "district", onboarding_completed: true }, error: null });
+    mocks.maybeSingle.mockResolvedValue({ data: { id: "synthetic", is_active: true, role: "district", profile_mode: "district", onboarding_completed: true }, error: null });
     show();
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/district-os"));
     expect(mocks.fetch).not.toHaveBeenCalled();

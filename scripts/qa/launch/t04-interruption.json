@@ -55,7 +55,22 @@
     "supabase/migrations/20261226162500_active_record_publication.sql": "8ebf7e409f20a290e26d9fea3dbb69ed1e313ea53da04b01629c2271ad010eb0",
     "supabase/migrations/20261226164000_media_kit_owner_access.sql": "287f68d7f5f7bebd3027604d9da111a8cc4199d8d774d3e3c568b416dc685646",
     "supabase/migrations/20261226191000_messaging_current_reader_consent.sql": "4d6d14ffc86af06d62b20cd912451c21866ae9e2bb0163682684be04b43acdf0",
-    "supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql": "45f19a799fc72e567adeaa007d8e392b641a062f1e3a9fbd7688bed8c73edb53"
+    "supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql": "45f19a799fc72e567adeaa007d8e392b641a062f1e3a9fbd7688bed8c73edb53",
+    "app/auth/callback/page.tsx": "a36a659d6820c4eddbc64c034c7ac3fefd4bb23a646b083894ae819a6d57f6be",
+    "app/login/page.tsx": "f4dbec4d4193ae8a51c4620c0ae3a1564045ce2cab313f7f7a022868aec3f223",
+    "components/shell/ActiveScholarContextSelector.tsx": "be2ef5000692815180415833e6b493df06dc14e7c410baae1d959480a84dbd8d",
+    "tests/onboarding-profile-persistence-audit.test.ts": "d2fdfc3eefb8fc524b559445a0002b1318349007683057262b3d85f99b9ed234",
+    "tests/unit/app-shell/portfolio-links.test.tsx": "4b4c6800742e6e230b6f6a1a9523955fc6e62a8bfbaea0df3c3838e73cfadbbd",
+    "tests/unit/application-workspace/record-summary-database.test.ts": "1b050f66b5bd99c93b5a54a9b21ada91e86560ee543a736102b8da2ca4fa1940",
+    "tests/unit/auth/session-signin.test.tsx": "7ffb9b05d7163f6eef3f7081085de0e6f2aa305206a0dc92a11472b8e3fe8c9b",
+    "tests/unit/learning/withdrawal-read.test.tsx": "1097fcded71f9052e0659c2c133c2561e8a9a7852dd3cc506e656ac73b630ca1",
+    "tests/unit/messages/messaging-authority.test.ts": "bc2384b431a597238f92998e8a66cfb6fc3575a8864a8600091bcac81e476700",
+    "tests/unit/onboarding/advanced-highlight-changed-retry.test.tsx": "06ab14cd07ab72c21e995ee95a617b48124f9b132fb0ef1ce35b6420234d3383",
+    "tests/unit/onboarding/athlete-abroad-entry-boundary.test.tsx": "143c1d7013d964eef27a5659af4edf93afa4537ecb1c241c5a02fb35d5af1bc8",
+    "tests/unit/onboarding/athlete-highlight-handoff.test.tsx": "a1da36df5100c10dd20cb1a2a3d0686ce01c2a6731d58a46301814760d5eabaf",
+    "tests/unit/onboarding/athlete-retry-access-loss.test.tsx": "806a1a42c3371c796d1ee33ad89477c2a7abf0119e893862971917c9955dbd42",
+    "tests/unit/onboarding/durable-profile-and-invitation-codes.test.ts": "54f84ff9d0e9d840c7caa61daf39f5b0f30606ef204a13cfd7f9609a89240f04",
+    "tests/unit/onboarding/highlight-editor-readback.test.tsx": "ff2a88d58fd8e5a79f137993e8f302c9501520c927bfa55a795a95fbb6c5f00c"
   },
   "observations": [
     "Two new stalled-call regressions failed before repair. 19 session-return cases passed after repair. jsdom navigation is unverified.",
@@ -64,13 +79,20 @@
     "PASS 390 px, stalled verification, two tabs, history recheck, warning, extension, expiry and failed sign-out lock",
     "PASS 1280 px, stalled verification, two tabs, history recheck, warning, extension, expiry and failed sign-out lock",
     "Disposable migration staging and normalization matched 13 exact ordered late files. No SQL executed.",
-    "63/64 Python collector, database pair and port tests passed. Linux-only CI entrypoint failed reading /proc/sys/net/ipv4/ip_local_port_range on macOS."
+    "63/64 Python collector, database pair and port tests passed. Linux-only CI entrypoint failed reading /proc/sys/net/ipv4/ip_local_port_range on macOS.",
+    "First integrated pre-push at 28f19c64: 3515 passed, 26 failed, 1 skipped. Push blocked. Three five-second timeouts under three workers. Other failures involved stale profile, attachment and session fixtures plus retained relationship labels.",
+    "Two additional stalled login and callback failures reproduced before repair. First focused repair: 100 passed, 3 failed, including the unchanged history assertion inadvertently included in the batch. After selection invalidation and synthetic column grants: 5/5 in those two affected files. Counts overlap. No production grants or timeout limits changed.",
+    "TypeScript no-emit passed. Production build and final hook result must be checked separately."
   ],
   "logs": {
     "red": "d2395800010de5977b61fc5fb98a41d42a1c77beff0099607add01889bc0b84d",
     "green": "b6399b2ba0c2c5a8ee7cbbdbb2187912a62b1187d1c7e91ed9ca14cb26511585",
     "chrome-stall": "2852d031eb39168127140b0cddcb5d819af3dab19895a2954c5ce35a2d485acd",
     "chrome-fixed": "4b5bbd2b11a19c24171869ca6e50497ea101eec1fb6cdd288aa83d80078ca776",
-    "pair": "ef7895fa6025f7efbf04bcac044c3e0b7a86d335189d297b09fae5cde537d1a8"
+    "pair": "ef7895fa6025f7efbf04bcac044c3e0b7a86d335189d297b09fae5cde537d1a8",
+    "push": "5f110b34c0b6ccc6906813f295c43b867dbcc42c59c13fc32d3b16c2535e1a54",
+    "auth-red": "20ada664a7eb2bf880b1bd1c4b25749c3f87ccb0602ec8072c92c5f064a63eaa",
+    "repair": "cc21ca34f2569cadf9a3040f273a4786e075a2e106bfab4d0d63aff58dfd4821",
+    "repair2": "88a33387a1a2f343d64438356b6a337a3a429e894953068c8562aa4a798abc06"
   }
 }

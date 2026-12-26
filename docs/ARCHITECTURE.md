@@ -793,3 +793,7 @@ Node syntax, bundling and targeted ESLint passed. Keep connected T04 on hold unt
 ### T04 interrupted private sessions · 2026-12-26
 
 Auth owner. [SessionGuard](../components/auth/SessionGuard.tsx) locks the workspace after 15 seconds without a verification response. An invalidated response cannot restore the prior viewer. An unresolved expiry sign-out offers a reload without refreshing the idle clock or starting another simultaneous sign-out. This deadline controls the interface and does not certify provider revocation. See [offline evidence](../scripts/qa/launch/t04-interruption.json).
+
+The sign-in and callback interfaces stop waiting after 30 seconds. They require explicit recovery and discard late UI continuations. They cannot cancel an exchange already received by the provider. The active Scholar selector clears retained names and invalidates outstanding reads during page history transitions. Fresh relationship data still requires a verified viewer and the existing subscription checks.
+
+The integration exposed stale offline profile projections, missing identity listeners and old readback expectations. The corrected fixtures retain denial checks, distinguish interrupted reads from revoked access, and select the same owner identity and active status as the application. No shared grants changed.

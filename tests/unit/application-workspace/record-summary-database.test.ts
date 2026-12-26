@@ -49,10 +49,11 @@ function recordClient(db: PGlite, actor: string) {
   const client = {
     from(table: string) {
       expect(table).toBe("profiles");
-      return {select: () => ({eq: (field: string, id: string) => ({
+      return {select: (columns: string) => ({eq: (field: string, id: string) => ({
         maybeSingle: async () => {
           expect([field,id]).toEqual(["id",actor]);
-          const rows = await db.query("select role,profile_mode,onboarding_completed from profiles where id=auth.uid() and id=$1", [id]);
+          expect(columns).toBe("id,is_active,role,profile_mode,onboarding_completed");
+          const rows = await db.query("select id,is_active,role,profile_mode,onboarding_completed from profiles where id=auth.uid() and id=$1", [id]);
           return {data:rows.rows[0]};
         },
       })})};
@@ -85,7 +86,7 @@ it("denies a stale tab, then saves once after a fresh session without exposing a
   const db = new PGlite();
   try {
     await setup(db);
-    await db.exec("grant select (id,role,profile_mode,onboarding_completed) on profiles to authenticated");
+    await db.exec("grant select (id,is_active,role,profile_mode,onboarding_completed) on profiles to authenticated");
     await signIn(db, owner);
     const page = recordClient(db,owner);
     const first = await page.read();
@@ -291,7 +292,7 @@ it("preserves historical Record IDs, receipt replay and mentor boundaries after 
         insert into achievements(id,record_id,title) values ('${achievement}','${record}','Reading');
         insert into support_relationships(id,scholar_id,supporter_id,supporter_email,relationship)
           values ('${link}','${owner}','${mentor}','mentor@example.invalid','mentor');
-        grant select (id,role,profile_mode,onboarding_completed) on profiles to authenticated;`);
+        grant select (id,is_active,role,profile_mode,onboarding_completed) on profiles to authenticated;`);
       await signIn(initial,owner);
       await initial.query("select public.correct_record_summary($1,$2,$3,$4,true)",[record,revision,key,summary]);
       original = await fingerprints(initial);
