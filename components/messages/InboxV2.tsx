@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { VerifiedViewerContext } from "@/components/auth/verified-viewer";
 import { supabase } from "@/lib/supabaseClient";
@@ -8,7 +8,7 @@ import { scheduleAuthorizationDeadline } from "@/lib/messages/authorization-dead
 import { SupervisedGroupChoices, useGroupChoiceChange } from "@/components/messages/SupervisedGroupChoices";
 import { PlaybookHero, PlaybookPage, PlaybookPill } from "@/components/ui";
 
-type Attachment = { id: string; original_name: string; mime_type: string; byte_size: number; message_id?: string | null };
+type Attachment = { id: string; conversation_id?: string; original_name: string; mime_type: string; byte_size: number; message_id?: string | null };
 type Message = { id: string; sender_id: string; body: string; delivery_state: string; moderation_state: string; created_at: string; attachments?: Attachment[] };
 type Peer = { id?: string; username?: string | null; full_name?: string | null; first_name?: string | null; last_name?: string | null };
 type Group = { id: string; name: string; description?: string | null; is_private?: boolean | null };
@@ -104,6 +104,10 @@ async function fetchConversationBlockStates(conversations: Conversation[]) {
   return states;
 }
 
+function authorizationExpired(deadline?: string | null) {
+  return deadline != null && !(Date.parse(deadline) > Date.now());
+}
+
 function bytesLabel(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
@@ -166,6 +170,29 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
   }, [active]);
   const activeBlockState = active ? blockStates[active.id] : undefined;
   const messagingBlocked = active?.conversation_kind !== "group" && Boolean(activeBlockState?.messagingBlocked);
+  // A later visit to the same conversation is a different editing session.
+  // Discard old completions even if an HTTP adapter ignores cancellation.
+  const scope = JSON.stringify([active?.id, messagingBlocked, active?.conversation_kind === "group" ? consentRevision : null]);
+  const [draftScope, setDraftScope] = useState(scope);
+  const draftEpoch = useRef(0);
+  const [removing, setRemoving] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<string[]>([]);
+  const recipient = activeId || active?.id || "";
+  const [draftRecipient, setDraftRecipient] = useState(recipient);
+  if (recipient !== draftRecipient) {
+    setDraftRecipient(recipient);
+    setBody("");
+  }
+  if (scope !== draftScope) {
+    setDraftScope(scope);
+    setUnconfirmed([]);
+    setStaged([]);
+    setUploading(false);
+    setRemoving(false);
+    setSending(false);
+    setError("");
+  }
+  useLayoutEffect(() => () => { draftEpoch.current++; }, [scope]);
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const filteredConversations = useMemo(() => {
     if (!normalizedSearch) return conversations;
@@ -236,6 +263,7 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
     setConsentRevision(revision => revision + 1);
     setGroupConversations([]);
     if (activeGroupSelected.current) {
+      draftEpoch.current++;
       receiptGeneration.current++;
       setReceiptCounts({});
       setStaged([]);
@@ -398,53 +426,90 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
     }
   }
 
+  function fileHeaders(conversationId: string) {
+    return { "X-Playbook-Viewer": viewerId, "X-Playbook-Conversation": conversationId };
+  }
+
   async function uploadAttachment(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !active || messagingBlocked) return;
+    if (!file || !active || messagingBlocked || sending || removing || uploading) return;
     if (staged.length >= 5) {
       setError("A message can include up to 5 attachments.");
       return;
     }
+    const epoch = draftEpoch.current;
     setUploading(true);
     setError("");
     try {
       const form = new FormData();
       form.set("conversationId", active.id);
       form.set("file", file);
-      const response = await fetch("/api/support-network/messages/attachments", { method: "POST", body: form });
-      const result = await response.json() as { attachment?: Attachment; error?: string };
-      if (!response.ok || !result.attachment) throw new Error(result.error ?? "Attachment upload failed.");
-      setStaged(current => [...current, result.attachment!]);
-      setStatus(`${file.name} is staged privately for this message.`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Attachment upload failed.");
+      const response = await fetch("/api/support-network/messages/attachments", {
+        method:"POST", headers:fileHeaders(active.id), body:form, cache:"no-store",
+      });
+      const {attachment} = await response.json() as {attachment?: Attachment};
+      if (epoch !== draftEpoch.current) return;
+      if (!response.ok || !attachment?.id || attachment.conversation_id !== active.id ||
+          attachment.message_id !== null || attachment.byte_size !== file.size || attachment.mime_type !== file.type) {
+        setError(response.status === 413 || response.status === 415
+          ? "Choose an allowed file type between 1 byte and 10 MB."
+          : "We couldn’t confirm the attachment. Refresh the conversation.");
+        return;
+      }
+      setStaged(current => [...current, attachment]);
+    } catch {
+      if (epoch === draftEpoch.current) setError("We couldn’t upload this attachment.");
     } finally {
-      setUploading(false);
+      if (epoch === draftEpoch.current) setUploading(false);
     }
   }
 
   async function removeAttachment(attachmentId: string) {
+    if (!active || removing || uploading || sending) return;
+    const epoch = draftEpoch.current;
+    setRemoving(true);
     setError("");
-    const response = await fetch(`/api/support-network/messages/attachments?attachmentId=${encodeURIComponent(attachmentId)}`, { method: "DELETE" });
-    const result = await response.json() as { error?: string };
-    if (!response.ok) {
-      setError(result.error ?? "Attachment could not be removed.");
-      return;
+    try {
+      const response = await fetch(`/api/support-network/messages/attachments?attachmentId=${encodeURIComponent(attachmentId)}`, {
+        method:"DELETE", headers:fileHeaders(active.id), cache:"no-store",
+      });
+      const result = await response.json();
+      if (epoch !== draftEpoch.current) return;
+      if (!response.ok || result?.ok !== true || result.attachmentId !== attachmentId ||
+          result.conversationId !== active.id) throw new Error();
+      setStaged(current => current.filter(item => item.id !== attachmentId));
+      setUnconfirmed(current => current.filter(id => id !== attachmentId));
+      setStatus("Staged attachment removed.");
+    } catch {
+      if (epoch !== draftEpoch.current) return;
+      setUnconfirmed(current => [...new Set([...current, attachmentId])]);
+      setError("We couldn’t confirm removal. Retry or leave the file out of this message.");
+    } finally {
+      if (epoch === draftEpoch.current) setRemoving(false);
     }
-    setStaged(current => current.filter(item => item.id !== attachmentId));
-    setStatus("Staged attachment removed.");
   }
 
-  async function openAttachment(attachmentId: string) {
+  async function openAttachment(attachmentId: string, messageId: string) {
+    if (!active) return;
+    const epoch = draftEpoch.current;
     setError("");
-    const response = await fetch(`/api/support-network/messages/attachments?attachmentId=${encodeURIComponent(attachmentId)}`, { cache: "no-store" });
-    const result = await response.json() as { signedUrl?: string; error?: string };
-    if (!response.ok || !result.signedUrl) {
-      setError(result.error ?? "Attachment is no longer authorized.");
-      return;
+    try {
+      const response = await fetch(`/api/support-network/messages/attachments?attachmentId=${encodeURIComponent(attachmentId)}`, {
+        cache:"no-store", headers:{...fileHeaders(active.id),"X-Playbook-Message":messageId},
+      });
+      const result = await response.json();
+      if (epoch !== draftEpoch.current) return;
+      if (!response.ok || !result?.signedUrl || result.attachment?.id !== attachmentId ||
+          result.attachment.conversation_id !== active.id || result.attachment.message_id !== messageId ||
+          authorizationExpired(active.authorizedUntil)) throw new Error();
+      const target = new URL(result.signedUrl);
+      if (target.protocol !== "https:" &&
+          !(target.protocol === "http:" && ["localhost","127.0.0.1"].includes(target.hostname))) throw new Error();
+      window.open(target.href, "_blank", "noopener,noreferrer");
+    } catch {
+      if (epoch === draftEpoch.current) setError("Attachment unavailable. Refresh the conversation.");
     }
-    window.open(result.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   function endpointFor(conversation: Conversation) {
@@ -457,7 +522,8 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!active || !body.trim() || messagingBlocked) return;
+    if (!active || !body.trim() || unconfirmed.length || messagingBlocked || uploading || sending || removing) return;
+    const epoch = draftEpoch.current;
     setSending(true);
     setError("");
     try {
@@ -473,15 +539,16 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
         body: JSON.stringify(payload),
       });
       const result = await response.json() as { error?: string };
+      if (epoch !== draftEpoch.current) return;
       if (!response.ok) throw new Error(result.error ?? "Message failed.");
       setBody("");
       setStaged([]);
       setStatus("Message delivered with PBOS provenance and governed attachment lineage.");
       await reload();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Message failed.");
+      if (epoch === draftEpoch.current) setError(cause instanceof Error ? cause.message : "Message failed.");
     } finally {
-      setSending(false);
+      if (epoch === draftEpoch.current) setSending(false);
     }
   }
 
@@ -614,7 +681,6 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
           key={conversation.id}
           onClick={() => {
             setActiveId(conversation.id);
-            setStaged([]);
             closeUserReport();
           }}
           aria-pressed={conversation.id === active?.id}
@@ -698,7 +764,7 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
                 <input
                   type="file"
                   hidden
-                  disabled={uploading || sending || staged.length >= 5 || messagingBlocked}
+                  disabled={uploading || sending || removing || staged.length >= 5 || messagingBlocked}
                   accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx"
                   onChange={event => void uploadAttachment(event)}
                 />
@@ -707,9 +773,15 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
             </div>
             {staged.length > 0 && <ul aria-label="Staged attachments">{staged.map(item => <li key={item.id}>
               {item.original_name} · {bytesLabel(item.byte_size)}
-              <button type="button" onClick={() => void removeAttachment(item.id)}>Remove</button>
+              <button type="button" disabled={sending || uploading || removing} onClick={() => void removeAttachment(item.id)}>Remove</button>
+              {unconfirmed.includes(item.id) && <button type="button" disabled={removing || uploading} onClick={() => {
+                setStaged(current => current.filter(file => file.id !== item.id));
+                setUnconfirmed(current => current.filter(id => id !== item.id));
+                setError("");
+                setStatus("File left out of this message. Storage removal is unconfirmed.");
+              }}>Leave out of message</button>}
             </li>)}</ul>}
-            <button disabled={sending || uploading || messagingBlocked}>{sending ? "Sending…" : "Send message"}</button>
+            <button disabled={sending || uploading || removing || messagingBlocked || unconfirmed.length > 0}>{sending ? "Sending…" : "Send message"}</button>
           </form>
           <div aria-label="Message history">{active.messages.map(message => <article
             key={message.id}
@@ -717,7 +789,7 @@ function ViewerInbox({viewerId}: {viewerId:string}) {
           >
             <p style={{ color: "#0F172A" }}>{message.body}</p>
             {message.attachments?.length ? <ul aria-label="Message attachments">{message.attachments.map(item => <li key={item.id}>
-              <button onClick={() => void openAttachment(item.id)}>{item.original_name} · {bytesLabel(item.byte_size)}</button>
+              <button onClick={() => void openAttachment(item.id, message.id)}>{item.original_name} · {bytesLabel(item.byte_size)}</button>
             </li>)}</ul> : null}
             <small style={{ color: "#0F172A" }}>{deliveryLabel(message)} · {new Date(message.created_at).toLocaleString()}</small>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
