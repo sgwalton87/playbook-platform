@@ -621,3 +621,11 @@ Records Engineering and Privacy own the [recipient screen](../app/portfolio/[sha
 At 94ddfa1a all seven new [recipient cases](../tests/unit/app-shell/portfolio-history-withdrawal.test.tsx) failed. After repair all nine recipient cases and all 32 previously counted API cases passed. Auth and RPCs were simulated. Targeted lint, isolated types and diff passed. No hosted or device claim.
 
 Local SHA-256 logs · initial `831ab584369faffb774160a79de2ac9f9636f930af3a29d98e3acefc7be960df` · repaired `e8b1ecf0cdc1862dc9b7562647f257ec49e611190cc9c0e178479be5637a0d81`.
+
+## Private application portfolio PDF · December 26, 2026
+
+Records Engineering owns the [portfolio export](../app/api/portfolio/pdf/route.tsx). The server checks the signed-in active learner and pathway before and after rendering a personal, unverified draft. Only the [selected résumé sections and optional reflections](../lib/opportunity-toolkit/packetDraft.ts) are accepted. This replaces the sample JSON and arbitrary recommendation payload. The draft is never a verified Record or signed letter. No record lookup, persistence, mail, public share or activation. Downloads use a fixed filename and private no-store response. The 64 KiB request limit is enforced as the body arrives.
+
+At 1416fb9c the [26 initial handler cases](../tests/unit/opportunity-toolkit/portfolio-pdf.test.ts) failed. First repair passed 26 but lint rejected JSX in a try block. Moving rendering to a helper and adding length and pagination cases yielded 28 local passes. PLAYBOOK_PACKET_TEXT_CHECK=1 enabled Poppler extraction of a real multipage synthetic packet and verified order, omissions and page notices. Auth and profile reads simulated. Targeted lint, subset types and diff clean. Unicode font, full build, connected delivery and device proof remain open.
+
+SHA-256 logs · baseline `de9c66a6d21929b68a28be75af4f288db4456d26d6cc780d32424458eb659432` · initial repair `d8fd3325374eb22eaf031e0add3145e9db879dd571e2fd6ed1a0f60440ce7d51` · lint failure `a666557d9fc5e4a75a0d8a9b6b970bdcc1085c691125d8654e4cc652b5a87ae5` · final `fd1d3ca2e0f33eb85da74446db68f1748ee08340cda09a004dfce9d4104fccd3`.
