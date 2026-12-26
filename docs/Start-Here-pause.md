@@ -67,3 +67,22 @@ f059328459e3823116115a61eef3ca41b244ce59d54628d8536e4527949aa42d  entry-final.lo
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  entry-types.log
 3ca7fc09a32981cd18f2dc5e01b15583bbe968129d98a4bc0e86b3435ac4b318  entry-lint.log
 ```
+
+## Requesting a password reset link
+
+Identity engineering · December 26, 2026 · T04
+
+[Forgot your password?](../app/reset-password/page.tsx) keeps the address fixed while waiting for a response. After two minutes with no confirmation, check your inbox and spam folder. Open the newest link in the same browser. To request another link, complete a fresh security check. A late response cannot unlock another request or replace its result. This limit applies only to requesting a link. The verified recovery window, password update and local sign-out rules are unchanged.
+
+[Request regression cases](../tests/unit/auth/recovery-retry.test.tsx) use a simulated provider. Both new cases failed before the change at the editable address check. The final local suite passed 45 cases across five files, including late success and failure during a later request. No real message, password change or hosted proof.
+
+```sh
+npm test -- tests/unit/auth/recovery-retry.test.tsx tests/unit/auth/recovery-window.test.tsx tests/unit/auth/recovery-cleanup.test.tsx tests/unit/auth/password-reset.test.ts tests/unit/auth/auth-captcha-boundary.test.ts --maxWorkers=1
+```
+
+Local SHA-256 fingerprints
+
+```text
+4f0e35c711b4971022aab9b3583137a9c6cdf1e0dae494f0f8a0813d391cb29d  reset-request-red.log
+55f8b87c9deb86d2a449ece875b4f12ad79355e2dc03e60a399e72c4e35c1edd  reset-request-combined.log
+```

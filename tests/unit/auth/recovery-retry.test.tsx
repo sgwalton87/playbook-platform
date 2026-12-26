@@ -1,6 +1,6 @@
 import React from "react";
 import {afterEach,expect,it,vi} from "vitest";
-import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import Reset from "@/app/reset-password/page";
 
 const auth=vi.hoisted(()=>({verifyOtp:vi.fn(),exchangeCodeForSession:vi.fn(),resetPasswordForEmail:vi.fn(),onAuthStateChange:()=>({data:{subscription:{unsubscribe:vi.fn()}}})}));
@@ -10,7 +10,7 @@ vi.mock("@hcaptcha/react-hcaptcha",()=>({default:({onVerify,onExpire,onError}:{o
   <><button type="button" onClick={()=>onVerify("fixture")}>Complete fixture</button>
     <button type="button" onClick={onExpire}>Expire fixture</button>
     <button type="button" onClick={onError}>Fail fixture</button></>}));
-afterEach(()=>{cleanup();window.history.replaceState(null,"","/");vi.unstubAllEnvs();vi.clearAllMocks()});
+afterEach(()=>{cleanup();vi.useRealTimers();window.history.replaceState(null,"","/");vi.unstubAllEnvs();vi.clearAllMocks()});
 async function open(){
   vi.stubEnv("NEXT_PUBLIC_HCAPTCHA_SITE_KEY","fixture");
   render(<Reset/>);
@@ -92,4 +92,38 @@ it("removes the token before verification and exchanges exactly once under effec
   expect(history.length).toBe(entries);
   expect(auth.verifyOtp).toHaveBeenCalledExactlyOnceWith({ token_hash: "fixture", type: "recovery" });
   expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
+});
+
+it.each(["resolved", "rejected"])("recovers a stalled reset request and ignores a late %s result", async mode => {
+  const send = await open();
+  vi.useFakeTimers();
+  let finish!: () => void;
+  auth.resetPasswordForEmail.mockReturnValueOnce(new Promise((resolve, reject) => {
+    finish = () => mode === "resolved" ? resolve({error:null}) : reject(new Error("private diagnostic"));
+  }));
+  fireEvent.click(send);
+  expect(screen.getByLabelText("Email")).toHaveProperty("disabled", true);
+  fireEvent.submit(send.form!);
+  expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(121000); });
+  expect(screen.getByRole("status").textContent).toMatch(/couldn’t confirm/);
+  expect(screen.getByDisplayValue("sample@example.org")).toHaveProperty("disabled", false);
+  expect(send.disabled).toBe(true);
+  expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText("Complete fixture"));
+  let complete!: () => void;
+  auth.resetPasswordForEmail.mockReturnValueOnce(new Promise(resolve => {
+    complete = () => resolve({ error: null });
+  }));
+  fireEvent.click(send);
+  await act(async () => { finish(); });
+  expect(screen.getByText("Sending…")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("private diagnostic");
+  expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(2);
+  await act(async () => { complete(); });
+  expect(screen.getByRole("status").textContent).toMatch(/If an account matches/);
+  expect(send.disabled).toBe(true);
+  expect(auth.verifyOtp).not.toHaveBeenCalled();
+  expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("New password")).toBeNull();
 });

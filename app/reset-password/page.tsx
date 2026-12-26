@@ -55,6 +55,11 @@ function ResetPasswordContent() {
   const [expired, setExpired] = useState(false);
   const cleanupUser = useRef<string | null>(null);
   const sending = useRef(false);
+  const linkRequest = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (linkRequest.current !== null) window.clearTimeout(linkRequest.current);
+    linkRequest.current = null;
+  }, []);
   const recoveryUser = useRef<string | null>(null);
 
   function invalidateRecovery(message = PASSWORD_RESET_LINK_ERROR) {
@@ -76,20 +81,31 @@ function ResetPasswordContent() {
     setLoading(true);
     setStatus("");
 
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: buildPasswordResetRedirectUrl(window.location.origin),
-        captchaToken,
-      });
-      setStatus(error ? PASSWORD_RESET_REQUEST_ERROR : PASSWORD_RESET_REQUEST_MESSAGE);
-    } catch {
-      setStatus(PASSWORD_RESET_REQUEST_ERROR);
-    } finally {
+    // Only the active link request may unlock its form. A provider timeout
+    // cannot establish whether delivery occurred. Never resend automatically.
+    function settle(message: string) {
+      if (linkRequest.current !== timer) return;
+      window.clearTimeout(timer);
+      linkRequest.current = null;
+      setStatus(message);
       // The provider may have consumed the challenge before a connection failed.
       setCaptchaToken(null);
       setCaptchaKey(k => k + 1);
       sending.current = false;
       setLoading(false);
+    }
+    const timer = window.setTimeout(() => {
+      settle("We couldn’t confirm the request. Check your inbox and spam folder before requesting another link. Open the newest link in this browser.");
+    }, 120_000);
+    linkRequest.current = timer;
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: buildPasswordResetRedirectUrl(window.location.origin),
+        captchaToken,
+      });
+      settle(error ? PASSWORD_RESET_REQUEST_ERROR : PASSWORD_RESET_REQUEST_MESSAGE);
+    } catch {
+      settle(PASSWORD_RESET_REQUEST_ERROR);
     }
   }
 
@@ -336,6 +352,7 @@ function ResetPasswordContent() {
                 Email
                 <input
                   name="email"
+                  disabled={loading}
                   type="email"
                   autoComplete="email"
                   required
