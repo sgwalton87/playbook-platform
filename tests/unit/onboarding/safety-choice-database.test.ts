@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { PLAYBOOK_ROLES, PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import { COMMUNITY_POLICY_VERSION } from "@/lib/trust/communityStandards";
-import type { SafetyChoice } from "@/lib/onboarding/safetyChoice";
+import { confirmOnboardingChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
 
 import { NextRequest } from "next/server";
 import { getOnboardingCompletionEndpoint } from "@/lib/onboarding/engine";
 import { POST } from "@/app/api/pbos/onboarding/[role]/route";
+import { POST as submitPartner } from "@/app/api/pbos/onboarding/community-partner/route";
 
 const login = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase/server", () => ({ requireUser: login }));
@@ -96,7 +97,7 @@ it("guards profile completion with owner-only, versioned safety decisions", asyn
       language sql security invoker set search_path='' as $$
         select * from private.complete_playbook_onboarding(expected_role,mark_verification_pending)
       $$;`);
-    const rpc = async (name: string, args: Record<string, string>) => {
+    const rpc = async (name: string, args: Record<string, string | null>) => {
       if (name === "onboarding_safety_choice") {
         return {data:(await db.query<{result:SafetyChoice}>("select public.onboarding_safety_choice($1,$2,$3,$4,$5) as result",
           [args.expected_owner,args.expected_role,args.expected_version,args.choice,args.prior_receipt])).rows[0].result,error:null};
@@ -121,17 +122,39 @@ it("guards profile completion with owner-only, versioned safety decisions", asyn
     });
     for (const role of PUBLIC_ONBOARDING_ROLES) {
       await admin("update public.profiles set is_active=true,onboarding_completed=false,onboarding_completed_at=null,role='"+role+"'");
+      const submit = role === "other" ? submitPartner : POST;
+      if (role === "scholar") {
+        login.mockResolvedValueOnce({ user: null, supabase: { rpc, from } });
+        expect((await submitPartner(request("other",first.receipt!))).status).toBe(401);
+        expect((await submitPartner(request("other",first.receipt!))).status).toBe(403);
+      }
       const pending = await choice("read",null,role);
       expect(pending.decision).toBe("review");
-      expect((await POST(request(role,first.receipt!))).status).toBe(409);
-      const accepted = await choice("accept",pending.receipt,role);
+      expect((await submit(request(role,first.receipt!))).status).toBe(409);
+      // Drive the same confirmation path as Start against the migrated disposable database.
+      const client = {rpc};
+      const accepted = await confirmOnboardingChoice(client, pending, "accept", () => true);
+      expect(await confirmOnboardingChoice(client, accepted, "accept", () => true)).toEqual(accepted);
       expect(accepted.role).toBe(role);
-      const ok = await POST(request(role,accepted.receipt!));
+      const ok = await submit(request(role,accepted.receipt!));
       expect(ok.status,role).toBe(202);
-      expect(await ok.json()).toMatchObject({onboardingSubmitted:true, destination:PLAYBOOK_ROLES[role].osRoute});
-      const next = await choice("decline",accepted.receipt,role);
+      const body = await ok.json();
+      expect(body).toMatchObject({onboardingSubmitted:true, destination:PLAYBOOK_ROLES[role].osRoute});
+      if (role === "other") {
+        expect(body).toMatchObject({ role: "other", activationState: "authority-pending" });
+        expect((await submitPartner(request(role, ""))).status).toBe(409);
+        const repeated = await submitPartner(request(role,accepted.receipt!));
+        expect(repeated.status).toBe(202);
+        expect(await repeated.json()).toMatchObject({
+          activationState: "authority-pending", onboardingCompletedAt: body.onboardingCompletedAt,
+        });
+      }
+      const next = await confirmOnboardingChoice(client, accepted, "decline", () => true);
+      // A stale tab must never convert a prior acceptance into renewed consent.
+      await expect(confirmOnboardingChoice(client, accepted, "accept", () => true)).rejects.toThrow(/changed/);
+      expect(await choice("read",null,role)).toEqual(next);
       expect(next.decision).toBe("decline");
-      expect((await POST(request(role,accepted.receipt!))).status).toBe(409);
+      expect((await submit(request(role,accepted.receipt!))).status).toBe(409);
     }
     await db.exec("reset role");
     expect((await db.query("select decision from private.onboarding_safety_events where receipt_id=$1",[first.receipt])).rows)

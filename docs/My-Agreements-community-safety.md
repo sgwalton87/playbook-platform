@@ -20,6 +20,14 @@ The isolated source subset reproduced five failed save checks, three failed load
 
 TypeScript and the diff check passed. Lint reported one existing image warning in BrandPartnerLogoControl. The earlier build stopped on a cached Next.js 16.4.2 security warning. The repository specifies 16.4.6. Full locked build, browser, connected account switching and independent review remain outstanding.
 
+## Start Here recovery · December 25, 2026
+
+On the last step of Start Here, each community safety request has a two-minute limit. The **Check agreement again** button reads the current choice without reloading the page. A delayed write may already have reached the database. Checking never repeats a decision or finishes setup. Only an explicit Finish may continue.
+
+Before continuing, Start Here checks the account, pathway, policy version, decision, receipt and recorded time against a fresh read. Finish rechecks an existing acceptance without writing another one. Conflicting receipts stop completion. The original event stays on file when a later decision replaces it.
+
+[Recovery tests](../tests/unit/onboarding/start-safety-recovery.test.tsx) exercise 15 public pathways with synthetic sessions and delayed replies. [Database and route tests](../tests/unit/onboarding/safety-choice-database.test.ts) use disposable PostgreSQL, simulated authentication and disabled external activation. The Community Partner case goes through the static endpoint. A repeat submission must keep the same completion time and pending authority. No guardian, institutional or legal agreement is inferred.
+
 ## Verification limits
 
 The [component cases](../tests/unit/profile/my-agreements.test.tsx) use mocked identity and database calls. The [disposable database case](../tests/unit/profile/my-agreements-db.test.ts) runs the safety migration against minimal synthetic tables, a fixed identity and a canonical-role stub. It tests school change, stale receipts, re-signing, withdrawal and event retention. It does not establish hosted enforcement.

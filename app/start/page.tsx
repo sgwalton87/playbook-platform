@@ -1,6 +1,6 @@
 "use client";
 
-import { safetyChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
+import { confirmOnboardingChoice, onboardingChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
 import CommunitySafetyAgreement from "@/components/trust/CommunitySafetyAgreement";
 import Image from "next/image";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -83,7 +83,8 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   const safetyField = step?.fields.find(field => field.type === "safety-agreement");
   const requiresSafety = Boolean(safetyField);
   const [review, setReview] = useState<SafetyChoice | null>(null);
-  const [choiceError, setChoiceError] = useState(false);
+  const [choiceError, setChoiceError] = useState<"read" | "decision" | null>(null);
+  const [choiceAttempt, setChoiceAttempt] = useState(0);
   const [checked, setChecked] = useState(false);
   const owner = user?.id;
   const liveOwner = useRef<string | null>(null);
@@ -93,14 +94,14 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   useEffect(() => {
     if (!requiresSafety || !owner) return;
     let active = true;
-    safetyChoice(supabase, owner, role).then(result => {
+    onboardingChoice(supabase, owner, role).then(result => {
       if (!active) return;
-      setChoiceError(false);
+      setChoiceError(null);
       setReview(result);
       setChecked(result.decision === "accept");
-    }, () => { if (active) setChoiceError(true); });
+    }, () => { if (active) setChoiceError("read"); });
     return () => { active = false; };
-  }, [requiresSafety, owner, role]);
+  }, [requiresSafety, owner, role, choiceAttempt]);
 
   useEffect(() => {
     const pill = currentStepRef.current;
@@ -123,18 +124,32 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     return () => observer.disconnect();
   }, [stepIndex, profile, paused]);
 
+  function reconcileChoice() {
+    setReview(null);
+    setChecked(false);
+    setChoiceError(null);
+    setChoiceAttempt(n => n + 1);
+  }
+
+  function uncertainChoice() {
+    if (!canContinue()) return;
+    setReview(null);
+    setChecked(false);
+    setChoiceError("decision");
+  }
+
   async function declineSafety() {
     if (!current || saving || !canContinue()) return;
     setSaving(true);
     setJourneyError(null);
     try {
-      const saved = await safetyChoice(supabase, owner, role, "decline", current.receipt);
+      const saved = await confirmOnboardingChoice(supabase, current, "decline", canContinue);
       if (!canContinue()) return;
       setChecked(false);
       setReview(saved);
       update("community_safety_agreed", false);
     } catch {
-      setChoiceError(true);
+      uncertainChoice();
     } finally {
       setSaving(false);
     }
@@ -423,11 +438,11 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
       let confirmed = current;
       if (requiresSafety && current) {
         try {
-          confirmed = await safetyChoice(supabase, owner, role, "accept", current.receipt);
+          confirmed = await confirmOnboardingChoice(supabase, current, "accept", canContinue);
           if (!canContinue()) return;
           setReview(confirmed);
         } catch {
-          setChoiceError(true);
+          uncertainChoice();
           return;
         }
       }
@@ -613,8 +628,10 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
               </div>
               <p style={{overflowWrap:"anywhere"}}>For your {PLAYBOOK_ROLES[role].label} profile. This covers community safety only. Sharing, guardian permission and role approval are separate.</p>
               {choiceError ? <div role="alert">
-                We couldn’t confirm your current choice. Reload to review it before continuing.
-                <button type="button" style={secondary} onClick={() => window.location.reload()}>Reload agreement</button>
+                <p>{choiceError === "decision"
+                  ? "Your decision may have been saved. Check the latest receipt before continuing. Checking won’t submit another decision."
+                  : "We couldn’t read your saved choice. Check again to continue."}</p>
+                <button type="button" style={secondary} onClick={reconcileChoice}>Check agreement again</button>
               </div> : !current ? <p role="status">Checking your saved choice…</p> : <>
                 <p aria-live="polite" style={{overflowWrap:"anywhere"}}>
                   {current.decision === "review" ? "Review this version before continuing. Earlier answers don’t count as agreement." :
@@ -626,7 +643,9 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
                     onChange={event => setChecked(event.target.checked)} />
                   <span>{safetyField?.label}</span>
                 </label>
-                <p>Finish saves your agreement. Choose Decline to record a refusal and pause setup.</p>
+                <p>{current.decision === "accept"
+                  ? "Finish checks your saved acceptance. Decline records a new decision and pauses setup."
+                  : "Finish saves your agreement. Choose Decline to record a refusal and pause setup."}</p>
                 <button type="button" style={secondary} onClick={declineSafety}
                   disabled={saving || current.decision === "decline"}>Decline and pause setup</button>
               </>}

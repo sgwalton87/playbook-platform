@@ -42,3 +42,34 @@ export async function hasSafetyAcceptance(client: Client, owner: string, role: s
     return false;
   }
 }
+
+// Bound each request independently. A timeout cannot cancel a server-side
+// decision, so only a new read can reconcile an uncertain response.
+export async function onboardingChoice(client: Client, owner: string, role: string,
+  choice: Action = "read", receipt: string | null = null): Promise<SafetyChoice> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      safetyChoice(client, owner, role, choice, receipt),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Agreement check timed out.")), 120_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function confirmOnboardingChoice(client: Client, previous: SafetyChoice,
+  decision: "accept" | "decline", active: () => boolean): Promise<SafetyChoice> {
+  if (!active()) throw new Error("Session changed.");
+  const { owner, role } = previous;
+  const saved = previous.decision === decision ? previous :
+    await onboardingChoice(client, owner, role, decision, previous.receipt);
+  if (!active()) throw new Error("Session changed.");
+  const current = await onboardingChoice(client, owner, role);
+  if (!active() || current.decision !== decision || current.receipt !== saved.receipt || current.at !== saved.at) {
+    throw new Error("Agreement changed. Review the current receipt.");
+  }
+  return current;
+}
