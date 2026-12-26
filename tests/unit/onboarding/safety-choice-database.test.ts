@@ -103,14 +103,18 @@ it("guards profile completion with owner-only, versioned safety decisions", asyn
           [args.expected_owner,args.expected_role,args.expected_version,args.choice,args.prior_receipt])).rows[0].result,error:null};
       }
       if (name !== "complete_playbook_onboarding") throw Error("unexpected call");
-      return {data:(await db.query("select * from public.complete_playbook_onboarding($1,$2)",
-        [args.expected_role,args.mark_verification_pending])).rows,error:null};
+      // Use the database JSON wire format, preserving timestamp offsets and microseconds.
+      const result = await db.query<{ row_data: unknown }>(
+        "select to_jsonb(c) as row_data from public.complete_playbook_onboarding($1,$2) c",
+        [args.expected_role,args.mark_verification_pending]);
+      return {data:result.rows.map(row => row.row_data),error:null};
     };
     const from = (table: string) => {
       if (table !== "profiles" && table !== "athlete_profiles") throw Error("unexpected table");
       const q = {select:()=>q,eq:(key:string,id:string)=>{
         if (id !== a || key !== (table==="profiles"?"id":"scholar_id")) throw Error("wrong owner");
-        const read = async () => ({data:(await db.query("select * from public."+table+" where "+key+"=$1",[id])).rows[0],error:null});
+        const read = async () => ({ data: (await db.query<{ row_data: unknown }>(
+          "select to_jsonb(p) as row_data from public."+table+" p where "+key+"=$1",[id])).rows[0]?.row_data, error:null });
         return {maybeSingle:read,single:read};
       }};
       return q;

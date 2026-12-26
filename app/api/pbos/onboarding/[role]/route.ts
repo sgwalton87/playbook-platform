@@ -1,13 +1,20 @@
+import { confirmCompletion } from "@/lib/onboarding/confirmCompletion";
+import { requirePlaybookRole } from "@/lib/roles/registry";
 import { hasSafetyAcceptance } from "@/lib/onboarding/safetyChoice";
 import { NextRequest, NextResponse } from "next/server";
 import { POST as completeScholarRecord } from "@/app/api/pbos/scholar/onboarding/route";
 import {
   getRoleOnboardingCompletionContract,
-  normalizeOnboardingRole,
 } from "@/lib/onboarding";
 import { requireUser } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
+  const response = await submit(request);
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
+async function submit(request: NextRequest) {
   try {
     // Authority must fail closed before route-role parsing or completion-contract
     // validation. Anonymous callers receive the canonical 401 boundary even if
@@ -18,24 +25,24 @@ export async function POST(request: NextRequest) {
     }
 
     const endpointRoleRaw = request.nextUrl.pathname.split("/").filter(Boolean).at(-1);
-    const endpointRole = normalizeOnboardingRole(endpointRoleRaw);
+    const endpointRole = requirePlaybookRole(endpointRoleRaw);
     const contract = getRoleOnboardingCompletionContract(endpointRole);
 
     const profile = await supabase
       .from("profiles")
-      .select("role,profile_mode,verification_status")
+      .select("id,role,profile_mode,verification_status")
       .eq("id", user.id)
       .maybeSingle();
     if (profile.error) throw new Error(profile.error.message);
-    if (!profile.data) {
+    if (!profile.data || profile.data.id !== user.id) {
       return NextResponse.json({ error: "A durable Playbook profile is required." }, { status: 409 });
     }
 
-    const durableRole = normalizeOnboardingRole(profile.data.profile_mode ?? profile.data.role);
+    const durableRole = requirePlaybookRole(profile.data.profile_mode ?? profile.data.role);
     if (durableRole !== endpointRole) {
       return NextResponse.json(
         {
-          error: `Onboarding endpoint role ${endpointRole} does not match authenticated profile role ${durableRole}.`,
+          error: "Open Start Here for your current role.",
         },
         { status: 403 }
       );
@@ -51,14 +58,9 @@ export async function POST(request: NextRequest) {
       });
       if (completion.error) throw new Error(completion.error.message);
 
-      const completedProfile = await supabase
-        .from("profiles")
-        .select("onboarding_completed_at")
-        .eq("id", user.id)
-        .single();
-      if (completedProfile.error) throw new Error(completedProfile.error.message);
-      if (!completedProfile.data.onboarding_completed_at) {
-        throw new Error("Governed onboarding completion did not persist a completion timestamp.");
+      const completedAt = await confirmCompletion(supabase, user.id, endpointRole, completion.data, true);
+      if (!completedAt) {
+        return NextResponse.json({ error: "We couldn’t confirm your saved profile. Reload Start Here to check it." }, { status: 409 });
       }
 
       return NextResponse.json(
@@ -67,7 +69,7 @@ export async function POST(request: NextRequest) {
           role: contract.role,
           adapter: contract.adapter,
           onboardingSubmitted: true,
-          onboardingCompletedAt: completedProfile.data.onboarding_completed_at,
+          onboardingCompletedAt: completedAt,
           activationState: contract.state,
           requirement: contract.requirement,
           destination: contract.destination,
@@ -82,9 +84,9 @@ export async function POST(request: NextRequest) {
     // authority fail-closed while allowing the self-owned profile to complete
     // with activation pending when the activation plane is not configured.
     return await completeScholarRecord(request);
-  } catch (error) {
+  } catch {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Role onboarding dispatch failed." },
+      { error: "We couldn’t confirm onboarding. Check your account and reload Start Here." },
       { status: 400 }
     );
   }

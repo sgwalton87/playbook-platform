@@ -699,3 +699,23 @@ Local synthetic evidence using Vitest with --no-file-parallelism
 - 136/136 passed after the fix, including simulated re-signing through /profile for all 15 public roles and isolated database contracts. Log SHA-256 4b84967c427c96b6e3159b49e37bac9443d6046f27cb03ce1da467dc0b06b09c
 
 Targeted lint and isolated TypeScript checks passed. Locked build stop preserved. No hosted, device or independent verdict.
+
+### 2026-12-26 · Confirm the saved onboarding result · Identity Engineering
+
+Both onboarding handlers now require exactly one completion result and a matching owner profile, current role, completion flag, verification status and instant. They withhold destinations on conflicts and suppress private failure details. Community Partner continues through the shared handler. A completed profile does not grant role access. No schema or activation change.
+
+Local synthetic evidence using Vitest with --no-file-parallelism
+
+- tests/unit/onboarding/activation-outage-recovery.test.ts
+- tests/unit/onboarding/confirm-completion.test.ts
+- tests/unit/onboarding/community-partner-public-contract.test.ts
+- tests/unit/onboarding/profile-authority-hardening.test.ts
+- tests/unit/onboarding/start-client-cutover.test.ts
+- tests/unit/onboarding/completion-registry.test.ts
+- tests/unit/onboarding/safety-choice-database.test.ts
+- Initial 24 failures and one pass covered ambiguous responses, wrong owners, mismatches, private errors and caching. Log SHA-256 f27ea26c7b972546b0b16103da5e05d3895ef27a3958c4b75c88ea2e895e81e1
+- Interim 48/48 across five files. The completion registry suite was absent locally and fetched from the QA parent before final verification. Log SHA-256 026e11db392a706b3609e150d00552a582c120b7a900c64ba00cb6a6428bd057
+- Isolated Scholar handler returned 500 instead of 202. The PGlite adapter now returns PostgreSQL JSON timestamps for both reads instead of JavaScript Date objects. Failure log SHA-256 4f164b5b0adc6a764d6f5acc3de64024a42a2cad34d3930ae87b5f297c472f7d
+- Final 55/55 across seven files. Includes one repeated database case from the re-signing suite. 190 distinct cases across the two changes. Log SHA-256 06cea74db437c6d428ce8e6c38bbe26d095f366f3f2eeaa1fd204abca584473f
+
+Targeted lint and isolated TypeScript checks passed. Real handlers with synthetic authentication, isolated SQL and simulated transport. Hosted recovery, connected journeys, locked build and independent acceptance remain open.

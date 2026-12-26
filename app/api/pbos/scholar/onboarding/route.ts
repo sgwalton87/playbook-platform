@@ -1,8 +1,9 @@
+import { confirmCompletion } from "@/lib/onboarding/confirmCompletion";
+import { requirePlaybookRole } from "@/lib/roles/registry";
 import { hasSafetyAcceptance } from "@/lib/onboarding/safetyChoice";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getRoleOnboardingCompletionContract,
-  normalizeOnboardingRole,
 } from "@/lib/onboarding";
 import { ScholarOnboardingService, type SupportedScholarRecordRole } from "@/lib/pbos/scholar-onboarding-service";
 import { getMissingPbosActivationConfiguration } from "@/lib/pbos/activation-config";
@@ -48,34 +49,33 @@ async function finalizeProfileCompletion(
   });
   if (result.error) throw new Error(result.error.message);
 
-  const completedProfile = await supabase
-    .from("profiles")
-    .select("onboarding_completed_at")
-    .eq("id", userId)
-    .single();
-  if (completedProfile.error) throw new Error(completedProfile.error.message);
-  if (!completedProfile.data.onboarding_completed_at) {
-    throw new Error("Governed onboarding completion did not persist a completion timestamp.");
-  }
-  return completedProfile.data.onboarding_completed_at as string;
+  const completedAt = await confirmCompletion(supabase, userId, expectedRole, result.data, markVerificationPending);
+  if (!completedAt) throw new Error("Could not confirm profile completion.");
+  return completedAt;
 }
 
 export async function POST(request: NextRequest) {
+  const response = await submit(request);
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
+async function submit(request: NextRequest) {
   try {
     const { supabase, user } = await requireUser();
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
     const profileResult = await supabase
       .from("profiles")
-      .select("role,profile_mode,onboarding_completed,verification_status")
+      .select("id,role,profile_mode,onboarding_completed,verification_status")
       .eq("id", user.id)
       .maybeSingle();
     if (profileResult.error) throw new Error(profileResult.error.message);
-    if (!profileResult.data) {
+    if (!profileResult.data || profileResult.data.id !== user.id) {
       return NextResponse.json({ error: "A durable Playbook profile is required." }, { status: 409 });
     }
 
-    const normalizedRole = normalizeOnboardingRole(
+    const normalizedRole = requirePlaybookRole(
       profileResult.data.profile_mode ?? profileResult.data.role
     );
     const contract = getRoleOnboardingCompletionContract(normalizedRole);
@@ -327,9 +327,9 @@ export async function POST(request: NextRequest) {
       normalizedRole
     );
     return NextResponse.json({ ok: true, role: contract.role, destination: contract.destination, onboardingCompletedAt: completedAt, dashboard: output });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Role onboarding failed." },
+      { error: "We couldn’t confirm onboarding. Reload Start Here to check your profile." },
       { status: 500 }
     );
   }

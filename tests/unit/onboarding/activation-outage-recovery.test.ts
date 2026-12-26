@@ -20,12 +20,13 @@ const request = (token = receipt) => new NextRequest("http://localhost/api/pbos/
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.missing.mockReturnValue([]);
-  mocks.rpc.mockResolvedValue({ error: null });
-  const profile = { role: "scholar", profile_mode: "scholar", onboarding_completed: false };
+  const saved = { onboarding_completed_at: "2026-10-26T00:00:00Z", verification_status: "pending" };
+  mocks.rpc.mockResolvedValue({ data: [saved], error: null });
+  const profile = { id: "synthetic-owner", role: "scholar", profile_mode: "scholar", onboarding_completed: false };
   const query = {
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({ data: profile, error: null }),
-    single: vi.fn().mockResolvedValue({ data: { onboarding_completed_at: "2026-10-26T00:00:00Z" }, error: null }),
+    single: vi.fn().mockResolvedValue({ data: { ...profile, ...saved, onboarding_completed: true }, error: null }),
   };
   mocks.requireUser.mockResolvedValue({ user: { id: "synthetic-owner" },
     supabase: { from: vi.fn().mockReturnValue(query),
@@ -88,4 +89,14 @@ describe("saved profile versus independent PBOS activation", () => {
     expect(mocks.complete).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
+});
+
+it("does not redirect a Scholar using a historical timestamp after an empty completion result", async () => {
+  mocks.complete.mockRejectedValue(new PbosRuntimeUnavailableError());
+  mocks.rpc.mockResolvedValue({ data: [], error: null });
+  const response = await POST(request());
+  expect(response.status).toBe(500);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).not.toHaveProperty("destination");
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
 });
