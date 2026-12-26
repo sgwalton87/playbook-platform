@@ -32,12 +32,17 @@ const shell: React.CSSProperties = { minHeight: "100vh", background: "linear-gra
 const inputStyle: React.CSSProperties = { width: "100%", padding: "13px 14px", borderRadius: 12, border: "1px solid #cbd5e1", background: "#fff", color: "#0f172a", fontSize: 16, boxSizing: "border-box" };
 const labelStyle: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 700, marginBottom: 8 };
 
+const PROFILE_TIMEOUT_MS = 120_000;
+
 export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "athlete" }) {
   const router = useRouter();
+  const editGeneration = useRef(0);
+  const activeSave = useRef<symbol | null>(null);
   const pendingEdit = useRef<PendingEdit | null>(null);
   const [profile, setProfile] = useState<SavedProfile | null>(null);
   const [role, setRole] = useState<PlaybookRole | null>(null);
   const [answers, setAnswers] = useState<Record<string, OnboardingValue>>({});
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [pending, setPending] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -45,14 +50,47 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
 
   useEffect(() => {
     let active = true;
+    function failedRead() {
+      if (!active) return;
+      active = false;
+      setNotice("Your profile could not be loaded.");
+      setPending(false);
+    }
+    const deadline = window.setTimeout(failedRead, PROFILE_TIMEOUT_MS);
+    let owner: string | undefined;
+    function accountChanged() {
+      if (!active) return;
+      active = false;
+      window.clearTimeout(deadline);
+      activeSave.current = null;
+      pendingEdit.current = null;
+      setSaving(false);
+      setDirty(false);
+      setProfile(null);
+      setRole(null);
+      setAnswers({});
+      setNotice("Your sign-in changed. Check your account before opening your profile again.");
+      setPending(false);
+    }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "SIGNED_OUT" || (owner && session?.user.id !== owner)) {
+        accountChanged();
+        return;
+      }
+      owner = session?.user.id;
+    });
     async function load() {
       const { data: auth } = await supabase.auth.getUser();
+      if (!active) return;
       if (!auth.user) { router.replace("/login"); return; }
+      if (owner && owner !== auth.user.id) { accountChanged(); return; }
+      owner = auth.user.id;
       const { data: p, error } = await supabase.from("profiles")
         .select("id,editor_revision,role,profile_mode,first_name,last_name,full_name,bio,onboarding_data")
         .eq("id", auth.user.id).single();
       if (!active) return;
-      if (error || !p || p.id !== auth.user.id) { setNotice("Your profile could not be loaded."); setPending(false); return; }
+      if (error || !p || p.id !== auth.user.id) { failedRead(); return; }
       let canonical: PlaybookRole;
       try { canonical = requirePlaybookRole(p.profile_mode || p.role); }
       catch { setNotice("Your registered pathway needs verification. Please contact Playbook support."); setPending(false); return; }
@@ -77,9 +115,14 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
       });
       setPending(false);
     }
-    void load();
-    return () => { active = false; };
-  }, [router]);
+    void load().catch(failedRead).finally(() => window.clearTimeout(deadline));
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+      window.clearTimeout(deadline);
+      activeSave.current = null;
+    };
+  }, [router, loadAttempt]);
 
   const steps = useMemo(() => role ? getOnboardingSteps(role) : [], [role]);
   const visibleSteps = useMemo(() => {
@@ -90,14 +133,43 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
   const fields = useMemo(() => getRoleEditableFields(visibleSteps), [visibleSteps]);
 
   const update = (key: string, value: OnboardingValue) => {
+    editGeneration.current += 1;
+    setNotice("");
     setDirty(true);
     setAnswers(previous => ({ ...previous, [key]: value }));
   };
 
   async function save() {
-    if (!profile || !role || saving) return;
+    if (!profile || !role || saving || activeSave.current) return;
+    const attempt = Symbol();
+    activeSave.current = attempt;
+    const generation = editGeneration.current;
     setSaving(true);
     setNotice("");
+    const timeout = window.setTimeout(() => {
+      if (activeSave.current !== attempt) return;
+      activeSave.current = null;
+      setSaving(false);
+      setDirty(true);
+      setNotice("This save is taking too long to confirm. Retry the same changes or reload to check your profile.");
+    }, PROFILE_TIMEOUT_MS);
+    try {
+      await saveAndVerify(profile, attempt, generation);
+    } catch {
+      if (activeSave.current === attempt) {
+        setDirty(true);
+        setNotice("We couldn't confirm your save. Retry the same changes or reload to check your profile.");
+      }
+    } finally {
+      window.clearTimeout(timeout);
+      if (activeSave.current === attempt) {
+        activeSave.current = null;
+        setSaving(false);
+      }
+    }
+  }
+
+  async function saveAndVerify(profile: SavedProfile, attempt: symbol, generation: number) {
     const firstName = String(answers.first_name ?? "").trim();
     const lastName = String(answers.last_name ?? "").trim();
     const fullName = [firstName, lastName].filter(Boolean).join(" ") || String(answers.full_name ?? "").trim();
@@ -139,25 +211,25 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
     });
     const { data: latest, error: freshnessError } = await supabase.from("profiles")
       .select("onboarding_data").eq("id", profile.id).maybeSingle();
+    if (activeSave.current !== attempt) return;
     if (freshnessError || !latest) {
-      setSaving(false);
       setNotice("Unable to check for newer changes. Please reload before saving.");
       return;
     }
     if (!edit.retry && stableProfileSnapshot(latest.onboarding_data) !== stableProfileSnapshot(profile.onboarding_data)) {
-      setSaving(false);
       setNotice("Your profile was updated elsewhere. Reload to review those changes before saving.");
       return;
     }
     // Never update role, verification, consent, or authorization from this editor.
     pendingEdit.current = edit.pending;
     const { data, error } = await edit.submit();
-    if (error || !data) { setSaving(false); setNotice(error?.message ?? "Changes could not be saved. Please try again."); return; }
+    if (activeSave.current !== attempt) return;
+    if (error || !data) { setNotice(error?.message ?? "Changes could not be saved. Please try again."); return; }
     // A successful UPDATE request alone does not certify durable persistence.
     // Read the owner-scoped row back before showing the green saved message.
     const { data: persisted, error: verifyError } = await supabase.from("profiles")
       .select("onboarding_data,editor_revision,first_name,last_name,full_name").eq("id", profile.id).maybeSingle();
-    setSaving(false);
+    if (activeSave.current !== attempt) return;
     if (verifyError || !persisted || persisted.editor_revision !== data.revision ||
         stableProfileSnapshot(persisted.onboarding_data) !== stableProfileSnapshot(updatedAnswers) ||
         (persisted.first_name ?? "") !== firstName ||
@@ -166,14 +238,28 @@ export function RoleProfileEditor({ mode = "standard" }: { mode?: "standard" | "
       return;
     }
     pendingEdit.current = null;
+    // Move the concurrency baseline forward without replacing newer input.
+    setProfile(previous => previous ? { ...previous, editor_revision: data.revision, onboarding_data: updatedAnswers } : previous);
+    if (generation !== editGeneration.current) {
+      setNotice("Earlier changes saved. Save again to keep your newer changes.");
+      return;
+    }
     setAnswers(updatedAnswers);
     setDirty(false);
-    setProfile(previous => previous ? { ...previous, editor_revision: data.revision, onboarding_data: updatedAnswers } : previous);
     setNotice("Saved and verified. Your answers were read back from your private Playbook profile.");
   }
 
   if (pending) return <main style={shell} role="status">Loading your profile…</main>;
-  if (!profile || !role) return <main style={shell} role="alert">{notice || "Profile unavailable."}</main>;
+  if (!profile || !role) return <main style={shell}>
+    <div style={{ ...inputStyle, maxWidth: 480, margin: "0 auto" }}>
+      <p role="alert">{notice || "Profile unavailable."}</p>
+      <button type="button" style={{ ...inputStyle, minHeight: 44 }} onClick={() => {
+        setNotice("");
+        setPending(true);
+        setLoadAttempt(previous => previous + 1);
+      }}>Try again</button>
+    </div>
+  </main>;
 
   return <main style={shell}>
     <div style={{ maxWidth: 980, margin: "0 auto" }}>

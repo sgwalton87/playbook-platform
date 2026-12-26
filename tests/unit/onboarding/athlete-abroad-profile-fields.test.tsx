@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { RoleProfileEditor } from "@/components/profile/RoleProfileEditor";
 const { from, router } = vi.hoisted(() => ({ from: vi.fn(), router: { replace: vi.fn(), push: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/supabaseClient", () => ({ supabase: { from, auth: { getUser: async () => ({ data: { user: { id: "fixture-owner" } } }) } } }));
+vi.mock("@/lib/supabaseClient", () => ({ supabase: { from, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }), getUser: async () => ({ data: { user: { id: "fixture-owner" } } }) } } }));
 let role = "athlete-abroad";
 beforeEach(() => {
   vi.clearAllMocks();

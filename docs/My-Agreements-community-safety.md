@@ -1,12 +1,24 @@
 # My Agreements in the role profile
 
-Playbook Engineering and the Consent owner maintain this feature. Updated December 24, 2026.
+Playbook Engineering and the Consent owner maintain this feature. Updated December 25, 2026.
 
 ## Scope
 
 The [profile editor](../components/profile/RoleProfileEditor.tsx) offers [My Agreements](../components/profile/MyAgreements.tsx) for the existing community safety agreement. The member opens the panel to check the current version, decision, date and receipt. Editing profile answers closes access until a verified save or reload. A pending review never displays an old receipt as current.
 
 A member can accept after checking the agreement, decline a new version or explicitly confirm withdrawal of a prior acceptance. Withdrawal records a decline. It does not revoke shared links. The [existing function](../supabase/migrations/20261224001500_onboarding_safety_choice.sql) checks the active owner, pathway, version and previous receipt. The client reads back the result before displaying it. A failed check prompts a fresh read without automatically replaying any decision.
+
+## Saving a profile before reviewing an agreement
+
+The [role page](../app/profile/role/page.tsx) and [athlete page](../app/profile/athlete/page.tsx) share the profile editor. A verified save advances the stored revision. Changes typed during that save remain visible and unsaved. On the role page, My Agreements stays locked until those changes are verified too.
+
+A stalled load offers a fresh identity and profile read after two minutes. A save that cannot be confirmed leaves edits available for an explicit retry. Identical retries keep the request key after submission. A timeout does not cancel a write already sent to the server. Leaving the editor or changing accounts stops any outstanding freshness check from initiating a write. Sign-out or account replacement clears private inputs and hides agreements. A token refresh for the same account preserves the draft.
+
+## Local evidence on December 25
+
+The isolated source subset reproduced five failed save checks, three failed load checks and four failed account-change checks before the corresponding fixes. The final run passed 77 tests in seven files using `npm test -- tests/unit/profile tests/unit/onboarding --maxWorkers=1` on that subset. The [route checks](../tests/unit/profile/my-agreements.test.tsx) include the Scholar school and Scholar-Athlete team edit races. The [athlete field checks](../tests/unit/onboarding/athlete-abroad-profile-fields.test.tsx) cover the two editor modes. The disposable PostgreSQL cases include [retry handling](../tests/unit/onboarding/profile-command.test.ts) and [loss of edit access](../tests/unit/onboarding/role-editor-access-loss.test.ts).
+
+TypeScript and the diff check passed. Lint reported one existing image warning in BrandPartnerLogoControl. The earlier build stopped on a cached Next.js 16.4.2 security warning. The repository specifies 16.4.6. Full locked build, browser, connected account switching and independent review remain outstanding.
 
 ## Verification limits
 

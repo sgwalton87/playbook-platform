@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import AthletePage from "@/app/profile/athlete/page";
 import RolePage from "@/app/profile/role/page";
 import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import { COMMUNITY_POLICY_VERSION } from "@/lib/trust/communityStandards";
 
 const api = vi.hoisted(() => ({
-  rpc: vi.fn(), single: vi.fn(), authChange: vi.fn(), unsubscribe: vi.fn(),
+  getUser: vi.fn(), rpc: vi.fn(), single: vi.fn(), maybeSingle: vi.fn(),
+  listeners: new Set<(event: string, session: { user: { id: string } } | null) => void>(),
   router: { replace: vi.fn(), push: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => api.router }));
@@ -14,13 +16,13 @@ vi.mock("@/components/profile/BrandPartnerLogoControl", () => ({ default: () => 
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
     auth: {
-      getUser: async () => ({ data: { user: { id: "fixture" } } }),
-      onAuthStateChange: (listener: typeof api.authChange) => {
-        api.authChange = listener;
-        return { data: { subscription: { unsubscribe: api.unsubscribe } } };
+      getUser: api.getUser,
+      onAuthStateChange: (listener: (event: string, session: { user: { id: string } } | null) => void) => {
+        api.listeners.add(listener);
+        return { data: { subscription: { unsubscribe: () => api.listeners.delete(listener) } } };
       },
     },
-    from: () => ({ select: () => ({ eq: () => ({ single: api.single }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ single: api.single, maybeSingle: api.maybeSingle }) }) }),
     rpc: api.rpc,
   },
 }));
@@ -31,6 +33,7 @@ const result = (changes: Record<string, unknown> = {}) => ({ data: {
   at: "2026-12-24T10:00:00Z", receipt, ...changes,
 }, error: null });
 function setup(role = "scholar", id = "fixture") {
+  api.getUser.mockResolvedValue({ data: { user: { id: "fixture" } } });
   api.single.mockResolvedValue({ data: { id, role, onboarding_data: { community_safety_agreed: true } } });
   api.rpc.mockResolvedValue(result({ role }));
 }
@@ -114,10 +117,11 @@ it("drops a pending response after sign-out", async () => {
   let finish!: (data: ReturnType<typeof result>) => void;
   api.rpc.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   await open();
-  act(() => api.authChange("SIGNED_OUT", null));
+  act(() => api.listeners.forEach(listener => listener("SIGNED_OUT", null)));
   await act(async () => finish(result()));
   expect(screen.queryByText(receipt)).toBeNull();
-  expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "My Agreements" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
 it("clears an open receipt when profile details change", async () => {
@@ -207,4 +211,177 @@ it("offers a fresh read after opening a hidden page without fetching in the back
     expect(await screen.findByText(receipt)).toBeTruthy();
     expect(api.rpc.mock.calls.map(([,args])=>args.choice)).toEqual(["read"]);
   } finally { hidden.mockRestore(); }
+});
+
+const baseline = { data: { onboarding_data: { community_safety_agreed: true } } };
+const saveButton = () => screen.getByRole("button", { name: "Save & verify now" });
+const agreements = () => screen.getByRole("button", { name: "My Agreements" });
+const school = () => document.getElementById("school") as HTMLInputElement;
+const changeSchool = (value: string) => fireEvent.change(school(), { target: { value } });
+async function editSchool() {
+  render(<RolePage />);
+  await screen.findByRole("button", { name: "My Agreements" });
+  changeSchool("First fixture school");
+}
+function verified(index: number, revision: string) {
+  return { data: { ...api.rpc.mock.calls[index][1].patch, editor_revision: revision, id: "fixture" } };
+}
+
+it("keeps edits typed during verification and uses the confirmed revision for the next save", async () => {
+  const late = Promise.withResolvers<unknown>();
+  api.maybeSingle.mockResolvedValueOnce(baseline).mockReturnValueOnce(late.promise);
+  api.rpc.mockResolvedValueOnce({ data: { saved: true, revision: "rev1" } })
+    .mockResolvedValueOnce({ data: { saved: true, revision: "rev2" } });
+  await editSchool();
+  await act(async () => { fireEvent.click(saveButton()); });
+  expect(api.maybeSingle).toHaveBeenCalledTimes(2);
+  changeSchool("Second fixture school");
+  const first = verified(0, "rev1");
+  await act(async () => late.resolve(first));
+  expect(school().value).toBe("Second fixture school");
+  expect(agreements()).toHaveProperty("disabled", true);
+  expect(screen.getByText(/Earlier changes saved/)).toBeTruthy();
+  api.maybeSingle.mockResolvedValueOnce(first).mockImplementationOnce(async () => verified(1, "rev2"));
+  await act(async () => { fireEvent.click(saveButton()); });
+  expect(api.rpc.mock.calls[1]).toEqual(["confirm_profile_changes", expect.objectContaining({
+    expected_revision: "rev1", patch: expect.objectContaining({ school: "Second fixture school" }),
+  })]);
+  expect(agreements()).toHaveProperty("disabled", false);
+  changeSchool("Third fixture school");
+  expect(screen.queryByText(/Saved and verified/)).toBeNull();
+  expect(agreements()).toHaveProperty("disabled", true);
+});
+
+it.each(["freshness", "write", "readback"])("keeps a timed-out %s from completing a save later", async stage => {
+  const late = Promise.withResolvers<unknown>();
+  const saved = { data: { saved: true, revision: "rev1" } };
+  api.maybeSingle.mockResolvedValue(baseline);
+  if (stage === "freshness") api.maybeSingle.mockReturnValueOnce(late.promise);
+  if (stage === "readback") api.maybeSingle.mockResolvedValueOnce(baseline).mockReturnValueOnce(late.promise);
+  api.rpc.mockResolvedValue(saved);
+  if (stage === "write") api.rpc.mockReturnValueOnce(late.promise);
+  await editSchool();
+  vi.useFakeTimers();
+  try {
+    await act(async () => { fireEvent.click(saveButton()); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
+    expect(saveButton()).toHaveProperty("disabled", false);
+    expect(agreements()).toHaveProperty("disabled", true);
+    expect(school().value).toBe("First fixture school");
+    expect(api.rpc).toHaveBeenCalledTimes(stage === "freshness" ? 0 : 1);
+    const count = stage === "freshness" ? 0 : 1;
+    api.maybeSingle.mockResolvedValueOnce(baseline).mockImplementationOnce(async () => verified(count, "rev1"));
+    await act(async () => { fireEvent.click(saveButton()); });
+    expect(agreements()).toHaveProperty("disabled", false);
+    if (count) expect(api.rpc.mock.calls[1][1].retry_key).toBe(api.rpc.mock.calls[0][1].retry_key);
+    changeSchool("Later fixture school");
+    await act(async () => late.resolve(stage === "freshness" ? baseline : stage === "write" ? saved : verified(0, "rev1")));
+    expect(api.maybeSingle).toHaveBeenCalledTimes(stage === "readback" ? 4 : 3);
+    expect(api.rpc).toHaveBeenCalledTimes(count + 1);
+    expect(agreements()).toHaveProperty("disabled", true);
+    expect(school().value).toBe("Later fixture school");
+  } finally { vi.useRealTimers(); }
+});
+
+it("does not submit an edit after leaving the profile during the freshness check", async () => {
+  const late = Promise.withResolvers<unknown>();
+  api.maybeSingle.mockReturnValueOnce(late.promise);
+  await editSchool();
+  fireEvent.click(saveButton());
+  cleanup();
+  await act(async () => late.resolve(baseline));
+  expect(api.rpc).not.toHaveBeenCalled();
+});
+
+it.each(["authentication", "profile"])("recovers a stalled %s read and ignores its late response", async stage => {
+  const late = Promise.withResolvers<unknown>();
+  if (stage === "authentication") api.getUser.mockReturnValueOnce(late.promise);
+  else api.single.mockReturnValueOnce(late.promise);
+  vi.useFakeTimers();
+  try {
+    await act(async () => { render(<RolePage />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
+    expect(screen.queryByRole("button", { name: "My Agreements" })).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+    changeSchool("Recovered fixture school");
+    await act(async () => late.resolve(stage === "authentication"
+      ? { data: { user: null } }
+      : { data: { id: "fixture", role: "scholar", onboarding_data: { school: "Old fixture school" } } }));
+    expect(api.router.replace).not.toHaveBeenCalled();
+    expect(school().value).toBe("Recovered fixture school");
+    expect(agreements()).toHaveProperty("disabled", true);
+    expect(api.rpc).not.toHaveBeenCalled();
+    expect(api.getUser).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
+});
+
+it("offers a read-only retry after a profile read error", async () => {
+  api.single.mockResolvedValueOnce({ data: null, error: { message: "fixture internal error" } });
+  render(<RolePage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  await screen.findByRole("button", { name: "My Agreements" });
+  expect(api.getUser).toHaveBeenCalledTimes(2);
+  expect(api.rpc).not.toHaveBeenCalled();
+});
+
+it("keeps rejected reads private and allows an explicit retry", async () => {
+  api.getUser.mockRejectedValueOnce(new Error("private fixture error"));
+  render(<RolePage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  await screen.findByRole("button", { name: "My Agreements" });
+  api.maybeSingle.mockRejectedValueOnce(new Error("private fixture error"));
+  changeSchool("Private fixture school");
+  await act(async () => { fireEvent.click(saveButton()); });
+  expect(screen.queryByText(/private fixture error/)).toBeNull();
+  expect(agreements()).toHaveProperty("disabled", true);
+  expect(saveButton()).toHaveProperty("disabled", false);
+  expect(api.rpc).not.toHaveBeenCalled();
+});
+
+it.each(["SIGNED_OUT", "SIGNED_IN"])("clears private edits and stops a pending save on %s for a different session", async event => {
+  const late = Promise.withResolvers<unknown>();
+  api.maybeSingle.mockReturnValueOnce(late.promise);
+  await editSchool();
+  act(() => api.listeners.forEach(listener => listener("TOKEN_REFRESHED", { user: { id: "fixture" } })));
+  expect(school().value).toBe("First fixture school");
+  fireEvent.click(saveButton());
+  act(() => api.listeners.forEach(listener => listener(event, event === "SIGNED_OUT" ? null : { user: { id: "other" } })));
+  await act(async () => late.resolve(baseline));
+  expect(api.rpc).not.toHaveBeenCalled();
+  expect(screen.queryByDisplayValue("First fixture school")).toBeNull();
+  expect(screen.queryByRole("button", { name: "My Agreements" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  cleanup();
+  expect(api.listeners.size).toBe(0);
+});
+
+it("protects the athlete's newer team during save and clears it on account change", async () => {
+  setup("scholar-athlete");
+  const late = Promise.withResolvers<unknown>();
+  api.maybeSingle.mockResolvedValueOnce(baseline).mockReturnValueOnce(late.promise);
+  api.rpc.mockResolvedValueOnce({ data: { saved: true, revision: "rev1" } });
+  render(<AthletePage />);
+  const team = await screen.findByLabelText("Current team / club", { exact: true });
+  fireEvent.change(team, { target: { value: "First fixture team" } });
+  await act(async () => { fireEvent.click(saveButton()); });
+  fireEvent.change(team, { target: { value: "Second fixture team" } });
+  await act(async () => late.resolve(verified(0, "rev1")));
+  expect(screen.getByDisplayValue("Second fixture team")).toBeTruthy();
+  expect(saveButton()).toHaveProperty("disabled", false);
+  expect(screen.queryByRole("button", { name: "My Agreements" })).toBeNull();
+  act(() => api.listeners.forEach(listener => listener("SIGNED_IN", { user: { id: "other" } })));
+  expect(screen.queryByDisplayValue("Second fixture team")).toBeNull();
+  expect(api.rpc).toHaveBeenCalledTimes(1);
+});
+
+it("ignores a delayed profile read after the account changes", async () => {
+  const late = Promise.withResolvers<unknown>();
+  api.single.mockReturnValueOnce(late.promise);
+  await act(async () => { render(<RolePage />); });
+  expect(api.single).toHaveBeenCalledTimes(1);
+  act(() => api.listeners.forEach(listener => listener("SIGNED_IN", { user: { id: "other" } })));
+  await act(async () => late.resolve({ data: { id: "fixture", role: "scholar", onboarding_data: { school: "Former school" } } }));
+  expect(screen.queryByDisplayValue("Former school")).toBeNull();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(api.rpc).not.toHaveBeenCalled();
 });
