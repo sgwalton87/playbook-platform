@@ -3,6 +3,12 @@ import {afterEach,expect,it,vi} from "vitest";
 import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
 import Page from "@/app/record/issuer/page";
 
+vi.mock("@/lib/supabaseClient",()=>({supabase:{auth:{
+  onAuthStateChange(callback:(event:string,session:{user:{id:string}})=>void){
+    callback("INITIAL_SESSION",{user:{id:"issuer"}});
+    return {data:{subscription:{unsubscribe:vi.fn()}}};
+  },
+}}}));
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals()});
 const now=Date.parse("2030-01-01T00:00:00Z");
 const item=(ms:number,issued=false)=>({id:String(ms),title:"Evidence "+ms,achievement:"Music",issued,

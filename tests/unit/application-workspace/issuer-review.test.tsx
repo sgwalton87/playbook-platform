@@ -5,6 +5,12 @@ import Page from "@/app/record/issuer/page";
 import {GET,POST} from "@/app/api/record/issuer/route";
 const session=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/supabase/server",()=>({requireUser:session}));
+vi.mock("@/lib/supabaseClient",()=>({supabase:{auth:{
+  onAuthStateChange(callback:(event:string,session:{user:{id:string}})=>void){
+    callback("INITIAL_SESSION",{user:{id:"issuer"}});
+    return {data:{subscription:{unsubscribe:vi.fn()}}};
+  },
+}}}));
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 const id=crypto.randomUUID();
 const endpoint="https://example.org/api/record/issuer";
@@ -77,12 +83,12 @@ it("rejects a text acknowledgment without resending the decision",async()=>{
   expect(read.mock.calls.filter(([,init])=>init.method==="POST")).toHaveLength(1);
 });
 
-it("does not show a previous account's delayed receipt after refocus",async()=>{
+it("does not show a superseded decision receipt after refocus",async()=>{
   let release!: (response:Response)=>void;
   const pending=new Promise<Response>(resolve=>{release=resolve;});
   const read=vi.fn().mockImplementation(async (_path,init)=>{
     if(init.method==="POST")return pending;
-    return Response.json({owner:"second",items:[]});
+    return Response.json({owner:"issuer",items:[]});
   }).mockResolvedValueOnce(Response.json(pendingQueue));
   vi.stubGlobal("fetch",read);
   render(<Page/>);

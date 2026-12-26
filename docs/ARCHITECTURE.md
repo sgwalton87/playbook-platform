@@ -575,3 +575,11 @@ Records Engineering owns [the issuer API](../app/api/record/issuer/route.ts) and
 On 12ac236e all six [handler cases](../tests/unit/application-workspace/issuer-access.test.ts) and the extended database case failed. The first repair passed 13 handler and UI checks but a SQL delimiter error prevented loading the migration. After correction the [PGlite case](../tests/unit/application-workspace/record-evidence-authority.test.ts) passed. Local total 14 distinct checks. Auth and transport were simulated. Lint, isolated types and diff passed. The prior full build stop remains. No shared schema, hosted or release claim.
 
 Local SHA-256 logs · original `28449a2dcd9f06d5c43010112a759239311626427a4d4bc0201b15697225c2a6` · intermediate `246d3e28a23a7d0a41702f89fa42b76eeb0b33fe89c9e724e4cb7c67709567b4` · database correction `246b131e40c52a1600bdd027794c4bc670b8e62b5beb4c0936d49d024c3025a2`.
+
+## Issuer decision screen · December 26, 2026
+
+Records Engineering maintains the [issuer screen](../app/record/issuer/page.tsx). The visible queue is scoped to the current signed-in identity. Switching accounts, hiding the page or leaving it removes the form and discards prior responses. Same-account token rotation retains the open review. The screen refuses mismatched owners, duplicate scope IDs and invalid decision types before showing any assignments.
+
+On 786db69d six of seven initial [session tests](../tests/unit/application-workspace/issuer-session.test.tsx) failed. After repair, 17 local cases passed across session, expiry and review suites. One added delayed decision case passed separately. Seven review cases overlap the preceding API checks. These are jsdom tests with simulated sessions and requests. Targeted lint, isolated types and diff checks passed. No connected or device claim.
+
+Local SHA-256 logs · initial `d4e904527265e7ca9fb7a7e8a29fde979b4a0b6d2c2b265a269bdd37b5edc42f` · repaired `90f445f2dceda1e27b293cd1f2ab512c8d626082d3717950b2780bd622935883` · delayed decision `a0eeaaac9a0337585811d228053952cdcd992ec80d46d0fd6b6b9e773b1c646f`.
