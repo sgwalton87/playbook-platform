@@ -72,3 +72,33 @@ rechecks identities, row digests and both owners' access without an owner filter
 Scope is limited to the learning schema through its badge policy, the visibility
 migration and the résumé view. Auth, profiles, reward inputs and store dependencies
 are stand-ins. This provides no hosted, full database or production certification.
+
+## T03 source-connection parity diagnostic · December 24, 2026
+
+The corrected hosted fresh [run 51702457639](https://github.com/sgwalton87/playbook-platform/actions/runs/51702457639/job/159826883728) passed the 14 previously failing permission checks but exited during an unlabelled restore guard. The observed provider tag is 17.12.0.012. Its [initialization defaults](https://github.com/supabase/postgres/blob/17.12.0.012/migrations/db/init-scripts/00000000000003-post-setup.sql) differ for postgres and supabase_admin. [SET ROLE](https://www.postgresql.org/docs/17/sql-set-role.html) retains the session login settings. Thus the same effective role can deparse an identical foreign-key constraint differently by schema visibility. This exact class of mismatch reproduced in both native paths using those role defaults, not the actual Docker image.
+
+The snapshot now explicitly uses deterministic connection-local formatting; it retains the complete existing data, policy, column, grant, RLS and constraint projection. The administrative source-binding check and all restore isolation requirements are unchanged. A fixed named guard label identifies failure without printing a database URL or digest. Review the candidate before launching even one hosted fresh run; if any guard fails, stop rather than rerun or start legacy.
+
+Reproduce offline with the PostgreSQL 17 toolchain and pg_cron extension:
+```bash
+bash scripts/qa/launch/isolated/t03-native-rehearsal.sh fresh
+bash scripts/qa/launch/isolated/t03-native-rehearsal.sh legacy
+bash scripts/qa/launch/isolated/t03-hosted-guard-negative.sh
+node scripts/qa/launch/isolated/record-relationship-hosted-local-check.mjs
+(cd scripts/qa/launch && python3 -B -m unittest test_ci test_db_pair test_record_restore_pair)
+```
+The guard test uses mocks only; the native rehearsal uses fictional provider schema and no externally supplied database. It proves the source-connection formatting correction and separate native recovery, not exact hosted runtime behavior, hosted acceptance, managed Auth, or launch. See [source-pinned local evidence](t03-source-connection-parity-evidence.json). Keep T03 HOLD pending fresh and legacy hosted receipts and independent verdict.
+
+## T03 runner port conflict isolation · December 25, 2026
+
+The qualified fresh [run 51862935964](https://github.com/sgwalton87/playbook-platform/actions/runs/51862935964/job/160341906071) was the correct first attempt by sgwalton87 after independent review 6510904279, but **Start isolated local Supabase** failed because the Mailpit/Inbucket host POP3 port 54326 was already bound. Registry throttling also occurred during pulls, but those pulls retried; the terminal error was the host port bind. Replay, permission certification, historical seed/restore did not execute. Stop isolated local Supabase succeeded. The earlier technical PASS run 51857705071 remains excluded because the independent reviewer dispatched it. Neither provides qualifying fresh recovery evidence.
+
+The database-certification job now explicitly allocates six auxiliary ports outside the runner's ephemeral range in its disposable checkout, reserving wildcard socket probes until the complete config is prepared. The DB port remains 54322, preserving the strict localhost database/container binding guard. If that pinned port or auxiliary allocation is unavailable, fail closed without stopping another service. Tracked supabase/config.toml and the profile-recovery workflow are unchanged; API, auth, Studio and mail services are not disabled. A port could still be reserved by another process after probes close; the actual hosted candidate must pass. No new SQL or policy change.
+
+The T03 receipt checker normalizes only the new exact startup block back to the preserved T02 workflow; it additionally requires a unique actual auxiliary-port assignment log, six distinct non-ephemeral ports and the pinned DB port. All 71 required steps (four legacy-only skips on fresh) and recovery/ACL/cleanup guards remain mandatory. Existing T02 receipt code/pins unchanged. An independent review must explicitly cover the new workflow hash and candidate before a fresh/legacy pair; no old-run replay or diagnostic credit.
+
+Offline validation: `(cd scripts/qa/launch && python3 -B -m unittest test_ci test_db_pair test_record_restore_pair test_database_certification_ports)` — 80 tests passed. The real socket fixture occupies old POP3 and an initial candidate port; all six corrected auxiliary ports bind, the pinned DB is unchanged, and a blocked DB/exhausted pool/invalid config leaves the file unchanged. The workflow startup block was also exercised with a mock Supabase command. The official [Supabase CLI v3.8.0 Mailpit spec](https://github.com/supabase/cli/blob/v3.8.0/apps/cli/src/commands/start/services/mailpit.service.ts) was run offline on the original and corrected local configs, proving the requested host POP3 mapping changes while container target and SMTP/web endpoints stay present. It is the latest release observed, not a confirmed exact installed runner CLI version. This is not a Docker launch, actual GitHub runner evidence, managed Auth or production readiness. See [source-pinned evidence](t03-ci-port-isolation-evidence.json).
+
+### T04 integrated replay · 2026-12-26
+
+Database Engineering. The [workflow](../../../.github/workflows/database-certification.yml) and strict collector on qa/t04-integrated-dec26 stage seven additional December 26 migrations after the six later upgrades. Apply these in version order after historical functions exist to avoid an earlier replay overwriting newer authority definitions. Preserve all eight divergent SQL files byte-for-byte. Historical collection stays at 6ff3d813 on dot/t03-recovery-dec24. Its approval does not authorize this branch. Obtain a new decision bound to branch, SHA and workflow digest before dispatching fresh and legacy restore checks.

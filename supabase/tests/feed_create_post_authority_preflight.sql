@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir feed_public_authority_fixture.sql
 
 do $$
 declare
@@ -25,20 +26,26 @@ begin
 
   select count(*) into insert_policy_count
   from pg_policies
-  where schemaname='public' and tablename='feed_posts' and cmd='INSERT';
+  where schemaname='public' and tablename='feed_posts' and cmd='INSERT' and permissive='PERMISSIVE';
   if insert_policy_count<>1 then
     raise exception 'feed_posts must expose exactly one INSERT policy; got %.', insert_policy_count;
   end if;
 
   select roles,with_check into policy_roles,policy_check
   from pg_policies
-  where schemaname='public' and tablename='feed_posts' and cmd='INSERT'
+  where schemaname='public' and tablename='feed_posts' and cmd='INSERT' and permissive='PERMISSIVE'
   limit 1;
   if policy_roles <> array['authenticated'::name] then
     raise exception 'feed_posts INSERT policy must be authenticated-only.';
   end if;
   if policy_check !~ 'auth.uid' or policy_check !~ 'user_id' then
     raise exception 'feed_posts INSERT policy must bind ownership to auth.uid().';
+  end if;
+
+  if (select count(*) from pg_policies where schemaname='public' and tablename='feed_posts' and cmd='INSERT') <> 3
+    or not exists(select 1 from pg_policies where schemaname='public' and tablename='feed_posts' and policyname='feed_posts_require_writer_session' and cmd='INSERT' and permissive='RESTRICTIVE' and roles='{authenticated}' and with_check ilike '%feed_writer_active%')
+    or not exists(select 1 from pg_policies where schemaname='public' and tablename='feed_posts' and policyname='feed_story_explicit_audience' and cmd='INSERT' and permissive='RESTRICTIVE' and roles='{authenticated}' and with_check ilike '%can_publish_feed_publicly%') then
+      raise exception 'Expected exactly one base INSERT grant and two restrictive writer/audience guards';
   end if;
 
   select count(*) into select_policy_count
@@ -106,8 +113,12 @@ values
   ('00000000-0000-0000-0000-00000000f302','feed-create-other','Feed Create Other','private')
 on conflict(id) do update set username=excluded.username,full_name=excluded.full_name;
 
+select pg_temp.prepare_verified_feed_actor('00000000-0000-0000-0000-00000000f302');
+select pg_temp.prepare_verified_feed_actor('00000000-0000-0000-0000-00000000f301');
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000f301',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','00000000-0000-0000-0000-00000000f301','role','authenticated','session_id',md5('00000000-0000-0000-0000-00000000f301')::uuid)::text,true);
 
 insert into public.feed_posts(user_id,post_type,body,visibility)
 values ('00000000-0000-0000-0000-00000000f301','community','Create Post authority preflight','public');
@@ -124,5 +135,67 @@ begin
 end;
 $$;
 
+reset role;
+-- Missing verified-public authority, minor, expired and withdrawn decisions must
+-- each fail at the database boundary even when the member/session is active.
+do $$
+declare other_id uuid := '00000000-0000-0000-0000-00000000f302';
+begin
+  update private.feed_public_authority set age_band='minor' where actor=other_id;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000f302',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','00000000-0000-0000-0000-00000000f302','role','authenticated','session_id',md5('00000000-0000-0000-0000-00000000f302')::uuid)::text,true);
+do $$ begin
+  if public.can_publish_feed_publicly() then raise exception 'Minor gained public publishing authority'; end if;
+  begin
+    insert into public.feed_posts(user_id,post_type,body,visibility) values(auth.uid(),'community','Minor public','public');
+    raise exception 'Minor public insert was permitted';
+  exception when insufficient_privilege then null;
+  end;
+  insert into public.feed_posts(user_id,post_type,body,visibility) values(auth.uid(),'community','Permitted private story','private');
+end $$;
+reset role;
+update private.feed_public_authority set age_band='adult',public_scope_verified_at=statement_timestamp()+interval '1 hour'
+where actor='00000000-0000-0000-0000-00000000f302';
+set local role authenticated;
+do $$ begin
+  if public.can_publish_feed_publicly() then raise exception 'Future verification gained current public authority'; end if;
+  begin
+    insert into public.feed_posts(user_id,post_type,body,visibility) values(auth.uid(),'community','Unverified public','public');
+    raise exception 'Unverified public insert permitted';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+update private.feed_public_authority set public_scope_verified_at=statement_timestamp()-interval '1 hour',
+valid_until=statement_timestamp()-interval '1 second' where actor='00000000-0000-0000-0000-00000000f302';
+set local role authenticated;
+do $$ begin
+  if public.can_publish_feed_publicly() then raise exception 'Expired consent gained public authority'; end if;
+end $$;
+reset role;
+update private.feed_public_authority set valid_until=statement_timestamp()+interval '1 hour',revoked_at=statement_timestamp()
+where actor='00000000-0000-0000-0000-00000000f302';
+set local role authenticated;
+do $$ begin
+  if public.can_publish_feed_publicly() then raise exception 'Revoked consent gained public authority'; end if;
+end $$;
+reset role;
+delete from private.feed_public_authority where actor='00000000-0000-0000-0000-00000000f302';
+set local role authenticated;
+do $$ begin
+  if public.can_publish_feed_publicly() then raise exception 'No decision gained public authority'; end if;
+end $$;
+reset role;
+delete from auth.sessions where user_id='00000000-0000-0000-0000-00000000f302';
+set local role authenticated;
+do $$ begin
+  begin
+    insert into public.feed_posts(user_id,post_type,body,visibility) values(auth.uid(),'community','Revoked session','private');
+    raise exception 'Revoked-session private insert permitted';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
 reset role;
 rollback;

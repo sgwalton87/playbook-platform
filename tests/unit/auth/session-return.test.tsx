@@ -157,3 +157,25 @@ it("does not let a previous check expose a page restored twice from history", as
   expect(screen.getByRole("button")).toBeTruthy();
   expect(fixture.getUser).toHaveBeenCalledTimes(3);
 });
+
+it("offers a safe retry when verification stalls and ignores late success", async () => {
+  localStorage.setItem(key, String(Date.now()));
+  let finish!: (result: object) => void;
+  fixture.getUser.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { render(<SessionGuard><Workspace /></SessionGuard>); });
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  expect(screen.getByRole("button", { name: "Reload to retry" })).toBeTruthy();
+  await act(async () => finish({ data: { user: { id: "fixture" } } }));
+  expect(fixture.privateRead).not.toHaveBeenCalled();
+  expect(fixture.signOut).not.toHaveBeenCalled();
+});
+
+it("keeps a stalled sign-out locked without extending the expired clock", async () => {
+  const expired = localStorage.getItem(key);
+  await act(async () => { render(<SessionGuard><Workspace /></SessionGuard>); });
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  expect(screen.getByRole("button", { name: "Reload to retry" })).toBeTruthy();
+  expect(localStorage.getItem(key)).toBe(expired);
+  expect(fixture.signOut).toHaveBeenCalledTimes(1);
+  expect(fixture.privateRead).not.toHaveBeenCalled();
+});

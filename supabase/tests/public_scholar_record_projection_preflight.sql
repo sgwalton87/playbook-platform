@@ -57,7 +57,7 @@ where n.nspname='private'
 DO $$ BEGIN RAISE EXCEPTION 'Certification assertion failed; see diagnostic above.'; END $$;
  \endif
 
-select count(*)=4 and bool_and(p.oid in ('private.get_public_scholar_profile(text)'::regprocedure,'private.get_public_scholar_identities(uuid[])'::regprocedure,'private.get_public_member_identities(uuid[])'::regprocedure,'private.resolve_portfolio_share(text)'::regprocedure)) as anon_private_execute_total
+select count(*)=5 and bool_and(p.oid in ('private.get_public_scholar_profile(text)'::regprocedure,'private.get_public_scholar_identities(uuid[])'::regprocedure,'private.get_public_member_identities(uuid[])'::regprocedure,'private.resolve_portfolio_share(text)'::regprocedure,'private.feed_public_binding_current(uuid,uuid)'::regprocedure)) as anon_private_execute_total
 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
 where n.nspname='private' and has_function_privilege('anon',p.oid,'EXECUTE') \gset
 \if :anon_private_execute_total \else \echo 'anonymous gained EXECUTE on an unrelated private function'

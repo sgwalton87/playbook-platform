@@ -1,0 +1,29 @@
+{
+  "gate": "HOLD",
+  "checks": 56,
+  "scope": "local actual SQL Record/context restore; auth profiles and feed stubs",
+  "inputFingerprints": {
+    "20260701_playbook_graph": "0b1e30a3b1172f4a0f24b6a6922dd3fe0c4741850118675ddce417df2fba9c96",
+    "202608160022_application_workspace_authority_hardening": "38479915fb9f49dba74ba91121d2bc48f751258547f97066801942b7dac563c6",
+    "20260704_support_relationships": "152b28d2d351ddee3dedbc4d98957f76d26389ed593573c2947e86b3cd8ecd25",
+    "20261118184544_restore_authenticated_learner_policy_helper_execute": "34f2a0e71f2698192508004284cfa4e4228a9409a4045b66608b0847711e43ca",
+    "202608160014_support_relationship_revocation": "2458841b6c376e7ff094eef7ec51c120b163faf695f2b1e0ea5be42851f60b38",
+    "202608160039_active_support_scholar_context": "30c49ebfca027751d165fe65ff3de0814125e6f291e6d5c308ed34952948326d",
+    "202608160053_active_support_scholar_context_definer_surface_hardening": "b674879a31f6094bd56e7563f323ff188cd38fcb2dbcec4b2b23220e7eded076",
+    "20261021032706_support_relationship_revocation_command": "a10ac63fd31b8bc1ee6ff1dd0246760f6a332bb09069203f5087c874d1c80dc5",
+    "20261214080000_record_summary_command": "9432b6ce2880f821fe72005e24ad84b00e813be8b3de7a11284861f962e03573",
+    "20261217015500_private_feed_session_revocation": "7cd3c58b277e2e1218a23d998d6050b53567636ed97d9b53de486587ee6b70e1",
+    "20261217012000_support_context_invalidations": "02c257e2f1cb1d78a8c66c4c033e65d78a4a8733ddd064c4e3f2ebc878e00e6f",
+    "20261223170500_record_session_boundary": "0747ac12e7525a6e19b123c4e8b2f877b05fad41c6f8fa6d125acd38eeda8ce5",
+    "20261223171000_record_summary_read": "c14e3e63c556412aca62c435d39714b8f2ae9f8a74ce4bac330b2abad997e47f"
+  },
+  "catalog": "baaebff8d384aeed6259a82f0d46a8ec57081fafba1c0a7ed33da48bde284786",
+  "restored": {
+    "public.playbook_records": "b0d6c4afe223bd90b2e47c31bd6e01ea3cbdf61f5f959c6ef15d9f6778a22b69",
+    "public.achievements": "e9402f17380f33236c0b13a815f19d124330e98fa36e91be23fe271b00ba5c68",
+    "public.support_relationships": "efeb5f5d5e020b97866999c7067192995a50375022cecbe30ce341c903dc534b",
+    "public.active_support_scholar_contexts": "29ef5834ff417c9af0387d373d89e886b93022dc6a74631ec24156cc0c41f9e9",
+    "public.support_context_invalidations": "fd8d1ef028cd836a14ef393b2ea67faf95973966a11524f9eac84629825fc9e1",
+    "private.record_summary_receipts": "77dc446839b2696100b9b63c973d9a5edcd82f5979d2a6b61224a3e96081bdf7"
+  }
+}

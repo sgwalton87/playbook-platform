@@ -1,0 +1,76 @@
+{
+  "scope": "T04 offline component and T03 integration only. No provider, hosted replay, production or acceptance.",
+  "parents": [
+    "abd0b717e9eaceed62a3b64373ed306d4bd745b5",
+    "6ff3d8132620cd2cb6ff3183bd203fc83c3442ae"
+  ],
+  "paths": [
+    202,
+    44
+  ],
+  "migration_impact": [
+    "T03",
+    "T04",
+    "T05",
+    "T06",
+    "T07",
+    "T08",
+    "T09",
+    "T10",
+    "T11",
+    "T12",
+    "T13",
+    "T14",
+    "T15",
+    "T16",
+    "T17",
+    "T18",
+    "T19",
+    "T20",
+    "T21",
+    "T22",
+    "T23",
+    "T24",
+    "T25",
+    "T26",
+    "T27",
+    "T28",
+    "T29",
+    "T30",
+    "T31",
+    "T32"
+  ],
+  "sha256": {
+    "components/auth/SessionGuard.tsx": "db2caf2eb6ae977c902753dedbeb510cf6c9a41fbb882eefd71ed02c48664c4c",
+    "tests/unit/auth/session-return.test.tsx": "86bd45e2b9ec6dc6d02f9aeb370b7192d2ae243f9ce75e4803bcc63c1a058c34",
+    "scripts/qa/launch/isolated/session-browser.mjs": "6725264e20d248fc1e4034e0ab8019ddde0a3ce0eab4e3124e9a4c5ddb354c13",
+    ".github/workflows/database-certification.yml": "8ba2b99026a1fad281758d25e8597d7a9656ba958fb476d49ee425f451705190",
+    "scripts/qa/launch/check_record_restore_pair.py": "fd4ff5daa012f709d615e8d0e3c6ad30e1bf2a2f216f7c8f9333abd3f63ebcb8",
+    "scripts/qa/launch/test_record_restore_pair.py": "7c73bd778df17bf5c45e246f8384ac9aadfb98b8e2b24e5924bbd9eee9c25276",
+    "vercel.json": "caeb466bb814e87865347a6f645ec3a2e50a38b448afe591b60fe13e986868f6",
+    "supabase/migrations/20261226021000_profile_selection_role_disambiguation.sql": "eb6a5a9b962af5fd4876d32212fe49950905bf45963d51d447ded2988f531ba7",
+    "supabase/migrations/20261226033000_explicit_invitation_decision.sql": "52cf5e0e36ec72a8e7a7b2cffa5738d049c3706bae67f3a3ee16a7285ddbff81",
+    "supabase/migrations/20261226051000_active_profile_edits.sql": "8254cc75d65d5643d9c98009a978a2d28f1506c5287ded804a24fbd3c2f6d579",
+    "supabase/migrations/20261226162000_active_record_issuer.sql": "69b449b35b7d343541d5c00e44f3a42ed18de4ecbf42fcfe9816e1834813b2ea",
+    "supabase/migrations/20261226162500_active_record_publication.sql": "8ebf7e409f20a290e26d9fea3dbb69ed1e313ea53da04b01629c2271ad010eb0",
+    "supabase/migrations/20261226164000_media_kit_owner_access.sql": "287f68d7f5f7bebd3027604d9da111a8cc4199d8d774d3e3c568b416dc685646",
+    "supabase/migrations/20261226191000_messaging_current_reader_consent.sql": "4d6d14ffc86af06d62b20cd912451c21866ae9e2bb0163682684be04b43acdf0",
+    "supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql": "45f19a799fc72e567adeaa007d8e392b641a062f1e3a9fbd7688bed8c73edb53"
+  },
+  "observations": [
+    "Two new stalled-call regressions failed before repair. 19 session-return cases passed after repair. jsdom navigation is unverified.",
+    "Chrome 150.0.7871.125, offline synthetic Auth and clock. First extended harness interrupted waiting on animation frames. Changed to bounded simulated clock advance.",
+    "PASS 320 px, stalled verification, two tabs, history recheck, warning, extension, expiry and failed sign-out lock",
+    "PASS 390 px, stalled verification, two tabs, history recheck, warning, extension, expiry and failed sign-out lock",
+    "PASS 1280 px, stalled verification, two tabs, history recheck, warning, extension, expiry and failed sign-out lock",
+    "Disposable migration staging and normalization matched 13 exact ordered late files. No SQL executed.",
+    "63/64 Python collector, database pair and port tests passed. Linux-only CI entrypoint failed reading /proc/sys/net/ipv4/ip_local_port_range on macOS."
+  ],
+  "logs": {
+    "red": "d2395800010de5977b61fc5fb98a41d42a1c77beff0099607add01889bc0b84d",
+    "green": "b6399b2ba0c2c5a8ee7cbbdbb2187912a62b1187d1c7e91ed9ca14cb26511585",
+    "chrome-stall": "2852d031eb39168127140b0cddcb5d819af3dab19895a2954c5ce35a2d485acd",
+    "chrome-fixed": "4b5bbd2b11a19c24171869ca6e50497ea101eec1fb6cdd288aa83d80078ca776",
+    "pair": "ef7895fa6025f7efbf04bcac044c3e0b7a86d335189d297b09fae5cde537d1a8"
+  }
+}

@@ -11,6 +11,10 @@ on:
       - "tests/unit/public-profile/**"
   workflow_dispatch:
     inputs:
+      historical_record_restore:
+        description: Verify synthetic historical Record and private relationship backup restore
+        type: boolean
+        default: false
       legacy_activities:
         description: Rehearse the December 20 legacy activity schema on disposable localhost
         type: boolean
@@ -87,10 +91,28 @@ jobs:
           mv supabase/migrations/20261222150100_activity_store_presence.sql "$RUNNER_TEMP/record-upgrade/"
           mv supabase/migrations/20261223170500_record_session_boundary.sql "$RUNNER_TEMP/record-upgrade/"
           mv supabase/migrations/20261223171000_record_summary_read.sql "$RUNNER_TEMP/record-upgrade/"
+          # Later Feed/consent migrations depend on these staged session, Record and block functions.
+          mkdir "$RUNNER_TEMP/late-upgrade"
+          mv supabase/migrations/20261223191500_feed_write_session.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261223192100_feed_public_authority.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261223201500_feed_consent_withdrawal.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261223211700_public_story_read.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261224001500_onboarding_safety_choice.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261224235000_feed_binding_visibility_boundary.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226021000_profile_selection_role_disambiguation.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226033000_explicit_invitation_decision.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226051000_active_profile_edits.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226162000_active_record_issuer.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226162500_active_record_publication.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226164000_media_kit_owner_access.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226191000_messaging_current_reader_consent.sql "$RUNNER_TEMP/late-upgrade/"
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
-        run: supabase start
+        run: |
+          set -euo pipefail
+          python3 scripts/qa/launch/isolated/database-certification-ports.py
+          supabase start
       - name: Replay full migration chain from zero
         run: supabase db reset --local
       - name: Verify migration history is local only
@@ -114,6 +136,9 @@ jobs:
           done
           echo "Unable to provision PostgreSQL client." >&2
           exit 1
+      - name: Seed historical T03 Record and relationship identifiers before legacy upgrade or after fresh replay
+        if: github.event_name == 'workflow_dispatch' && inputs.historical_record_restore == true
+        run: bash scripts/qa/launch/isolated/record-relationship-hosted.sh seed
       - name: Upgrade the disposable production-code baseline with four existing patches
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_activities == true
         run: |
@@ -212,6 +237,30 @@ jobs:
             20261222150100_activity_store_presence.sql
             20261223170500_record_session_boundary.sql
             20261223171000_record_summary_read.sql
+          )
+          args=()
+          for i in "${!expected[@]}"; do
+            file="${files[$i]}"
+            test "${file##*/}" = "${expected[$i]}"
+            args+=(-f "$file")
+          done
+          psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 "${args[@]}"
+          files=("$RUNNER_TEMP"/late-upgrade/*.sql)
+          test "${#files[@]}" -eq 13
+          expected=(
+            20261223191500_feed_write_session.sql
+            20261223192100_feed_public_authority.sql
+            20261223201500_feed_consent_withdrawal.sql
+            20261223211700_public_story_read.sql
+            20261224001500_onboarding_safety_choice.sql
+            20261224235000_feed_binding_visibility_boundary.sql
+            20261226021000_profile_selection_role_disambiguation.sql
+            20261226033000_explicit_invitation_decision.sql
+            20261226051000_active_profile_edits.sql
+            20261226162000_active_record_issuer.sql
+            20261226162500_active_record_publication.sql
+            20261226164000_media_kit_owner_access.sql
+            20261226191000_messaging_current_reader_consent.sql
           )
           args=()
           for i in "${!expected[@]}"; do
@@ -429,6 +478,9 @@ jobs:
       - name: Certify governed Mentor validation commands
         if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
         run: psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/mentor_validation_command_preflight.sql
+      - name: Restore historical T03 Record and relationship snapshot in separate disposable database
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.historical_record_restore == true }}
+        run: bash scripts/qa/launch/isolated/record-relationship-hosted.sh restore
       - name: Stop isolated local Supabase
         if: always()
         run: supabase stop --no-backup

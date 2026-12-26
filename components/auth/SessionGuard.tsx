@@ -14,6 +14,8 @@ import {
 
 import { isPublicRoute } from "@/lib/app-shell";
 
+const SESSION_RESPONSE_MS = 15_000;
+
 export default function SessionGuard({children}:{children:React.ReactNode}) {
   const pathname = usePathname();
   const isPublic = isPublicRoute(pathname) || pathname === "/check-email";
@@ -25,7 +27,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
   const [identity, setIdentity] = useState<string | null | undefined>(undefined);
   const [checkedPath, setCheckedPath] = useState<string | null>(null);
   const hasSession = identity === undefined ? null : identity !== null;
-  const [lock, setLock] = useState<"pending" | "failed" | null>(null);
+  const [lock, setLock] = useState<"verification" | "pending" | "failed" | null>(null);
   const expiringRef = useRef(false);
   const pausedRef = useRef(false);
   const [paused, setPaused] = useState(false);
@@ -36,14 +38,19 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     let verified: string | undefined;
     let active = true;
     let background = document.visibilityState === "hidden";
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    function invalidate() {
+      clearTimeout(deadline);
+      return ++generation;
+    }
     function pause() {
       background = true;
-      generation++;
+      invalidate();
       pausedRef.current = true;
       setPaused(true);
     }
     function verify(expected?: string, resume = false) {
-      const ticket = ++generation;
+      const ticket = invalidate();
       if (!resume) {
         verified = undefined;
         setCheckedPath(null);
@@ -53,6 +60,14 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       // Run outside the auth callback lock. Never mount private content from a cached session alone.
       queueMicrotask(async () => {
         if (!active || generation !== ticket || expiringRef.current) return;
+        deadline = setTimeout(() => {
+          if (!active || generation !== ticket || expiringRef.current) return;
+          // An outstanding SDK call may still resolve. Discard it and require a fresh load.
+          invalidate();
+          expiringRef.current = true;
+          setIdentity(undefined);
+          setLock("verification");
+        }, SESSION_RESPONSE_MS);
         let confirmed: string | undefined;
         try {
           const {data,error} = await supabase.auth.getUser();
@@ -63,6 +78,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
           confirmed = undefined;
         } finally {
           if (active && generation === ticket && !expiringRef.current) {
+            clearTimeout(deadline);
             verified = confirmed;
             setIdentity(confirmed ?? null);
             pausedRef.current = false;
@@ -86,7 +102,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === "SIGNED_OUT" || !session) {
-        generation++;
+        invalidate();
         verified = undefined;
         setCheckedPath(null);
         setIdentity(null);
@@ -100,7 +116,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     window.addEventListener("pageshow",restore);
     return () => {
       active = false;
-      generation++;
+      invalidate();
       window.removeEventListener("pagehide", pause);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pageshow",restore);
@@ -117,6 +133,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     if (hasSession !== true || expiringRef.current) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let signOutDeadline: ReturnType<typeof setTimeout> | undefined;
     let lastActivityAt = Date.now();
 
     async function expireSession() {
@@ -125,6 +142,8 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       // Hide private content before any network operation. Keep the expired
       // timestamp so a failed sign-out cannot renew this session on reload.
       setLock("pending");
+      // Do not race a pending global sign-out with a second SDK mutation.
+      signOutDeadline = setTimeout(() => setLock("failed"), SESSION_RESPONSE_MS);
       const global = await logout(supabase).catch(() => null);
       if (!global?.ok) {
         try {
@@ -139,6 +158,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
         }
       }
 
+      clearTimeout(signOutDeadline);
       window.location.replace("/login?reason=session-timeout");
     }
 
@@ -210,6 +230,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
 
     return () => {
       if (timer) clearTimeout(timer);
+      clearTimeout(signOutDeadline);
       events.forEach((event) => window.removeEventListener(event, recordActivity));
       window.removeEventListener("storage", syncActivity);
       window.removeEventListener("focus", scheduleCheck);
@@ -222,7 +243,9 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       <h1>Session locked</h1>
       {lock === "pending" ? <p>Signing out after inactivity…</p> : (
         <>
-          <p>We couldn’t confirm sign-out. Keep this device with you and reconnect before retrying.</p>
+          <p>{lock === "verification"
+            ? "We couldn’t check your session. Check your connection and try again."
+            : "We couldn’t confirm sign-out. Keep this device with you and reconnect before retrying."}</p>
           <button type="button" onClick={() => window.location.reload()}>Reload to retry</button>
         </>
       )}

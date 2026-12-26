@@ -790,3 +790,6 @@ The offline exercise bundles the actual SessionGuard, timeout rules and styles w
 - Explicit `--dom` mode passed one local two-window simulation. This uses synthetic storage delivery, focus and clock changes. It does not verify native tab scheduling, cookies or layout. Log SHA-256 58d2f4f38fe5dfa56570a3af324851667bdd8305e25ea1daa9644322ac33d9d3
 
 Node syntax, bundling and targeted ESLint passed. Keep connected T04 on hold until the approved isolated target, real browser, provider controls and independent evidence are verified.
+### T04 interrupted private sessions · 2026-12-26
+
+Auth owner. [SessionGuard](../components/auth/SessionGuard.tsx) locks the workspace after 15 seconds without a verification response. An invalidated response cannot restore the prior viewer. An unresolved expiry sign-out offers a reload without refreshing the idle clock or starting another simultaneous sign-out. This deadline controls the interface and does not certify provider revocation. See [offline evidence](../scripts/qa/launch/t04-interruption.json).
