@@ -15,7 +15,7 @@ export const ACCOUNT_CAPABILITY_GROUP: CapabilityGroup = {
     { label: "Session timeout", description: "Shared inactivity warning and secure sign-out behavior.", status: "built-in" },
     { label: "Password recovery", description: "Protected reset flow initiated from the login experience.", status: "built-in" },
     { label: "Role selection", description: "Choose the Playbook role that determines onboarding and the authorized OS destination.", href: "/role-select", status: "available" },
-    { label: "Onboarding", description: "Start setup for your role. Choose Save and pause to return to the same step later. Finish setup to open your dashboard.", href: "/start", status: "available" },
+    { label: "Onboarding", description: "Choose Save and pause to return to the same step later. If Finish stalls, choose Check setup status. Some tools require separate approval.", href: "/start", status: "available" },
     { label: "Onboarding autosave", description: "Your answers save as you go. For activities, choose Add Entry first. Wait for the save confirmation before leaving.", status: "built-in" },
     { label: "Dynamic user agreement", description: "Role-aware agreement and consent experience tied to onboarding requirements.", status: "in-audit" },
   ],

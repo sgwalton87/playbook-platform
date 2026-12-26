@@ -1,5 +1,6 @@
 "use client";
 
+import { boundedSetup, finishOutcome, recordedSetup, type FinishOutcome } from "@/lib/onboarding/finishOutcome";
 import { confirmOnboardingChoice, onboardingChoice, type SafetyChoice } from "@/lib/onboarding/safetyChoice";
 import CommunitySafetyAgreement from "@/components/trust/CommunitySafetyAgreement";
 import Image from "next/image";
@@ -63,7 +64,9 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
   const [paused, setPaused] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState(false);
+  const [outcome, setOutcome] = useState<FinishOutcome | null>(null);
+  const created = outcome !== null;
+  const finishRequest = useRef<AbortController | null>(null);
   const [journeyError, setJourneyError] = useState<string | null>(null);
   const [autosaveStatus, setAutosaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -233,6 +236,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
       if (!active) return;
       active = false;
       liveOwner.current = null;
+      finishRequest.current?.abort();
       onboardingLoadedRef.current = false;
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
       setReview(null);
@@ -256,6 +260,7 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     return () => {
       active = false;
       liveOwner.current = null;
+      finishRequest.current?.abort();
       data.subscription.unsubscribe();
       window.removeEventListener("pageshow", restore);
     };
@@ -415,8 +420,37 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
     }
   }
 
+  async function checkSetup() {
+    if (!canContinue() || finishRequest.current) return;
+    const request = new AbortController();
+    finishRequest.current = request;
+    setSaving(true);
+    try {
+      const latest = await boundedSetup<FinishOutcome>(request, async signal => {
+        const auth = await supabase.auth.getUser();
+        if (signal.aborted || !canContinue() || auth.error || auth.data.user?.id !== owner) return "uncertain";
+        const result = await supabase.from("profiles")
+          .select("id,role,profile_mode,is_active,onboarding_completed,onboarding_completed_at")
+          .eq("id", owner).maybeSingle();
+        if (signal.aborted || !canContinue() || result.error) return "uncertain";
+        const state = recordedSetup(owner, role, result.data);
+        if (state !== "recorded") return state;
+        // An old completion timestamp can survive a later withdrawal.
+        const choice = await onboardingChoice(supabase, owner, role);
+        if (choice.decision !== "accept" || !current?.receipt || choice.receipt !== current.receipt) return "review";
+        return "recorded";
+      });
+      if (canContinue()) setOutcome(latest);
+    } catch {
+      if (canContinue()) setOutcome("uncertain");
+    } finally {
+      finishRequest.current = null;
+      setSaving(false);
+    }
+  }
+
   async function next() {
-    if (!canContinue() || pendingActivity || uploading || saving || (requiresSafety && (!current || !checked || choiceError))) return;
+    if (!canContinue() || created || pendingActivity || uploading || saving || (requiresSafety && (!current || !checked || choiceError))) return;
     setSaving(true);
     setJourneyError(null);
     let draftSaved = false;
@@ -467,26 +501,35 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
         await persist(false, {}, true);
         if (!canContinue()) return;
         const destination = getOnboardingCompletionDestination(role);
-        const response = await fetch(getOnboardingCompletionEndpoint(role), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(confirmed?.receipt ? { "X-Playbook-Safety-Receipt": confirmed.receipt } : {}),
-          },
-          body: JSON.stringify({
-            displayName: String(form.full_name || PLAYBOOK_ROLES[role].label),
-            goalTitle: String(form.dream_school || form.ideal_profession || "Complete my scholar journey"),
-          }),
-        });
-        const result = await response.json() as { error?: string; destination?: string };
-        if (!canContinue()) return;
-        if (!response.ok) throw new Error(result.error || "PBOS role onboarding could not be completed.");
-        if (result.destination && result.destination !== destination) {
-          throw new Error("PBOS role onboarding destination does not match the canonical client contract.");
+        const request = new AbortController();
+        finishRequest.current = request;
+        try {
+          const result = await boundedSetup<FinishOutcome>(request, async signal => {
+            const response = await fetch(getOnboardingCompletionEndpoint(role), {
+              method: "POST", signal,
+              headers: {
+                "Content-Type": "application/json",
+                ...(confirmed?.receipt ? { "X-Playbook-Safety-Receipt": confirmed.receipt } : {}),
+              },
+              body: JSON.stringify({
+                displayName: String(form.full_name || PLAYBOOK_ROLES[role].label),
+                goalTitle: String(form.dream_school || form.ideal_profession || "Complete my scholar journey"),
+              }),
+            });
+            if (!response.ok || signal.aborted) return "uncertain";
+            return finishOutcome(role, response.status, await response.json());
+          });
+          if (!canContinue()) return;
+          setOutcome(result);
+          if (result === "complete") {
+            setTimeout(() => { if (canContinue()) router.replace(destination); }, 1500);
+          }
+        } catch {
+          if (canContinue()) setOutcome("uncertain");
+        } finally {
+          finishRequest.current = null;
+          setCreating(false);
         }
-        setCreating(false);
-        setCreated(true);
-        setTimeout(() => { if (canContinue()) router.replace(result.destination || destination); }, 1500);
         return;
       }
 
@@ -514,6 +557,35 @@ function StartContent({ requestedRole, first }: { requestedRole: string | null; 
 
   if (!profile) return <main data-visual-canon="PGDS-001" style={{ minHeight:"100vh",padding:40,background:"#06172d",color:"#fff" }}>{journeyError ? <div role="alert">{journeyError}
     <button type="button" onClick={() => window.location.reload()}>Reload</button></div> : "Preparing your Playbook…"}</main>;
+
+  if (outcome && outcome !== "complete") {
+    const unknown = outcome === "uncertain" || outcome === "mismatch" || outcome === "review" || outcome === "incomplete";
+    const notice = {
+      uncertain: "Your answers are saved. We couldn’t confirm setup. Checking your status won’t submit them again.",
+      mismatch: "Your answers are saved. The response does not match your pathway. Check setup before continuing.",
+      review: "Your agreement changed. Review the current decision before continuing.",
+      incomplete: "Your answers are saved. Setup is still incomplete. You can check again or return to review your answers.",
+      recorded: "Setup was recorded. Your workspace will show which features are available.",
+      "pending-pbos-activation": "Your profile is saved. Activation is pending. Some tools may be unavailable.",
+      "relationship-gated": "Your profile is saved. Access to another person’s information requires an approved relationship.",
+      "authority-pending": "Your profile is saved. Role approval is still pending. Restricted tools remain unavailable.",
+    }[outcome];
+    return <main data-visual-canon="PGDS-001" style={page}>
+      <section style={card}>
+        <h1 style={heroTitle}>{PLAYBOOK_ROLES[role].label} setup</h1>
+        <p role={unknown ? "alert" : "status"} style={formBody}>{notice}</p>
+        <div style={actions}>
+          {unknown ? <button type="button" style={primary} disabled={saving} onClick={checkSetup}>
+            {saving ? "Checking…" : "Check setup status"}
+          </button> : <button type="button" style={primary} onClick={() => {
+            if (canContinue()) router.replace(getOnboardingCompletionDestination(role));
+          }}>Open my workspace</button>}
+          {(outcome === "incomplete" || outcome === "review") && <button type="button" style={secondary} disabled={saving}
+            onClick={() => { reconcileChoice(); setOutcome(null); }}>{outcome === "review" ? "Review agreement" : "Return to my answers"}</button>}
+        </div>
+      </section>
+    </main>;
+  }
 
   return (
     <main style={page} data-visual-canon="PGDS-001">

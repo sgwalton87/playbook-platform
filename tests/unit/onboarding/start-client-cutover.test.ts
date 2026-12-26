@@ -29,8 +29,9 @@ describe("Start onboarding canonical client cutover", () => {
   it("cross-checks the server destination and navigates through the canonical Next router", () => {
     expect(startPage).toContain("const router = useRouter()");
     expect(startPage).toContain("const destination = getOnboardingCompletionDestination(role)");
-    expect(startPage).toContain("result.destination && result.destination !== destination");
-    expect(startPage).toContain("router.replace(result.destination || destination)");
+    expect(startPage).toContain("finishOutcome(role, response.status, await response.json())");
+    expect(startPage).toContain("router.replace(destination)");
+    expect(startPage).not.toContain("router.replace(result.");
     expect(startPage).not.toContain("window.location.href");
   });
 });

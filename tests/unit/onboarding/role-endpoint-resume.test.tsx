@@ -1,3 +1,4 @@
+import { getRoleOnboardingCompletionContract } from "@/lib/onboarding/completionRegistry";
 import { getCapabilityCatalog } from "@/lib/platform/capabilityCatalog";
 import { PLAYBOOK_ROLES, PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
 import React from "react";
@@ -56,9 +57,13 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
       at: saved ? "2026-12-24T00:00:00Z" : null, receipt: saved ? receipt : null,
       decision: saved ? "accept" : "review"} };
   });
+  const {state} = getRoleOnboardingCompletionContract(role);
+  const pending = {ok:true, role, destination, onboardingSubmitted:true,
+    onboardingCompletedAt:"2026-12-24T03:00:00Z",
+    activationState:state === "implemented" ? "pending-pbos-activation" : state};
   const submit = vi.fn()
     .mockResolvedValueOnce({ ok: true, json: async () => ({ destination: role === "scholar" ? "/family-os" : "/dashboard" }) })
-    .mockResolvedValueOnce({ ok: true, json: async () => ({ destination }) });
+    .mockResolvedValueOnce(Response.json(pending, {status:202}));
   vi.stubGlobal("fetch", submit);
   const finish = () => screen.getByRole("button", { name: "Finish + Create Profile" });
   const consent = () => screen.findByRole("checkbox", { name: /I have read and agree/i });
@@ -84,6 +89,10 @@ it.each(PUBLIC_ONBOARDING_ROLES)("resumes %s at the correct endpoint and rejects
   render(<StartPage />);
   expect(await consent()).toHaveProperty("checked", true);
   fireEvent.click(finish());
+  const proceed = await screen.findByRole("button", {name:"Open my workspace"});
+  expect(screen.getByRole("status").textContent).toMatch(/pending|approval|relationship/i);
+  expect(router.replace).not.toHaveBeenCalled();
+  fireEvent.click(proceed);
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(destination), { timeout: 4000 });
   expect(router.replace).toHaveBeenCalledTimes(1);
   expect(submit).toHaveBeenCalledTimes(2);
@@ -315,7 +324,8 @@ it("keeps both final saves on the agreement step when activation fails after nav
   fireEvent.click(await screen.findByRole("button", { name: /Next Play/ }));
   fireEvent.click(await screen.findByRole("checkbox", { name: /I have read and agree/i }));
   fireEvent.click(screen.getByRole("button", { name: /Finish/ }));
-  expect((await screen.findByRole("alert")).textContent).toContain("Fixture unavailable");
+  expect((await screen.findByRole("alert")).textContent).toContain("couldn’t confirm setup");
+  expect(screen.queryByText(/Fixture unavailable/)).toBeNull();
   expect(fixture.upsert.mock.calls.map(([p]) => p.onboarding_data.onboarding_step_index)).toEqual([final, final, final]);
   expect(router.replace).not.toHaveBeenCalled();
   first.unmount();

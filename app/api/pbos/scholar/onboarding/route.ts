@@ -326,7 +326,7 @@ export async function POST(request: NextRequest) {
       user.id,
       normalizedRole
     );
-    return NextResponse.json({ ok: true, onboardingCompletedAt: completedAt, dashboard: output });
+    return NextResponse.json({ ok: true, role: contract.role, destination: contract.destination, onboardingCompletedAt: completedAt, dashboard: output });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Role onboarding failed." },

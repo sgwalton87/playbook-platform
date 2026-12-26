@@ -54,7 +54,10 @@ describe("saved profile versus independent PBOS activation", () => {
   it("keeps retries on the same owner and idempotency key", async () => {
     mocks.complete.mockRejectedValueOnce(new PbosRuntimeUnavailableError()).mockResolvedValueOnce({ role: "SCHOLAR" });
     expect((await POST(request())).status).toBe(202);
-    expect((await POST(request())).status).toBe(200);
+    const confirmed = await POST(request());
+    expect(confirmed.status).toBe(200);
+    expect(await confirmed.json()).toMatchObject({ok:true,role:"scholar",destination:"/dashboard",
+      onboardingCompletedAt:"2026-10-26T00:00:00Z"});
     expect(mocks.complete.mock.calls[0][0]).toEqual(mocks.complete.mock.calls[1][0]);
     expect(mocks.complete.mock.calls[0][0]).toMatchObject({ actorId: "synthetic-owner", ownerId: "synthetic-owner",
       idempotencyKey: "scholar-onboarding-synthetic-owner" });

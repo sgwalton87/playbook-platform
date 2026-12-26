@@ -28,6 +28,14 @@ Before continuing, Start Here checks the account, pathway, policy version, decis
 
 [Recovery tests](../tests/unit/onboarding/start-safety-recovery.test.tsx) exercise 15 public pathways with synthetic sessions and delayed replies. [Database and route tests](../tests/unit/onboarding/safety-choice-database.test.ts) use disposable PostgreSQL, simulated authentication and disabled external activation. The Community Partner case goes through the static endpoint. A repeat submission must keep the same completion time and pending authority. No guardian, institutional or legal agreement is inferred.
 
+## Finishing setup · December 26, 2026
+
+Finish uses the signed-in role’s completion endpoint. A recorded profile can still require activation, a relationship or separate role approval. For pending responses, Start Here explains what remains and lets the user open the registered workspace. A completed learner response must identify the expected role, destination and recorded time. The client uses the registry for navigation.
+
+A missing or uncertain response, including a response body that stalls for two minutes, offers **Check setup status**. That action reads the account, active pathway and saved completion status. Before offering the workspace it also checks the current safety receipt. A withdrawn or replaced receipt requires review. A confirmed incomplete profile can return to the saved answers. Checking never repeats the completion request. An aborted client request may still finish on the server.
+
+[Start Here tests](../tests/unit/onboarding/start-safety-recovery.test.tsx) simulate delayed responses, a withdrawal and retries. [Role tests](../tests/unit/onboarding/role-endpoint-resume.test.tsx) check all public destinations and pending messages. [Legacy links](../tests/unit/onboarding/legacy-start.test.ts) exercise Next configuration and role binding in isolation. They do not run middleware or a browser.
+
 ## Verification limits
 
 The [component cases](../tests/unit/profile/my-agreements.test.tsx) use mocked identity and database calls. The [disposable database case](../tests/unit/profile/my-agreements-db.test.ts) runs the safety migration against minimal synthetic tables, a fixed identity and a canonical-role stub. It tests school change, stale receipts, re-signing, withdrawal and event retention. It does not establish hosted enforcement.
