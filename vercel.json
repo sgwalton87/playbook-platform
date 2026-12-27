@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "qa/invitation-resume-44fc77b3": false,
       "qa/t04-trigger-dec26": false,
+      "qa/scholar-pending-b48af3b0": false,
       "qa/t04-integrated-dec26": false,
       "dot/t03-recovery-dec24": false,
       "qa/combined-559-dec22": false,

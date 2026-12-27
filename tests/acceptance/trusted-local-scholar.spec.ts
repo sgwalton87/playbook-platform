@@ -181,6 +181,14 @@ test("registered Scholar verifies locally and returns to the persisted Scholar p
     await record("activation", "FAIL", "The disposable app returned an unexpected activation state without connector authority.");
   }
   await step("dashboard", "The Scholar dashboard rendered the ready record and displayed the persisted Scholar identity.", async () => {
+    if (expected === "pending") {
+      expect(completionStatus).toBe(202);
+      expect(completion.activationState).toBe("pending-pbos-activation");
+      const notice = page.getByRole("status").filter({ hasText: "Activation is pending." });
+      await expect(notice).toHaveText("Your profile is saved. Activation is pending. Some tools may be unavailable.");
+      await expect(page).toHaveURL(/\/start(?:\?|$)/);
+      await page.getByRole("button", { name: "Open my workspace", exact: true }).click();
+    }
     await expect(page).toHaveURL(new URL("/dashboard", app).href);
     const dashboard = page.getByTestId("scholar-dashboard-canon");
     await expect(dashboard).toHaveAttribute("data-record-state", "ready");
