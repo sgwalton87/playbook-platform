@@ -6,7 +6,7 @@ import { screenNewPassword } from "@/lib/auth/screenNewPassword";
 
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import PlaybookLogo from "@/components/brand/PlaybookLogo";
 import { supabase } from "@/lib/supabaseClient";
@@ -60,6 +60,21 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
     return params.get("error") ? GOOGLE_LOGIN_ERROR_MESSAGE : "";
   });
   const [loading, setLoading] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
+  const currentAttempt = useRef(true);
+  useEffect(() => {
+    currentAttempt.current = true;
+    return () => { currentAttempt.current = false; };
+  }, []);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => {
+      currentAttempt.current = false;
+      setPassword("");
+      setInterrupted(true);
+    }, 30_000);
+    return () => clearTimeout(timer);
+  }, [loading]);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
 
@@ -95,6 +110,18 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
     [isSignup]
   );
 
+  if (interrupted) return (
+    <main style={page}>
+      <section className="playbook-login-card" role="alert">
+        <h1>We couldn’t confirm {isSignup ? "registration" : "sign-in"}</h1>
+        <p>Check your connection. {isSignup
+          ? "Check your inbox before trying again. Your request may already have arrived."
+          : "Keep this device with you and check which account is signed in."}</p>
+        <button type="button" onClick={() => window.location.reload()}>Reload to retry</button>
+      </section>
+    </main>
+  );
+
   function needsPathway() {
     if (!isSignup || PUBLIC_ONBOARDING_ROLES.some(item => item === role)) return false;
     setStatus("Choose your pathway before creating an account.");
@@ -106,9 +133,8 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
     setStatus("");
     setLoading(true);
 
-    if (!isSignup) setRememberMePreference(rememberMe);
-
     try {
+      if (!isSignup) setRememberMePreference(rememberMe);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -145,6 +171,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
     try {
       if (isSignup) {
         const screeningError = await screenNewPassword(password);
+        if (!currentAttempt.current) return;
         if (screeningError) {
           setStatus(screeningError);
           return;
@@ -168,6 +195,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
           return;
         }
 
+        if (!currentAttempt.current) return;
         // Keep the signup address out of browser history, referrers and request logs.
         const query = new URLSearchParams({ role });
 
@@ -183,6 +211,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
         options: { captchaToken: captchaToken || undefined },
       });
 
+      if (!currentAttempt.current) return;
       if (error || !data.user || !data.session) {
         setCaptchaToken(null);
         setCaptchaKey((current) => current + 1);
@@ -198,10 +227,12 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
           .select("id,onboarding_completed,profile_mode,role,is_admin,is_active")
           .eq("id", data.user.id)
           .maybeSingle<LoginProfile & {id: string}>();
+        if (!currentAttempt.current) return;
         if (result.error) throw result.error;
         if (result.data && result.data.id !== data.user.id) throw new Error("Profile mismatch");
         profile = result.data;
         const current = await supabase.auth.getSession();
+        if (!currentAttempt.current) return;
         if (current.error || current.data.session?.user.id !== data.user.id ||
             !data.session.access_token || current.data.session.access_token !== data.session.access_token) {
           throw new Error("Session changed");
@@ -215,6 +246,7 @@ function LoginContent({ initialMode, initialRole }: { initialMode: "login" | "si
         // The profile request may have outlived the session that initiated it.
         try {
           const current = await supabase.auth.getSession();
+          if (!currentAttempt.current) return;
           if (current.error) throw current.error;
           const session = current.data.session;
           if (session) {

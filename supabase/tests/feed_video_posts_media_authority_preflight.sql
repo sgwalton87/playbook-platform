@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir feed_public_authority_fixture.sql
 
 do $$
 declare
@@ -74,6 +75,8 @@ on conflict(id) do nothing;
 insert into public.profiles(id,username,full_name,profile_visibility)
 values ('00000000-0000-0000-0000-00000000f501','feed-video-owner','Feed Video Owner','private')
 on conflict(id) do update set username=excluded.username,full_name=excluded.full_name;
+
+select pg_temp.prepare_verified_feed_actor('00000000-0000-0000-0000-00000000f501');
 
 insert into public.feed_posts(id,user_id,post_type,body,media_url,media_type,visibility)
 values (

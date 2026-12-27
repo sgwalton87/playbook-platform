@@ -12,7 +12,7 @@ const { read, rpc, router } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
-    auth: { getUser: async () => ({ data: { user: { id: "owner" } } }) },
+    auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }), getUser: async () => ({ data: { user: { id: "owner" } } }) },
     from: (table: string) => ({
       select: () => ({
         eq: (field: string, id: string) => {
@@ -52,7 +52,7 @@ it("protects a highlight across the Athlete and Advanced editors when an Athlete
   const selected = "https://example.invalid/selected";
   const draft = "https://example.invalid/other";
   const profile = {
-    id: "owner", role: "scholar-athlete", editor_revision: "before",
+    id: "owner", is_active: true, role: "scholar-athlete", editor_revision: "before",
     highlight_reel_url: original,
     onboarding_data: { highlight_link: original, target_major: "Biology" },
   };

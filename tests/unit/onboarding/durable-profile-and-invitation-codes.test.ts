@@ -16,7 +16,7 @@ describe("Durable owner profile and invitation contracts",()=>{
    const source=read(path);
    expect(source).toContain('stableProfileSnapshot(persisted.onboarding_data)');
    expect(source).toContain('stableProfileSnapshot(latest.onboarding_data)');
-   expect(source).toContain('select("onboarding_data');
+   expect(source).toContain('select("id,role,profile_mode,is_active,onboarding_data,editor_revision');
   }
  });
  it("Athlete fields appear only in the modern dedicated module",()=>{

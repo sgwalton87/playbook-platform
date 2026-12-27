@@ -790,3 +790,14 @@ The offline exercise bundles the actual SessionGuard, timeout rules and styles w
 - Explicit `--dom` mode passed one local two-window simulation. This uses synthetic storage delivery, focus and clock changes. It does not verify native tab scheduling, cookies or layout. Log SHA-256 58d2f4f38fe5dfa56570a3af324851667bdd8305e25ea1daa9644322ac33d9d3
 
 Node syntax, bundling and targeted ESLint passed. Keep connected T04 on hold until the approved isolated target, real browser, provider controls and independent evidence are verified.
+### T04 interrupted private sessions · 2026-12-26
+
+Auth owner. [SessionGuard](../components/auth/SessionGuard.tsx) locks the workspace after 15 seconds without a verification response. An invalidated response cannot restore the prior viewer. An unresolved expiry sign-out offers a reload without refreshing the idle clock or starting another simultaneous sign-out. This deadline controls the interface and does not certify provider revocation. See [offline evidence](../scripts/qa/launch/t04-interruption.json).
+
+The sign-in and callback interfaces stop waiting after 30 seconds. They require explicit recovery and discard late UI continuations. They cannot cancel an exchange already received by the provider. The active Scholar selector clears retained names and invalidates outstanding reads during page history transitions. Fresh relationship data still requires a verified viewer and the existing subscription checks.
+
+The integration exposed stale offline profile projections, missing identity listeners and old readback expectations. The corrected fixtures retain denial checks, distinguish interrupted reads from revoked access, and select the same owner identity and active status as the application. No shared grants changed.
+
+### Invitation restoration · Auth and Support Network · 2026-12-26
+
+[InvitationCenter](../components/invitations/InvitationCenter.tsx) retires sender access, contact fields, private codes and links when Activity disconnects. On return it reads current permissions and pending rows. No automatic resend or withdrawal occurs. An aborted request may have committed. Confirm status before sending again. See [sender fixtures](../tests/unit/invitations/sender.test.tsx).

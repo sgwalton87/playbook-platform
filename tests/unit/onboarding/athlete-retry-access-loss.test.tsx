@@ -11,7 +11,7 @@ const { read, rpc, router } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
-    auth: { getUser: async () => ({ data: { user: { id: "owner" } } }) },
+    auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }), getUser: async () => ({ data: { user: { id: "owner" } } }) },
     from: (table: string) => ({
       select: () => ({
         eq: (column: string, id: string) => {
@@ -31,10 +31,11 @@ afterEach(() => {
 
 it.each([
   { reason: "the owner row is no longer visible", error: null },
+  { reason: "the owner read is interrupted", error: { code: "NETWORK" } },
   { reason: "the owner read is denied", error: { code: "42501" } },
 ])("blocks a highlight retry after a lost response when $reason", async ({ error }) => {
   const profile = {
-    id: "owner", role: "scholar-athlete", editor_revision: "before",
+    id: "owner", is_active: true, role: "scholar-athlete", editor_revision: "before",
     onboarding_data: { highlight_link: "https://example.invalid/original" },
   };
   const draft = "https://example.invalid/draft";
@@ -57,10 +58,17 @@ it.each([
   // An identical retry can bypass a stale snapshot check, but still needs an owner read.
   read.mockClear().mockResolvedValue({ data: null, error });
   fireEvent.click(save);
-  await screen.findByText(/unable to check for newer changes.*reload before saving/i);
+  if (error?.code === "NETWORK") {
+    await screen.findByText(/unable to check for newer changes.*reload before saving/i);
+    expect(field).toHaveProperty("value", draft);
+    expect(screen.getByText(/you have unsaved changes/i)).toBeTruthy();
+  } else {
+    await screen.findByText(/your profile access changed/i);
+    expect(field.isConnected).toBe(false);
+    expect(screen.queryByDisplayValue(draft)).toBeNull();
+    expect(screen.queryByText(/you have unsaved changes/i)).toBeNull();
+  }
   expect(read).toHaveBeenCalledTimes(1);
   expect(rpc).toHaveBeenCalledTimes(1);
-  expect(field).toHaveProperty("value", draft);
-  expect(screen.getByText(/you have unsaved changes/i)).toBeTruthy();
   expect(screen.queryByText(/saved and verified/i)).toBeNull();
 });

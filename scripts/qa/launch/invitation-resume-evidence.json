@@ -1,0 +1,33 @@
+{
+  "candidate": "8c8a1cdcca3ec544602ca7cbbe1b40e93741ac6e",
+  "review": 6518469014,
+  "workflow": "61e6d1263f150f4e694e764800edad4d8450c7367153f7cadeade64782e98656",
+  "run": 52044070453,
+  "job": 160919397650,
+  "url": "https://github.com/sgwalton87/playbook-platform/actions/runs/52044070453/job/160919397650",
+  "attempt": 1,
+  "conclusion": "failure",
+  "steps": {
+    "success": 70,
+    "skipped": 4,
+    "failure": 1
+  },
+  "failure": "target-ownership-parity",
+  "cleanup": "success",
+  "historical_seed": "success",
+  "source_connection_parity": "success",
+  "source_exercise": "success",
+  "restore_readback": "not reached",
+  "legacy": "not dispatched",
+  "log_sha256": "64282b1cd1de4d01f3d04f7efc3096e69158fb395c05f04e0105728a0be765c3",
+  "invitation_base": "44fc77b306771e2d453203bc915e0c8b747fc3a0",
+  "recovery_base": "8c8a1cdcca3ec544602ca7cbbe1b40e93741ac6e",
+  "scope": "Independent source repair. Original ZIP unavailable. Four stale-state failures reproduced. Interrupted send baseline passed. All 37 sender cases passed after disconnect cleanup. No connected verdict.",
+  "diagnostic": "PGlite equal catalog, ACL change, redaction and invalid input passed. Hosted cause remains unclassified.",
+  "sha256": {
+    "invite-red": "67422589d195af723ca7889fcc23144ca95821e3921845fb13f6db39b30d78bb",
+    "invite-final": "c8245e73dd80804c91db2d403bae112fc79b0ee4abcca63496f0794a369f56cd",
+    "delta-test": "db6d7db0c9da8212503de1100cf5ce177030a194d2565968bdae1940bf06cc16",
+    "successor-control": "0dbe04674017cba21880ece27c0f162c4d3643ca6a128ca63e2ee0f282cbeaa2"
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { boundedSetup } from "@/lib/onboarding/finishOutcome";
 import { INVITATION_INBOX } from "@/lib/invite-auth";
 
@@ -131,20 +131,33 @@ export default function InvitationCenter() {
     }
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Reconnect with a read only. An interrupted POST may already have committed.
     void refresh();
-    return () => { current.current?.abort(); current.current = null; };
+    return () => {
+      current.current?.abort();
+      current.current = null;
+      // Activity retains component state. Retire private values on disconnect.
+      setAccess(null);
+      setResult(null);
+      setInvitations([]);
+      setNotice("");
+      setError("");
+      setName("");
+      setEmail("");
+      setOperation("read");
+    };
   }, []);
 
   function withdrawInvitation(id: string) {
-    if (!busy && window.confirm("Withdraw this pending invitation? To select a different role, send a new one.")) {
+    if (authorized && !busy && window.confirm("Withdraw this pending invitation? To select a different role, send a new one.")) {
       start({ kind: "withdraw", id });
     }
   }
 
   function sendInvitation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!busy) start({ kind: "send", draft: {
+    if (authorized && !busy) start({ kind: "send", draft: {
       inviteeName: name.trim(), inviteeEmail: email.trim().toLowerCase(), relationship,
     } });
   }
@@ -195,7 +208,7 @@ export default function InvitationCenter() {
           <p role="alert" style={{ color: "#FFC1AD" }}>{error}</p>
           <button type="button" style={button} onClick={() => start()}>Check invitations</button>
         </>}
-        {result && <div role="status" style={{ marginTop: 24, padding: 18, borderRadius: 14, background: "#1C3551" }}>
+        {authorized && result && <div role="status" style={{ marginTop: 24, padding: 18, borderRadius: 14, background: "#1C3551" }}>
           <strong>Invitation created for {result.name}.</strong>
           <p>{result.sent ? "The invitation email was sent." : "Email delivery was not confirmed. Share the invitation privately with the intended recipient."}</p>
           <p><a style={touchLink} href={result.link}>Open invitation link</a></p>

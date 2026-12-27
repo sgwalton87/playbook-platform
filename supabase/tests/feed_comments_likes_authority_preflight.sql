@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir feed_public_authority_fixture.sql
 
 do $$
 declare
@@ -72,6 +73,8 @@ values
  ('00000000-0000-0000-0000-00000000f402','feed-social-other','Feed Social Other','private')
 on conflict(id) do update set username=excluded.username,full_name=excluded.full_name;
 
+select pg_temp.prepare_verified_feed_actor('00000000-0000-0000-0000-00000000f401');
+
 insert into public.feed_posts(id,user_id,post_type,body,visibility)
 values
  ('00000000-0000-0000-0000-00000000f411','00000000-0000-0000-0000-00000000f401','community','Public social preflight','public'),
@@ -86,6 +89,7 @@ values ('00000000-0000-0000-0000-00000000f412','00000000-0000-0000-0000-00000000
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000f401',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub','00000000-0000-0000-0000-00000000f401','role','authenticated','session_id',md5('00000000-0000-0000-0000-00000000f401')::uuid)::text,true);
 
 insert into public.feed_post_comments(post_id,user_id,body)
 values ('00000000-0000-0000-0000-00000000f411','00000000-0000-0000-0000-00000000f401','Owner comment');

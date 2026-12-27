@@ -1,0 +1,6 @@
+Hosted fixture SQL validated on same SQL slice [
+  {
+    encode: '1da363a880910d4c959b18b1d137f8bdbbc9f888092c7c3c276e570d0155c4e3'
+  }
+]
+Hosted SQL snapshot comparison passed in separate local instance

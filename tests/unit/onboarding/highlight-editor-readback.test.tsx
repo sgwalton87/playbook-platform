@@ -11,7 +11,7 @@ const { read, rpc, router } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
-    auth: { getUser: async () => ({ data: { user: { id: "owner" } } }) },
+    auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }), getUser: async () => ({ data: { user: { id: "owner" } } }) },
     from: (table: string) => ({
       select: () => ({
         eq: (field: string, id: string) => {
@@ -25,7 +25,7 @@ vi.mock("@/lib/supabaseClient", () => ({
 }));
 
 const initial = {
-  id: "owner", role: "scholar-athlete", editor_revision: "original",
+  id: "owner", is_active: true, role: "scholar-athlete", editor_revision: "original",
   onboarding_data: { interests: ["art"] },
 };
 const link = "https://example.invalid/reel";
@@ -90,6 +90,7 @@ it.each(["access lost", "revision changed", "highlight changed"])(
     form.change(link);
     rpc.mockImplementationOnce(async (_, { patch }) => {
       const persisted = {
+        ...initial,
         editor_revision: reason === "revision changed" ? "later" : "saved",
         onboarding_data: reason === "highlight changed"
           ? { ...patch.onboarding_data, highlight_link: null }
@@ -99,7 +100,15 @@ it.each(["access lost", "revision changed", "highlight changed"])(
       return { data: { saved: true, revision: "saved" } };
     });
     form.save();
-    expect((await form.ui.findByRole("alert")).textContent).toMatch(/could not be verified/i);
+    const alert = await form.ui.findByRole("alert");
+    if (reason === "access lost") {
+      expect(alert.textContent).toMatch(/profile is closed/i);
+      expect(form.input.isConnected).toBe(false);
+      expect(router.replace).toHaveBeenCalledWith("/login?error=role_mismatch");
+    } else {
+      expect(alert.textContent).toMatch(/could not be verified/i);
+      expect(form.input.isConnected).toBe(true);
+    }
     expect(form.ui.queryByRole("status")).toBeNull();
     expect(form.input.value).toBe(link);
     expect(rpc).toHaveBeenCalledTimes(1);

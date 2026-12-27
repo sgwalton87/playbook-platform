@@ -4,10 +4,15 @@ import {act,cleanup,render,screen} from "@testing-library/react";
 import Portfolio from "@/app/portfolio/[shareId]/page";
 import {isPublicRoute,shouldUseAppShell} from "@/lib/app-shell";
 const {rpc,params}=vi.hoisted(()=>({rpc:vi.fn(),params:{shareId:"a".repeat(64)}}));
-vi.mock("@/lib/supabaseClient",()=>({supabase:{rpc}}));
+vi.mock("@/lib/supabaseClient",()=>({supabase:{rpc,auth:{
+  onAuthStateChange: (notify: (event: string, session: null) => void) => {
+    notify("INITIAL_SESSION", null);
+    return {data:{subscription:{unsubscribe:vi.fn()}}};
+  },
+}}}));
 vi.mock("next/navigation",()=>({useParams:()=>params,usePathname:()=>"/portfolio/"+params.shareId}));
 afterEach(()=>{cleanup();vi.useRealTimers();rpc.mockReset();});
-const row={share_id:params.shareId,target_use:"nil",expires_at:null,scholar:{displayName:"River"},packet:{}};
+const row={share_id:params.shareId,target_use:"nil",expires_at:null,scholar:{displayName:"River"},packet:{include_bio:true}};
 it("opens only exact issued link shapes without private navigation",()=>{
   const path="/portfolio/"+params.shareId;
   expect(isPublicRoute(path)).toBe(true);

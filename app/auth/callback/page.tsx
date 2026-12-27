@@ -3,7 +3,7 @@
 import { afterInviteAuth, wantsInvitationInbox, withInviteReturn } from "@/lib/invite-auth";
 import { startSignedInActivity } from "@/lib/auth/sessionTimeout";
 import { isBackOfficeProfile, requireActivePublicPathway } from "@/lib/auth/login";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { getCanonicalOnboardingRoute } from "@/lib/onboarding";
@@ -26,12 +26,18 @@ function AuthCallbackContent() {
   const params = useSearchParams();
   const exchangeStarted = useRef(false);
   const mounted = useRef(false);
+  const [interrupted, setInterrupted] = useState(false);
 
   // Cleaning the URL can replace search params without leaving the page.
   // Track the component lifetime independently of that update.
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    // The one-time code may already have been consumed. Never replay it.
+    const timer = setTimeout(() => {
+      mounted.current = false;
+      setInterrupted(true);
+    }, 30_000);
+    return () => { clearTimeout(timer); mounted.current = false; };
   }, []);
 
   useEffect(() => {
@@ -187,6 +193,16 @@ function AuthCallbackContent() {
       window.location.replace("/login?error=auth_callback");
     });
   }, [params]);
+
+  if (interrupted) return (
+    <main className="playbook-auth-loading">
+      <section role="alert">
+        <h1>We couldn’t confirm sign-in</h1>
+        <p>Check your connection and sign in again. The link may already have been used.</p>
+        <a href={withInviteReturn("/login", wantsInvitationInbox(params))}>Return to sign in</a>
+      </section>
+    </main>
+  );
 
   return (
     <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>

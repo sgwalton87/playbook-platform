@@ -6,7 +6,7 @@ const { read, rpc, router } = vi.hoisted(() => ({ read: vi.fn(), rpc: vi.fn(), r
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: {
-    auth: { getUser: async () => ({ data: { user: { id: "owner" } } }) },
+    auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }), getUser: async () => ({ data: { user: { id: "owner" } } }) },
     from: () => ({ select: () => ({ eq: () => ({ single: read, maybeSingle: read }) }) }),
     rpc,
   },
@@ -21,7 +21,7 @@ it.each([true, false])(
   "treats a changed highlight as a new edit after a lost response (first save committed: %s)",
   async (committed) => {
     const initial = {
-      id: "owner", role: "scholar-athlete", editor_revision: "before",
+      id: "owner", is_active: true, role: "scholar-athlete", editor_revision: "before",
       onboarding_data: { interests: ["art"] },
     };
     const first = "https://example.invalid/first";

@@ -158,6 +158,21 @@ async function runChromium() {
       await second.evaluate(() => {window.hold = false; window.resume(); delete window.resume;});
       await second.getByRole("textbox").waitFor();
       assert.equal(await second.getByRole("textbox").inputValue(),"synthetic draft");
+      // A separate tab with a hung identity check must stay closed after a late reply.
+      const stalled = await context.newPage();
+      stalled.on("pageerror", error => errors.push(error.name));
+      await stalled.goto(origin+"/dashboard");
+      await stalled.evaluate(() => { window.hold = true; });
+      await stalled.addScriptTag({content:script});
+      await stalled.waitForFunction(() => typeof window.resume === "function");
+      await context.clock.fastForward(15001);
+      await stalled.getByRole("button",{name:"Reload to retry"}).waitFor();
+      await stalled.evaluate(() => { window.resume(); });
+      await context.clock.runFor(50);
+      await stalled.getByRole("button",{name:"Reload to retry"}).waitFor();
+      assert.equal(await stalled.getByRole("textbox").count(),0);
+      assert.deepEqual(await stalled.evaluate(() => window.exits),[]);
+      await stalled.close();
       await context.clock.fastForward(241000);
       for (const page of pages) {
         await page.getByRole("alertdialog").waitFor();
@@ -176,7 +191,7 @@ async function runChromium() {
       }
       assert.deepEqual(errors,[]);
       await context.close();
-      console.log("PASS",width,"px, two tabs, history recheck, warning, extension, expiry and failed sign-out lock");
+      console.log("PASS",width,"px, stalled verification, two tabs, history recheck, warning, extension, expiry and failed sign-out lock");
     }
   } finally {
     await browser.close();

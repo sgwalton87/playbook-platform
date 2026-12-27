@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/invitations/manage/route";
 import InvitationsPage from "@/app/invitations/page";
@@ -15,14 +16,20 @@ const pending={id:"11111111-1111-4111-8111-111111111111", invitee_name:"Sample",
 const created={ok:true, invitation:{id:pending.id,inviteeName:"Sample",inviteeEmail:pending.invitee_email,inviteCode:pending.invite_code,
   relationship:pending.relationship,status:"pending"},deliveryStatus:"failed",email:{url:window.location.origin+"/invite/"+"a".repeat(64)}};
 const list=(status="pending")=>Response.json({authorized:true,invitations:[{...pending,status}]});
+function surface(mode: "visible" | "hidden") {
+  return <Activity mode={mode}><InvitationCenter /></Activity>;
+}
 async function setup(){
   const fetcher=vi.fn().mockResolvedValueOnce(Response.json({authorized:true,invitations:[]}));
   vi.stubGlobal("fetch",fetcher);
   vi.stubGlobal("confirm",()=>true);
-  render(<InvitationCenter/>);
+  const view = render(surface("visible"));
   fireEvent.change(await screen.findByLabelText("Invitee name"),{target:{value:"Sample"}});
   fireEvent.change(screen.getByLabelText("Invitee email"),{target:{value:pending.invitee_email}});
-  return fetcher;
+  return Object.assign(fetcher,{resume:async()=>{
+    await act(async()=>view.rerender(surface("hidden")));
+    await act(async()=>view.rerender(surface("visible")));
+  }});
 }
 function send(){fireEvent.click(screen.getByRole("button",{name:/Send Support/}));}
 function privateDetailsHidden(){
@@ -183,3 +190,31 @@ it.each([["admin",true,"mentor"],["founder",true,"scholar"],["coach",false,null]
     expect(screen.queryByLabelText("Invitee email")).toBeNull();
     expect(from).not.toHaveBeenCalledWith("support_invitations");
   });
+
+it.each(["permission loss","withdrawal","failed read","pending read"])("closes private sender state on Activity resume after %s",async reason=>{
+  const fetcher=await ready();
+  const held=Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(held.promise);
+  await fetcher.resume();
+  if(reason==="permission loss") await act(async()=>held.resolve(Response.json({},{status:403})));
+  if(reason==="withdrawal") await act(async()=>held.resolve(list("withdrawn")));
+  if(reason==="failed read") await act(async()=>held.reject(new Error("offline")));
+  privateDetailsHidden();
+  expect(screen.queryByText("Withdraw pending request")).toBeNull();
+  if(reason!=="withdrawal") expect(screen.queryByLabelText("Invitee email")).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  expect(fetcher.mock.calls.filter(([,init])=>init?.method==="POST")).toHaveLength(1);
+});
+
+it("rechecks an interrupted send without replaying the POST or showing a late link",async()=>{
+  const fetcher=await setup();
+  const held=Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(held.promise).mockResolvedValueOnce(list("withdrawn"));
+  send();
+  await fetcher.resume();
+  await act(async()=>held.resolve(Response.json(created,{status:202})));
+  await screen.findByText(/withdrawn/i);
+  privateDetailsHidden();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(fetcher.mock.calls.filter(([,init])=>init?.method==="POST")).toHaveLength(1);
+});
