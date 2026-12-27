@@ -59,6 +59,8 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
   const [user, setUser] = useState<LegacyValue>(null);
   const [profile, setProfile] = useState<LegacyValue>(null);
   const currentStepRef = useRef<HTMLDivElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const focusAfterNavigation = useRef(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [form, setForm] = useState<Record<string, LegacyValue>>({});
   const [saving, setSaving] = useState(false);
@@ -99,6 +101,10 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
   const liveOwner = useRef<string | null>(null);
   const canContinue = () => Boolean(owner && liveOwner.current === owner);
   const current = review && review.owner === owner && review.role === role ? review : null;
+  // Confirmation applies only to the exact receipt shown on this visit.
+  const [withdrawal, setWithdrawal] = useState<SafetyChoice | null>(null);
+  const withdrawing = current?.decision === "accept" && current === withdrawal;
+  const safetyBlocked = requiresSafety && (!current || !checked || Boolean(choiceError) || withdrawing);
 
   useEffect(() => {
     if (!requiresSafety || !owner) return;
@@ -111,6 +117,14 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
     }, () => { if (active) setChoiceError("read"); });
     return () => { active = false; };
   }, [requiresSafety, owner, role, choiceAttempt]);
+
+  // Only an explicit step change should move focus. Restoring a draft,
+  // autosaving answers and resizing the progress rail must leave it alone.
+  useEffect(() => {
+    if (!focusAfterNavigation.current) return;
+    focusAfterNavigation.current = false;
+    stepHeading.current?.focus();
+  }, [stepIndex]);
 
   useEffect(() => {
     const pill = currentStepRef.current;
@@ -134,6 +148,7 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
   }, [stepIndex, profile, paused]);
 
   function reconcileChoice() {
+    setWithdrawal(null);
     setReview(null);
     setChecked(false);
     setChoiceError(null);
@@ -148,7 +163,8 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
   }
 
   async function declineSafety() {
-    if (!current || saving || !canContinue()) return;
+    if (!current || saving || !canContinue() || current.decision === "decline" ||
+        (current.decision === "accept" && !withdrawing)) return;
     setSaving(true);
     setJourneyError(null);
     try {
@@ -160,6 +176,7 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
     } catch {
       uncertainChoice();
     } finally {
+      setWithdrawal(null);
       setSaving(false);
     }
   }
@@ -258,6 +275,7 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
       finishRequest.current?.abort();
       onboardingLoadedRef.current = false;
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+      setWithdrawal(null);
       setReview(null);
       setChecked(false);
       setProfile(null);
@@ -431,6 +449,7 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
       await persist(false, { onboarding_step_index: stepIndex });
       if (!canContinue()) return;
       lastSavedFormRef.current = draftKey(form, stepIndex);
+      setWithdrawal(null);
       setChecked(false);
       setJourneyError(null);
       setAutosaveStatus("saved");
@@ -474,7 +493,7 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
   }
 
   async function next() {
-    if (!canContinue() || created || pendingActivity || uploading || saving || (requiresSafety && (!current || !checked || choiceError))) return;
+    if (!canContinue() || created || pendingActivity || uploading || saving || safetyBlocked) return;
     setSaving(true);
     setJourneyError(null);
     let draftSaved = false;
@@ -561,6 +580,7 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
         return;
       }
 
+      focusAfterNavigation.current = true;
       setStepIndex(destinationStep);
     } catch (error) {
       setCreating(false);
@@ -681,7 +701,7 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
 
       <section style={card}>
         <p aria-live="polite" aria-atomic="true" style={formEyebrow}>Step {stepIndex + 1} of {steps.length}</p>
-        <h2 style={formTitle}>{step.title}</h2>
+        <h2 ref={stepHeading} tabIndex={-1} style={formTitle}>{step.title}</h2>
         <p style={formBody}>{step.body}</p>
 
         {step.fields.some(field => field.type === "college" || field.type === "college-list") && (
@@ -751,15 +771,27 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
                     " · " + new Date(current.at!).toLocaleString() + " · Receipt " + current.receipt}
                 </p>
                 <label style={agreeRow}>
-                  <input type="checkbox" checked={checked} disabled={saving}
+                  <input type="checkbox" checked={checked} disabled={saving || withdrawing}
                     onChange={event => setChecked(event.target.checked)} />
                   <span>{safetyField?.label}</span>
                 </label>
-                <p>{current.decision === "accept"
-                  ? "Finish checks your saved acceptance. Decline records a new decision and pauses setup."
-                  : "Finish saves your agreement. Choose Decline to record a refusal and pause setup."}</p>
-                <button type="button" style={secondary} onClick={declineSafety}
-                  disabled={saving || current.decision === "decline"}>Decline and pause setup</button>
+                {current.decision === "accept" ? <>
+                  <p>Finish checks your saved acceptance. To take a break without changing it, choose Save and pause.</p>
+                  <button type="button" style={secondary} aria-expanded={withdrawing}
+                    onClick={() => setWithdrawal(withdrawing ? null : current)}>
+                    {withdrawing ? "Keep acceptance" : "Withdraw acceptance"}
+                  </button>
+                  {withdrawing && <>
+                    <p id="withdrawal-impact" role="status">Withdrawal records a new decline for community safety and pauses setup.
+                      Your earlier receipt stays on file. Sharing permissions stay separate.</p>
+                    <button type="button" style={secondary} aria-describedby="withdrawal-impact"
+                      onClick={declineSafety}>Confirm withdrawal</button>
+                  </>}
+                </> : <>
+                  <p>Check the box and choose Finish to accept this version. Save and pause leaves your decision unchanged.</p>
+                  {current.decision === "review" && <button type="button" style={secondary}
+                    onClick={declineSafety}>Decline and pause setup</button>}
+                </>}
               </>}
             </div>
           )}
@@ -782,8 +814,10 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
           {stepIndex > 0 && (
             <button style={secondary} disabled={pendingActivity || uploading || saving || creating || created} onClick={() => {
               setAutosaveStatus("idle");
+              setWithdrawal(null);
               setReview(null);
               setChecked(false);
+              focusAfterNavigation.current = true;
               setStepIndex((i) => i - 1);
             }}>
               Back
@@ -794,9 +828,9 @@ function StartContent({ requestedRole, first, invited }: { invited:boolean; requ
             Skip for now
           </button>}
 
-          <button style={{...primary, ...(requiresSafety && (!current || !checked || choiceError)
+          <button style={{...primary, ...(safetyBlocked
             ? {background:"#CBD5E1",color:"#334155",cursor:"not-allowed"} : {})}}
-            onClick={() => next()} disabled={pendingActivity || uploading || saving || creating || created || Boolean(requiresSafety && (!current || !checked || choiceError))}>
+            onClick={() => next()} disabled={pendingActivity || uploading || saving || creating || created || safetyBlocked}>
             {saving ? "Saving..." : isLast ? "Finish + Create Profile" : "Next Play →"}
           </button>
         </div>

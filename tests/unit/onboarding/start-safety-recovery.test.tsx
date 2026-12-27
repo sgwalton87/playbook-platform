@@ -252,3 +252,59 @@ it("discards a late success if a request is cancelled during dispatch", async ()
   })).rejects.toThrow("Setup interrupted");
   expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
 });
+
+it.each(PUBLIC_ONBOARDING_ROLES)("requires explicit withdrawal of a saved %s acceptance", async role => {
+  mocks.rpc.mockResolvedValue(answer("accept", role));
+  await start(role);
+  expect(screen.queryByRole("button", {name:/Decline and pause/})).toBeNull();
+  const withdraw = () => {
+    const button = screen.getByRole("button", {name:"Withdraw acceptance"});
+    button.focus();
+    fireEvent.click(button);
+  };
+  withdraw();
+  expect(screen.getByRole("button", {name:"Keep acceptance"})).toBe(document.activeElement);
+  expect(screen.getByRole("button", {name:/Finish/})).toHaveProperty("disabled", true);
+  expect(screen.getByText(/earlier receipt stays on file/)).toBeTruthy();
+  await click(/Keep acceptance/);
+  expect(check()).toHaveProperty("checked", true);
+  expect(screen.getByRole("button", {name:/Finish/})).toHaveProperty("disabled", false);
+  withdraw();
+  expect(calls()).toEqual(["read"]);
+  const later = "22222222-2222-4222-8222-222222222222";
+  mocks.rpc.mockResolvedValue(answer("decline", role, later));
+  await click(/^Confirm withdrawal$/);
+  expect(calls()).toEqual(["read","decline","read"]);
+  expect(mocks.rpc.mock.calls[1][1]).toMatchObject({expected_role:role, prior_receipt:receipt});
+  expect(screen.getByText(new RegExp(later))).toBeTruthy();
+  expect(check()).toHaveProperty("checked", false);
+  expect(screen.getByRole("button", {name:/Finish/})).toHaveProperty("disabled", true);
+  expect(mocks.activate).not.toHaveBeenCalled();
+});
+
+it("can pause at withdrawal confirmation without recording a decline", async () => {
+  mocks.rpc.mockResolvedValue(answer("accept"));
+  await start();
+  await click(/^Withdraw acceptance$/);
+  await click(/Save and pause/);
+  expect(screen.getByText("Setup paused")).toBeTruthy();
+  expect(calls()).toEqual(["read"]);
+  expect(mocks.activate).not.toHaveBeenCalled();
+});
+
+it("rechecks a timed-out withdrawal without replaying it or restoring a late decision", async () => {
+  mocks.rpc.mockResolvedValue(answer("accept"));
+  await start();
+  await click(/^Withdraw acceptance$/);
+  const late = stalled();
+  mocks.rpc.mockReturnValueOnce(late.promise);
+  await click(/^Confirm withdrawal$/);
+  await tick();
+  expect(screen.getByRole("alert").textContent).toMatch(/may have been saved/);
+  await click(/Check agreement again/);
+  await act(async () => late.finish(answer("decline","scholar","22222222-2222-4222-8222-222222222222")));
+  expect(screen.queryByText("Confirm withdrawal")).toBeNull();
+  expect(check()).toHaveProperty("checked", true);
+  expect(calls()).toEqual(["read","decline","read"]);
+  expect(mocks.activate).not.toHaveBeenCalled();
+});

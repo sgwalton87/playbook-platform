@@ -115,3 +115,38 @@ e763ede5f69a1079f5321b30117091db31555a8e04e848f281c6e0346586e4fe  selection-comb
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  selection-final-types.log
 3ca7fc09a32981cd18f2dc5e01b15583bbe968129d98a4bc0e86b3435ac4b318  selection-final-lint.log
 ```
+
+## December 26 · Confirming a withdrawal and navigating setup by keyboard
+
+Identity engineering · T04, T05, T18 · isolated QA base 57831ade
+
+[Start Here](../app/start/page.tsx) now distinguishes a pause from withdrawal of an existing community safety acceptance. Selecting Withdraw acceptance reveals the impact and leaves focus on Keep acceptance. Finish is unavailable during confirmation. Only Confirm withdrawal submits a decline against the displayed receipt. An uncertain write requires a new read. First-time refusal remains available. This change adds no agreement, signing authority, sharing rights or database change.
+
+After Next Play, Skip for now or Back, the next keyboard interaction starts from the new step heading. Loading a saved position and autosaving a draft leave focus alone.
+
+[Agreement tests](../tests/unit/onboarding/start-safety-recovery.test.tsx) initially failed all 17 selected cases, with 45 excluded by filter. The final tests focus the trigger before clicking to simulate keyboard use. The five-file run passed 237 before the navigation change. [Focus tests](../tests/unit/onboarding/role-endpoint-resume.test.tsx) then failed all three selected cases, with 55 excluded by filter. The final five-file run passed 240 with no skips. These totals overlap. The withdrawal tests include all 15 public roles. The pause, timeout and three navigation checks use Scholar. Targeted ESLint and subset TypeScript passed.
+
+```sh
+node_modules/.bin/vitest run --maxWorkers=1 tests/unit/onboarding/start-safety-recovery.test.tsx tests/unit/onboarding/role-endpoint-resume.test.tsx tests/unit/onboarding/start-account-loading.test.tsx tests/unit/onboarding/start-client-cutover.test.ts tests/unit/profile/my-agreements.test.tsx
+npm run lint -- app/start/page.tsx tests/unit/onboarding/role-endpoint-resume.test.tsx tests/unit/onboarding/start-safety-recovery.test.tsx
+npm run lint -- scripts/qa/launch/isolated/start-step-visibility.mjs
+node_modules/.bin/tsc --noEmit --incremental false
+node scripts/qa/launch/isolated/start-step-visibility.mjs --agreements
+```
+
+The last command targets local Chrome with synthetic data and intercepted requests. Set CHROMIUM_PATH for another installed Chromium binary. The bundle compiled, but the local Chromium launcher exited 127 because its executable was missing. No viewport or real keyboard result. The DOM checks simulate Auth and storage. No locked full build, managed session, hosted recovery, policy decision, independent acceptance or launch result. The earlier integrated build at 8c8a1cdc excludes this change.
+
+Local log SHA-256 fingerprints
+
+```text
+6096dd9212e5bba7bcf7c5268505c7a6df01e99e68db07a23924b320baca275f  start-withdraw-green.log
+226e381f92bd898c0d6550b606cd4023c79992d388fd4a94a6df224358a9b948  start-withdraw-lint.log
+1480c0b5249ee9d356aed6d9476320e96b6f5e06bd813db6e9e9de08b60a9e76  start-withdraw-red.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  start-withdraw-types.log
+380ffbe56aacc6722d80081de7993d16992760b0ba2f094a439f09ddf12b6341  start-keys-browser.log
+7c9b5b461ae9b192afad21cb573efd930c9785efb6db37d18a6187b85971dde5  start-keys-fixture-lint.log
+947095484e9c3efe93bb6bdf011c1bd6235cc7d58fd09d137a8bd5eb6fc40ce9  start-keys-green.log
+d5728daf08766113dbcf84798aaafe9cdc7189348db5fe39686274b78c776875  start-keys-lint.log
+1b4d6cd17616c667547817d0594d4955ae802b1368335a1e53525cc1555dc948  start-keys-red.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  start-keys-types.log
+```

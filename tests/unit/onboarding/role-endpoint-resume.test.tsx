@@ -533,3 +533,24 @@ it("explains how to pause and which unfinished entries autosave excludes in the 
   expect(autosave.description).toContain("Add Entry");
   expect(autosave.href).toBeUndefined();
 });
+
+it.each([/Next Play/, /Skip for now/, /^Back$/])("moves keyboard focus on explicit step navigation via %s", async name => {
+  const steps = getOnboardingSteps("scholar");
+  const start = steps.findIndex(step => step.id === "scholar-activities");
+  const fixture = resumeFixture(start);
+  render(<StartPage />);
+  const initial = await screen.findByRole("heading", { name: steps[start].title });
+  expect(document.activeElement === initial).toBe(false);
+  const button = screen.getByRole("button", {name});
+  button.focus();
+  const destination = start + (button.textContent === "Back" ? -1 : 1);
+  await act(async () => { fireEvent.click(button); });
+  const heading = await screen.findByRole("heading", { name: steps[destination].title });
+  expect(document.activeElement === heading).toBe(true);
+  expect(heading.tabIndex).toBe(-1);
+  const pause = screen.getByRole("button", {name:"Save and pause"});
+  pause.focus();
+  await waitFor(() => expect(fixture.position()).toBe(destination), { timeout: 2200 });
+  expect(document.activeElement === pause).toBe(true);
+  expect(rpc).not.toHaveBeenCalled();
+});
