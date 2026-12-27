@@ -1,5 +1,6 @@
 import { LEARNER_ROLES } from "@/lib/auth/learner-authority";
 import { isPlatformOperatorRole } from "@/lib/auth/platformOperator";
+import { INVITATION_INBOX } from "@/lib/invite-auth";
 import { getRoleNavigation } from "@/lib/navigation/roleNavigation";
 import { PLAYBOOK_ROLES, requirePlaybookRole } from "@/lib/roles/registry";
 import { classifyOracleQuery } from "./OracleClassifier";
@@ -30,7 +31,7 @@ export function guideFor(profile: Profile) {
   const nav = getRoleNavigation(profile.profile_mode, profile.role);
   const home = nav.home;
   const label = operator ? (home === "/founder" ? "Founder" : "Admin") : nav.label;
-  return { home, label, learner, paths: nav.items.map(item => item.href) };
+  return { home, label, learner, operator, paths: nav.items.map(item => item.href) };
 }
 
 export type Guide = NonNullable<ReturnType<typeof guideFor>>;
@@ -126,6 +127,32 @@ export function findGuidance(guide: Guide, question: string): Guidance {
       source: { href: "/profile/privacy", label: "Profile privacy" },
       answer: "Open Profile privacy to check current visibility. If it’s unknown, choose “Check again”. To stop showing a public profile, choose “Make profile private” and wait for confirmation. Review the public fields and consent before publishing. Feed posts and public Record links have separate controls. I can’t see or change your settings.",
     };
+  }
+  // Support invitations use separate recipient and sender tools. Never use a
+  // pasted code or a proposed relationship to select an account or build a URL.
+  const invitation = /\b(invites?|invited|invitations?)\b/.test(text);
+  if (invitation && /\bcourses?\b/.test(text)) {
+    return guide.paths.includes("/courses")
+      ? result("Open Courses to check available lessons. I can’t verify or accept a course invitation.", "/courses", "Courses")
+      : { source: dashboard, answer: "Check with the course organizer. I can’t verify an invitation or confirm enrollment." };
+  }
+  if (invitation &&
+      !/\b(contracts?|courses?|events?|payments?|invoices?|workshops?|groups?|jobs?|scholarships?)\b/.test(text)) {
+    const incoming = /\b(inbox|received|got|accept|decline|sent (to )?me|was invited|invited me|waiting for me|invitation code|invite code)\b/.test(text);
+    const outgoing = /\b(withdraw|revoke|cancel|resend|remind|reminder|i sent|sent (invites?|invitations?))\b/.test(text);
+    if (incoming || outgoing || /\b(invitations|invites|pending invitation)\b/.test(text)) {
+      if (guide.operator) return { source: dashboard, answer: "Use the invited personal account to review support invitations. I can’t confirm the recipient." };
+      if (incoming === outgoing) return { source: dashboard, answer: "Do you mean an invitation you received or one you sent? Ask about one direction at a time. Keep invitation codes private." };
+      if (incoming) return {
+        source: { href: INVITATION_INBOX, label: "Invitations waiting for me" },
+        answer: "Use the invited email or the account selected in the recruiting directory. Choose “Review invitation”. For an email invitation code, enter all 12 characters there and choose “Find my invitation”. I can’t confirm a match or accept for you. Reviewing grants no record access.",
+      };
+      if (!guide.learner) return { source: dashboard, answer: "Only the learner who sent a support invitation can manage it. I can’t check its status." };
+      return {
+        source: { href: "/invitations?view=pending", label: "Pending invitations" },
+        answer: "Choose “Draft reminder” to prepare a message yourself. To cancel a pending request, choose “Withdraw invitation”, then “Confirm withdrawal”. Choose “Keep invitation” to leave it unchanged. I can’t check the status or send a reminder.",
+      };
+    }
   }
   if (/\b(messages?|messaging|inbox)\b/.test(text))
     return result("Open Messages to review conversations. I haven’t read them, and I can’t confirm who may contact you or see a message.", "/messages", "Messages");

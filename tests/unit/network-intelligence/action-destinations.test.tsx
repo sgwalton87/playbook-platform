@@ -1,11 +1,11 @@
 import React from "react";
-import {cleanup, fireEvent, render, screen} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import Network from "@/components/network-intelligence/NetworkIntelligenceDashboard";
 import Pending from "@/components/invitations/PendingInvitations";
 import Support from "@/components/application-workspace/ApplicationSupportRequestPanel";
 
-afterEach(()=>{cleanup();vi.unstubAllGlobals()});
+afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals()});
 const invitation={id:"abc",invitee_name:"Sam",invitee_email:"sam+mentor@example.org",relationship:"mentor",created_at:"2026-12-01T00:00:00Z"};
 const list=()=>Response.json({invitations:[invitation],more:false});
 const click=(label:string)=>fireEvent.click(screen.getByRole("button",{name:label}));
@@ -106,4 +106,86 @@ it("offers a useful next step without workspaces",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json({...context,workspaces:[]})));
   render(<Support/>);
   expect((await screen.findByText("Create an application workspace")).getAttribute("href")).toBe("/application-workspaces#new-application");
+});
+
+vi.mock("@/lib/supabaseClient",()=>({supabase:{auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}}}));
+
+const advance = () => act(async()=>{await vi.advanceTimersByTimeAsync(120001);});
+
+it.each(["response","body"])("recovers a stalled pending list %s without showing late recipients",async stage=>{
+  vi.useFakeTimers();
+  let release!:()=>void;
+  const delay=new Promise<void>(resolve=>{release=resolve;});
+  const fetch=vi.fn().mockImplementationOnce(async()=>{
+    if(stage==="response") await delay;
+    return {ok:true,status:200,json:async()=>{await delay;return {invitations:[invitation],more:false};}};
+  }).mockResolvedValueOnce(Response.json({invitations:[],more:false}));
+  vi.stubGlobal("fetch",fetch);
+  await act(async()=>{render(<Pending/>);});
+  await advance();
+  expect(screen.getByRole("alert").textContent).toMatch(/try again/i);
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async()=>{click("Refresh invitations");});
+  await act(async()=>{release();});
+  expect(screen.getByText("You have no pending invitations.")).toBeTruthy();
+  expect(screen.queryByText("Sam")).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it.each(["response","body"])("reconciles a stalled withdrawal %s with a single read and no automatic replay",async stage=>{
+  vi.useFakeTimers();
+  let release!:()=>void;
+  const delay=new Promise<void>(resolve=>{release=resolve;});
+  const fetch=vi.fn().mockResolvedValueOnce(list()).mockImplementationOnce(async()=>{
+    if(stage==="response") await delay;
+    return {ok:true,status:200,json:async()=>{await delay;return {ok:true};}};
+  }).mockResolvedValueOnce(list());
+  vi.stubGlobal("fetch",fetch);
+  await act(async()=>{render(<Pending/>);});
+  click("Withdraw invitation");
+  await act(async()=>{click("Confirm withdrawal");});
+  await advance();
+  expect(screen.getByText(/Withdrawal could not be confirmed/)).toBeTruthy();
+  expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+  await act(async()=>{release();});
+  expect(fetch.mock.calls.map(([,init])=>init.method??"GET")).toEqual(["GET","POST","GET"]);
+  expect(screen.queryByText(/Invitation withdrawn/)).toBeNull();
+  expect(screen.queryByText("Confirm withdrawal")).toBeNull();
+  expect(screen.getByRole("button",{name:"Withdraw invitation"})).toHaveProperty("disabled",false);
+});
+
+it("clears a pending withdrawal on page exit and drops the old receipt on restore",async()=>{
+  let release!:(value:Response)=>void;
+  const fetch=vi.fn().mockResolvedValueOnce(list()).mockReturnValueOnce(new Promise<Response>(resolve=>{release=resolve;}))
+    .mockResolvedValueOnce(new Response(null,{status:403}));
+  vi.stubGlobal("fetch",fetch);
+  render(<Pending/>);
+  await screen.findByText("Sam");
+  click("Withdraw invitation");click("Confirm withdrawal");
+  act(()=>{window.dispatchEvent(new PageTransitionEvent("pagehide"));});
+  expect(screen.queryByText("Sam")).toBeNull();
+  await act(async()=>{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));});
+  await act(async()=>{release(Response.json({ok:true}));});
+  expect(screen.getByRole("alert").textContent).toContain("learner account");
+  expect(screen.queryByText(/Invitation withdrawn/)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it.each([200,409])("hides stale pending data after a withdrawal result of %s, including manual refresh",async status=>{
+  const fetch=vi.fn().mockResolvedValueOnce(list()).mockResolvedValueOnce(Response.json({ok:status===200},{status}))
+    .mockResolvedValueOnce(list()).mockResolvedValueOnce(list())
+    .mockResolvedValueOnce(Response.json({invitations:[],more:false}));
+  vi.stubGlobal("fetch",fetch);
+  render(<Pending/>);
+  await screen.findByText("Sam");
+  click("Withdraw invitation");
+  await act(async()=>{click("Confirm withdrawal");});
+  for(let i=0;i<2;i++){
+    expect(screen.queryByText("Sam")).toBeNull();
+    expect(screen.queryByText("Draft reminder")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/try again/i);
+    await act(async()=>{click("Refresh invitations");});
+  }
+  expect(screen.getByText("You have no pending invitations.")).toBeTruthy();
+  expect(fetch.mock.calls.map(([,init])=>init.method??"GET")).toEqual(["GET","POST","GET","GET","GET"]);
 });

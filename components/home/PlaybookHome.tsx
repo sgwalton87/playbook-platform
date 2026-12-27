@@ -110,6 +110,7 @@ export default function PlaybookHome() {
   }, [check]);
 
   function requestGuidance(prompt = "") {
+    if (/\b(invites?|invited|invitations?)\b/i.test(prompt)) setQuestion("");
     setAnswer(undefined);
     setView("checking");
     void check(prompt);
@@ -159,6 +160,8 @@ export default function PlaybookHome() {
             </div>}
           </div>
           <h2>Try a question</h2>
+          {!guide.operator && <button className={styles.example} type="button"
+            onClick={() => requestGuidance("Where is my invitation inbox?")}>Where is my invitation inbox?</button>}
           {examples.map(example => <button className={styles.example} key={example} type="button"
             onClick={() => { setQuestion(example); requestGuidance(example); }}>{example}</button>)}
         </>}

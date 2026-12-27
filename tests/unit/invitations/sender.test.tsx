@@ -1,3 +1,10 @@
+import { NextRequest } from "next/server";
+import { GET } from "@/app/api/invitations/manage/route";
+import InvitationsPage from "@/app/invitations/page";
+import { PUBLIC_ONBOARDING_ROLES } from "@/lib/roles/registry";
+import { LEARNER_ROLES } from "@/lib/auth/learner-authority";
+const signedIn = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({requireUser:signedIn}));
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import InvitationCenter from "@/components/invitations/InvitationCenter";
@@ -143,3 +150,36 @@ it("specifies a minimum touch height and allows names to wrap",async()=>{
   }
   expect(screen.getByText(name).closest("main")?.style.overflowWrap).toBe("anywhere");
 });
+
+async function openCenter(role:string, active=true, mode:string|null=null) {
+  const profile = {select:()=>profile,eq:()=>profile,
+    maybeSingle:async()=>({data:{role,profile_mode:mode,is_active:active}})};
+  const history = {select:()=>history,eq:()=>history,order:()=>history,limit:async()=>({data:[]})};
+  const from=vi.fn((table:string)=>table==="profiles"?profile:history);
+  signedIn.mockResolvedValue({user:{id:"fixture",email:"test@example.invalid"},supabase:{from}});
+  const fetcher=vi.fn((path:string)=>GET(new NextRequest("http://localhost"+path)));
+  vi.stubGlobal("fetch",fetcher);
+  await act(async()=>{render(await InvitationsPage({searchParams:Promise.resolve({})}));});
+  return {from,fetcher};
+}
+
+it.each(PUBLIC_ONBOARDING_ROLES)("opens the received invitation handoff for %s without granting sender access",async role=>{
+  const {from,fetcher}=await openCenter(role);
+  const sender=LEARNER_ROLES.some(r=>r===role);
+  const inbox=screen.getByRole("link",{name:"Review invitations I received"});
+  expect(inbox.getAttribute("href")).toBe("/invitations/received");
+  expect(inbox.style.minHeight).toBe("44px");
+  expect(Boolean(screen.queryByLabelText("Invitee email"))).toBe(sender);
+  expect(Boolean(screen.queryByText("View pending invitations"))).toBe(sender);
+  expect(from.mock.calls.some(([table])=>table==="support_invitations")).toBe(sender);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][0]).toBe("/api/invitations/manage");
+});
+it.each([["admin",true,"mentor"],["founder",true,"scholar"],["coach",false,null],["invalid",true,null]] as const)(
+  "keeps both paths closed for %s with active=%s",async(role,active,mode)=>{
+    const {from}=await openCenter(role,active,mode);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByLabelText("Invitee email")).toBeNull();
+    expect(from).not.toHaveBeenCalledWith("support_invitations");
+  });

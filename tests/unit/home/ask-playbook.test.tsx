@@ -379,3 +379,49 @@ it("does not confuse a profile with a post, someone else's settings or a public 
   expect(findGuidance(guide, "Can I publish my child's profile?").source.href).toBe(guide.home);
   expect(findGuidance(guide, "Can I verify my profile?").source.href).toBe(guide.home);
 });
+
+it.each(homes)("distinguishes incoming and sent support invitations for %s", (role, home) => {
+  const guide = guideFor(profile(role))!;
+  const operator = role === "founder" || role === "admin";
+  for (const prompt of ["Where is my invitation inbox?", "How do I accept a mentor invitation?",
+    "Where do I enter my invitation code?", "Show the invitations I received", "I got a support network invite",
+    "I was invited to be a mentor", "How do I review an invite someone sent me?"]) {
+    const result = findGuidance(guide, prompt);
+    expect(result.source.href).toBe(operator ? home : "/invitations/received");
+    if (!operator) {
+      expect(result.answer).toContain("Review invitation");
+      expect(result.answer).toContain("Find my invitation");
+      expect(result.answer).toContain("I can’t confirm");
+    }
+  }
+  const learner = ["scholar", "scholar-athlete", "transition-youth"].includes(role);
+  for (const prompt of ["How do I withdraw an invitation I sent?", "Remind my pending invitations", "Where are my sent invites?"]) {
+    const result = findGuidance(guide, prompt);
+    expect(result.source.href).toBe(learner ? "/invitations?view=pending" : home);
+    if (learner) expect(result.answer).toContain("Keep invitation");
+  }
+  for (const prompt of ["Where are my invitations?", "Where do I review a contract invitation?", "Withdraw an invite I received"]) {
+    expect(findGuidance(guide, prompt).source.href).toBe(home);
+  }
+  expect(findGuidance(guide,"Accept a course invite").source.href)
+    .toBe(guide.paths.includes("/courses") ? "/courses" : home);
+});
+
+it("offers the invitation inbox without carrying a locator or retaining access after a role change", async () => {
+  render(<Home/>);
+  const example = await screen.findByRole("button", {name:"Where is my invitation inbox?"});
+  fireEvent.click(example);
+  expect(await screen.findByText(/^Open Invitations waiting for me/)).toHaveProperty("pathname","/invitations/received");
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input,{target:{value:"Where do I enter my invitation code ABCDEF123456?"}});
+  fireEvent.click(screen.getByText("Find guidance"));
+  const link = await screen.findByRole("link",{name:/^Open /});
+  expect(link.getAttribute("href")).toBe("/invitations/received");
+  expect(screen.getByRole("textbox")).toHaveProperty("value","");
+  auth.profile.mockResolvedValue({data:profile("admin")});
+  fireEvent.click(screen.getByText("Where is my invitation inbox?"));
+  expect(await screen.findByText(/^Open Admin/)).toHaveProperty("pathname","/admin");
+  expect(screen.queryByText("Where is my invitation inbox?")).toBeNull();
+  expect(auth.rpc).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});

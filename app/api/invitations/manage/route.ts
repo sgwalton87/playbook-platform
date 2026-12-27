@@ -16,7 +16,13 @@ export async function GET(request: NextRequest) {
     let role: string;
     try { role = requirePlaybookRole(profile.data?.profile_mode ?? profile.data?.role); }
     catch { return privateResponse({ authorized: false, error: "Your Playbook account type must be completed before inviting supporters." }, { status: 403 }); }
-    if (!["scholar","scholar-athlete","transition-youth"].includes(role)) return privateResponse({ authorized: false, error: "Only Scholar, Scholar-Athlete, and Transition Youth accounts can invite supporters." }, { status: 403 });
+    if (!["scholar","scholar-athlete","transition-youth"].includes(role)) {
+      // A recipient can review a support invitation without reading sender history.
+      return privateResponse({
+        authorized: false, recipientOnly: true,
+        error: "Only Scholar, Scholar-Athlete, and Transition Youth accounts can invite supporters.",
+      }, { status: 403 });
+    }
     if (request.nextUrl.searchParams.get("view") === "pending") {
       const offset = Number(request.nextUrl.searchParams.get("offset") ?? 0);
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > Number.MAX_SAFE_INTEGER - 20)

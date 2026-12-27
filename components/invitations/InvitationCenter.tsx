@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { boundedSetup } from "@/lib/onboarding/finishOutcome";
+import { INVITATION_INBOX } from "@/lib/invite-auth";
 
 
 const INVITABLE_RELATIONSHIPS = [
@@ -31,9 +32,13 @@ function isInvitation(value: unknown): value is ManagedInvitation {
     typeof row.status === "string" && (row.invite_code == null || typeof row.invite_code === "string");
 }
 
-async function readInvitations(signal: AbortSignal): Promise<ManagedInvitation[] | null> {
+async function readInvitations(signal: AbortSignal): Promise<ManagedInvitation[] | "recipient" | null> {
   const response = await fetch("/api/invitations/manage", { cache: "no-store", signal });
-  if ([401, 403].includes(response.status)) return null;
+  if (response.status === 401) return null;
+  if (response.status === 403) {
+    const denied = await response.json().catch(() => null);
+    return denied?.authorized === false && denied.recipientOnly === true ? "recipient" : null;
+  }
   const payload = await response.json();
   if (!response.ok || payload?.authorized !== true || !Array.isArray(payload.invitations) ||
       !payload.invitations.every(isInvitation)) throw new Error("Incomplete list");
@@ -61,7 +66,8 @@ async function saveInvitation(action: Action, signal: AbortSignal): Promise<Rece
 }
 
 export default function InvitationCenter() {
-  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [access, setAccess] = useState<"sender" | "recipient" | "denied" | null>(null);
+  const authorized = access === "sender";
   const [name, setName] = useState("");
   const [relationship, setRelationship] = useState<string>("parent_guardian");
   const [email, setEmail] = useState("");
@@ -93,8 +99,13 @@ export default function InvitationCenter() {
       if (action?.kind === "withdraw") withdrawn.current.add(action.id);
       const rows = await boundedSetup(request, readInvitations);
       if (current.current !== request) return;
-      setAuthorized(rows !== null);
-      if (!rows) return;
+      if (!Array.isArray(rows)) {
+        setAccess(rows === "recipient" ? "recipient" : "denied");
+        setEmail("");
+        setName("");
+        return;
+      }
+      setAccess("sender");
       if (rows.some(row => withdrawn.current.has(row.id) && row.status === "pending")) {
         throw new Error("Stale invitation history");
       }
@@ -142,10 +153,14 @@ export default function InvitationCenter() {
     <main style={{ overflowWrap: "anywhere", minHeight: "100vh", padding: "clamp(20px,4vw,52px)  clamp(20px,4vw,52px) calc(180px + env(safe-area-inset-bottom))", background: "#07182D", color: "#fff" }}>
       <section style={{ maxWidth: 720, margin: "0 auto", padding: "clamp(24px,4vw,42px)", background: "#102540", border: "1px solid #36506E", borderRadius: 24 }}>
         <p style={{ color: "#FF9A6C", fontWeight: 800, letterSpacing: 2, fontSize: 12 }}>SCHOLAR SUPPORT NETWORK</p>
-        <h1 style={{ fontSize: "clamp(30px,4vw,48px)", lineHeight: 1.12 }}>Invite someone to your Support Network</h1>
-        <p style={{ lineHeight: 1.6, color: "#D2DEEF" }}>You decide who can support your journey. An invitation does not transfer ownership of your record. Select a role and send the invitation to the exact email the supporter will use. Each support relationship follows its own verification requirements.</p>
+        <h1 style={{ fontSize: "clamp(30px,4vw,48px)", lineHeight: 1.12 }}>{authorized ? "Invite someone to your Support Network" : "Support Network invitations"}</h1>
+        {(authorized || access === "recipient") && <div>
+          <Link style={touchLink} prefetch={false} href={INVITATION_INBOX}>Review invitations I received</Link>
+          <p>Use the invited email or the account selected in the recruiting directory. You can enter a code on the next page. Reviewing an invitation grants no access to a scholar’s records.</p>
+        </div>}
+        {authorized && <p style={{ lineHeight: 1.6, color: "#D2DEEF" }}>You decide who can support your journey. An invitation does not transfer ownership of your record. Select a role and send the invitation to the exact email the supporter will use. Each support relationship follows its own verification requirements.</p>}
         {operation === "read" && <p role="status">Checking invitations…</p>}
-        {authorized === false && <p role="alert">Your account cannot currently send invitations. Sign in with the Scholar, Scholar-Athlete, or Transition Youth account that owns this record.</p>}
+        {access === "denied" && <p role="alert">Your account cannot currently send invitations. Sign in with the Scholar, Scholar-Athlete, or Transition Youth account that owns this record.</p>}
         {authorized && <Link style={touchLink} href="/invitations?view=pending">View pending invitations</Link>}
         {authorized && (
           <form onSubmit={sendInvitation} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, marginTop: 24 }}>

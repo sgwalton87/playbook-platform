@@ -62,3 +62,46 @@ Before corrections, 13 Oracle, 24 privacy routing and six Inspector checks faile
 - TypeScript and the diff check passed. Lint reported one existing image warning in BrandPartnerLogoControl. No external model, provider, real account or live data was used.
 
 Full integration, browser and device behavior, signed-in operator access, connected retrieval, T26 and independent acceptance remain open. The earlier build stop with cached Next.js 16.4.2 remains in effect. The repository requires 16.4.6.
+
+## Support invitations and recovery · December 26, 2026
+
+Identity, Community and Knowledge Engineering · T04, T05, T13, T18 and T26 · QA base 99b448b6
+
+[Ask Playbook](../components/home/PlaybookHome.tsx) now distinguishes incoming invitations from pending requests sent by a learner. It clears invitation questions after submission, uses fixed destinations and asks for clarification when the direction is unclear. A course invitation stays with Courses or the course organizer. Platform operators stay on their own dashboards. No model, document lookup or invitation action runs from the question.
+
+The [Invitation Center](../components/invitations/InvitationCenter.tsx) links to the [recipient inbox](../app/invitations/received/page.tsx) for active public roles. The [management handler](../app/api/invitations/manage/route.ts) still denies sender history to non-learners with HTTP 403. Its recipient-only flag offers navigation. The inbox independently checks the signed-in account. A proposed relationship does not establish access.
+
+[Pending invitations](../components/invitations/PendingInvitations.tsx) bounds the network response and body read at two minutes. An uncertain withdrawal refreshes the list without another POST. A stale list containing a withdrawn or conflicting ID blocks reminders and asks for another read. The blocked IDs last for the mounted page only. Leaving the page cancels local work and clears the visible recipient details. Cancellation cannot undo a server write.
+
+### Local regression evidence
+
+Run with isolated loopback settings and synthetic fixtures.
+
+```sh
+node_modules/.bin/vitest run --maxWorkers=1 tests/unit/home/ask-playbook.test.tsx tests/unit/invitations/inbox.test.tsx tests/unit/invitations/pending-api.test.ts tests/unit/network-intelligence/action-destinations.test.tsx tests/unit/invitations/sender.test.tsx tests/unit/invitations/decision.test.tsx tests/unit/invitations/received-invitation-recovery.test.ts
+npm run lint -- lib/oracle/roleGuide.ts components/home/PlaybookHome.tsx tests/unit/home/ask-playbook.test.tsx components/invitations/PendingInvitations.tsx tests/unit/network-intelligence/action-destinations.test.tsx components/invitations/InvitationCenter.tsx app/api/invitations/manage/route.ts tests/unit/invitations/sender.test.tsx
+node_modules/.bin/tsc --noEmit --incremental false
+```
+
+- The initial guide filter failed 18 cases. Twelve course expectations failed in the expanded run. The test was corrected to preserve available Courses links. The remaining District failure exposed an Academic Readiness fallback, corrected to organizer help. The three-file run passed 218.
+- Five stalled requests and page exit checks failed before recovery was added. Twelve destination tests then passed. All 15 public invitation handoffs initially failed while four denial checks passed. The first combined run passed 293. Two stale-list cases then reproduced a reminder returning after withdrawal or conflict.
+- The final seven-file run passed 295 with zero skips. Earlier counts overlap. Initial filters excluded other tests. The route tests render the Invitations page and invoke the management handler with simulated Auth and database reads across 15 public roles plus operator, inactive and unknown denials. The DOM tests use synthetic network responses. No real records, mail, browser viewport, connected Auth, hosted SQL, independent acceptance or release evidence. The locked full build remains outstanding for this QA revision.
+
+Targeted lint and subset TypeScript passed. Local SHA-256 log fingerprints follow.
+
+```text
+dc4bf9b64091269a2295d1de0e98194daa38420344dc44df458f13316c0b9225  guide-invites-final.log
+e6bba36904da362e58d2b3acc6137bb218278326ba68bd92b730fa6b3b604f8c  guide-invites-fixed.log
+4bfe8e7b124fce66f7bb21143c8a907bc75f0754a9b6824c387178adedf93486  guide-invites-green.log
+ddd42b041c73602a3d3d3291b7f543d51ccabd3899f784f769e611bcd4788602  guide-invites-red.log
+bf780061e3301020af531b41b86bf782389584583b987ec404f74fe0587c4adf  pend-reconcile-green.log
+404a83e7dde8cff509c352c678f7e651e50ffb23a1b16527046755522c47a33b  pend-reconcile-red.log
+cd97712bc69bc873118bf1ec6f3ecbcdd304737b7a16c21b42ff87db887feb71  pend-stale-red.log
+f8e5d0f669a74e9a2e5680f6e547afad54d2acb5e446bdc3a8d02271a10b9e80  invite-entry-final.log
+eb1b687feab7c6b78a6b3335a4d802e6e1d72f9d8acd8d368fba795daca30344  invite-entry-lint.log
+7547f2388657963a34c2567aa52ea2d3f2b23eba175c281effb9bb9fa751eac4  invite-entry-red.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  invite-entry-type.log
+164c229e8a81d0c13eb11de5a642a95d2a6201113008a2be3fdd875606de05a4  invite-handoff-final.log
+7926b28888768c7511ac2be68fc5ccc86a6787bf37a2bb0da42018acc30be9fd  invite-handoff-lint.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  invite-handoff-types.log
+```

@@ -1,7 +1,8 @@
 "use client";
 
+import { boundedSetup } from "@/lib/onboarding/finishOutcome";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "@/components/network-intelligence/Network.module.css";
 
 type Invitation = {
@@ -39,11 +40,14 @@ export default function PendingInvitations() {
   const [page, setPage] = useState<Page | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const withdrawal = useRef<AbortController | null>(null);
+  const unavailable = useRef(new Set<string>());
   const [busy, setBusy] = useState(false);
   const [selection, setSelection] = useState<{id:string; mode:"remind"|"withdraw"} | null>(null);
 
   function refresh(next = offset) {
     setPage(null);
+    setError("");
     setSelection(null);
     setOffset(next);
     setAttempt(n => n + 1);
@@ -51,57 +55,93 @@ export default function PendingInvitations() {
 
   useEffect(() => {
     let current: AbortController | undefined;
-    function clear() {
+    function cancel() {
       current?.abort();
+      current = undefined;
+      withdrawal.current?.abort();
+      withdrawal.current = null;
+    }
+    function hide() {
+      cancel();
       setSelection(null);
       setPage(null);
+      setBusy(false);
+      setNotice("");
+      setError("");
     }
     async function load() {
-      clear();
-      setError("");
-      if (document.hidden) return;
+      if (document.hidden || current) return;
       const controller = current = new AbortController();
       try {
-        const response = await fetch("/api/invitations/manage?view=pending&offset=" + offset,
-          { cache: "no-store", signal: controller.signal });
-        if (controller.signal.aborted) return;
-        if ([401,403].includes(response.status)) {
-          setError("Sign in with the learner account that sent the invitations.");
-          return;
-        }
-        if (!response.ok) throw Error();
-        const data: Page = await response.json();
-        if (!Array.isArray(data.invitations)) throw Error();
-        if (!controller.signal.aborted) setPage(data);
+        const result = await boundedSetup(controller, async signal => {
+          const response = await fetch("/api/invitations/manage?view=pending&offset=" + offset,
+            { cache: "no-store", signal });
+          if ([401,403].includes(response.status)) return null;
+          if (!response.ok) throw Error();
+          const data: Page = await response.json();
+          if (!Array.isArray(data?.invitations) || typeof data.more !== "boolean") throw Error();
+          return data;
+        });
+        if (current !== controller) return;
+        if (!result) setError("Sign in with the learner account that sent the invitations.");
+        else if (result.invitations.some(item => unavailable.current.has(item.id))) {
+          setError("This list still includes an unavailable invitation. Please try again.");
+        } else setPage(result);
       } catch {
-        if (!controller.signal.aborted) setError("We couldn’t load your invitations. Try again.");
+        // A timeout aborts the request too. Only a replaced request is stale.
+        if (current === controller) setError("We couldn’t load your invitations. Try again.");
       }
     }
+    function visibility() {
+      if (document.hidden) hide();
+      else void load();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) void load();
+    }
     void load();
-    document.addEventListener("visibilitychange", load);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
     return () => {
-      current?.abort();
-      document.removeEventListener("visibilitychange", load);
+      cancel();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
     };
   }, [offset, attempt]);
 
   async function withdraw(id: string) {
-    if (busy) return;
+    if (busy || withdrawal.current || document.hidden || selection?.mode !== "withdraw" || selection.id !== id) return;
+    const request = withdrawal.current = new AbortController();
     setBusy(true);
     setNotice("");
     try {
-      const response = await fetch("/api/invitations/manage", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "withdraw", invitationId: id }),
+      const message = await boundedSetup(request, async signal => {
+        const response = await fetch("/api/invitations/manage", {
+          method: "POST", headers: { "Content-Type": "application/json" }, signal, cache: "no-store",
+          body: JSON.stringify({ action: "withdraw", invitationId: id }),
+        });
+        if (response.status === 409) return "This invitation may be unavailable or no longer pending. Check your connections.";
+        if (!response.ok || (await response.json()).ok !== true) throw Error();
+        return "Invitation withdrawn. The old invitation can no longer be accepted.";
       });
-      if (response.status === 409) setNotice("This invitation is no longer pending. Check your connections.");
-      else if (response.ok && (await response.json()).ok === true) setNotice("Invitation withdrawn. The old invitation can no longer be accepted.");
-      else throw Error();
+      if (withdrawal.current === request) {
+        // Neither a confirmed withdrawal nor a conflict should offer a reminder again.
+        unavailable.current.add(id);
+        setNotice(message);
+      }
     } catch {
-      setNotice("Withdrawal could not be confirmed. Check the refreshed list before trying again.");
+      if (withdrawal.current === request) {
+        setNotice("Withdrawal could not be confirmed. Check the refreshed list before trying again.");
+      }
     } finally {
-      setBusy(false);
-      refresh(0);
+      // A lost response may follow a completed write. Refresh by reading only.
+      if (withdrawal.current === request) {
+        withdrawal.current = null;
+        setBusy(false);
+        refresh(0);
+      }
     }
   }
 
