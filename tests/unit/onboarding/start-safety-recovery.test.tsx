@@ -208,6 +208,21 @@ it("keeps an older setup check from replacing a newer result after timeout", asy
   expect(mocks.activate).toHaveBeenCalledTimes(1);
 });
 
+it("waits for the Scholar to open the workspace after a pending activation", async () => {
+  mocks.activate.mockResolvedValue(Response.json({
+    ok: true, role: "scholar", destination: "/dashboard", onboardingCompletedAt: completedAt,
+    onboardingSubmitted: true, activationState: "pending-pbos-activation",
+  }, { status: 202 }));
+  await finishSaved();
+  await tick();
+  expect(screen.getByRole("heading", { name: "Scholar setup" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("Activation is pending.");
+  expect(mocks.router.replace).not.toHaveBeenCalled();
+  await click(/^Open my workspace$/);
+  expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/dashboard");
+  expect(mocks.activate).toHaveBeenCalledTimes(1);
+});
+
 it("routes a confirmed Scholar only to the canonical workspace", async () => {
   await finishSaved();
   await tick();

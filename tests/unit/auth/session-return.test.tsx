@@ -8,13 +8,17 @@ const fixture = vi.hoisted(() => ({
   signOut: vi.fn(),
   getUser: vi.fn(),
   privateRead: vi.fn(),
+  signedOut: () => {},
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => fixture.path }));
 vi.mock("@/lib/supabaseClient", () => ({
   supabase: { auth: {
     signOut: fixture.signOut,
     getUser: fixture.getUser,
-    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
+    onAuthStateChange: (listener: (event: string, session: null) => void) => {
+      fixture.signedOut = () => listener("SIGNED_OUT", null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    },
   } },
 }));
 
@@ -176,6 +180,43 @@ it("keeps a stalled sign-out locked without extending the expired clock", async 
   await act(async () => vi.advanceTimersByTimeAsync(15000));
   expect(screen.getByRole("button", { name: "Reload to retry" })).toBeTruthy();
   expect(localStorage.getItem(key)).toBe(expired);
+  expect(fixture.signOut).toHaveBeenCalledTimes(1);
+  expect(fixture.privateRead).not.toHaveBeenCalled();
+});
+
+it.each(["idle", "clock rollback", "expired during verification"])(
+  "keeps a history-restored workspace locked on %s without a focus or visibility event",
+  async scenario => {
+    const start = Date.now();
+    localStorage.setItem(key, String(start));
+    await act(async () => { render(<SessionGuard><input aria-label="Private draft" /></SessionGuard>); });
+    const draft = screen.getByRole("textbox") as HTMLInputElement;
+    draft.value = "synthetic draft";
+    await act(async () => { window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const delayed = scenario === "expired during verification";
+    let finish!: (result: object) => void;
+    if (delayed) fixture.getUser.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.setSystemTime(start + (scenario === "clock rollback" ? -1 : delayed ? limit - 1 : limit));
+    await act(async () => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+    if (delayed) {
+      expect(screen.queryByRole("textbox")).toBeNull();
+      vi.setSystemTime(start + limit);
+      await act(async () => finish({ data: { user: { id: "fixture" } } }));
+    }
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(draft.isConnected).toBe(false);
+    expect(screen.getByRole("status").textContent).toContain("Session locked");
+    expect(localStorage.getItem(key)).toBe(String(start));
+    expect(fixture.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "global" });
+  },
+);
+
+it("keeps the retry deadline when the SDK signals sign-out before resolving", async () => {
+  await act(async () => { render(<SessionGuard><Workspace /></SessionGuard>); });
+  await act(async () => fixture.signedOut());
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  expect(screen.getByRole("button", { name: "Reload to retry" })).toBeTruthy();
   expect(fixture.signOut).toHaveBeenCalledTimes(1);
   expect(fixture.privateRead).not.toHaveBeenCalled();
 });

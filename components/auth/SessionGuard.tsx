@@ -30,6 +30,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
   const [lock, setLock] = useState<"verification" | "pending" | "failed" | null>(null);
   const expiringRef = useRef(false);
   const pausedRef = useRef(false);
+  const checkIdle = useRef<(() => void) | null>(null);
   const [paused, setPaused] = useState(false);
 
 
@@ -79,10 +80,15 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
         } finally {
           if (active && generation === ticket && !expiringRef.current) {
             clearTimeout(deadline);
-            verified = confirmed;
-            setIdentity(confirmed ?? null);
-            pausedRef.current = false;
-            setPaused(false);
+            // History restoration can omit focus/visibility events. The idle
+            // deadline may also pass while getUser is pending.
+            if (resume && confirmed) checkIdle.current?.();
+            if (!expiringRef.current) {
+              verified = confirmed;
+              setIdentity(confirmed ?? null);
+              pausedRef.current = false;
+              setPaused(false);
+            }
           }
         }
       });
@@ -133,7 +139,6 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     if (hasSession !== true || expiringRef.current) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let signOutDeadline: ReturnType<typeof setTimeout> | undefined;
     let lastActivityAt = Date.now();
 
     async function expireSession() {
@@ -142,8 +147,6 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       // Hide private content before any network operation. Keep the expired
       // timestamp so a failed sign-out cannot renew this session on reload.
       setLock("pending");
-      // Do not race a pending global sign-out with a second SDK mutation.
-      signOutDeadline = setTimeout(() => setLock("failed"), SESSION_RESPONSE_MS);
       const global = await logout(supabase).catch(() => null);
       if (!global?.ok) {
         try {
@@ -158,7 +161,6 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
         }
       }
 
-      clearTimeout(signOutDeadline);
       window.location.replace("/login?reason=session-timeout");
     }
 
@@ -209,6 +211,7 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
       if (document.visibilityState === "visible") scheduleCheck();
     }
 
+    checkIdle.current = scheduleCheck;
     const storedActivity = Number(localStorage.getItem(SESSION_ACTIVITY_STORAGE_KEY));
     if (Number.isFinite(storedActivity) && storedActivity > 0) {
       lastActivityAt = storedActivity;
@@ -229,14 +232,22 @@ function PrivateSession({children,pathname}:{children:React.ReactNode;pathname:s
     scheduleCheck();
 
     return () => {
+      checkIdle.current = null;
       if (timer) clearTimeout(timer);
-      clearTimeout(signOutDeadline);
       events.forEach((event) => window.removeEventListener(event, recordActivity));
       window.removeEventListener("storage", syncActivity);
       window.removeEventListener("focus", scheduleCheck);
       document.removeEventListener("visibilitychange", checkWhenVisible);
     };
   }, [hasSession, pathname]);
+
+  // SIGNED_OUT can arrive before signOut resolves. Keep the retry deadline
+  // independent of the activity listeners that detach on that event.
+  useEffect(() => {
+    if (lock !== "pending") return;
+    const deadline = setTimeout(() => setLock("failed"), SESSION_RESPONSE_MS);
+    return () => clearTimeout(deadline);
+  }, [lock]);
 
   if (lock) return (
     <main role="status">
