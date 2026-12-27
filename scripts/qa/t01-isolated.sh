@@ -8,7 +8,7 @@ test "$GITHUB_REF" = refs/heads/qa/combined-559-dec22
 test "$GITHUB_RUN_ATTEMPT" = 1
 test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE"
 test "$(git -C previous rev-parse HEAD)" = "$PREVIOUS"
-test "$(git -C candidate rev-parse HEAD^{tree})" = 65883e2e2450321c870d37209f148455f31ab6ff
+test "$(git -C candidate rev-parse HEAD^{tree})" = 9639e3e150d6d727590e87a3f7762f5d4fc86d8b
 test "$(git -C previous rev-parse HEAD^{tree})" = f2b60b72ed57b879fc17d4f1f23f56b08a9311a2
 printf 'Frozen %s rollback %s\n' "$CANDIDATE" "$PREVIOUS"
 for path in candidate previous; do
@@ -16,7 +16,7 @@ for path in candidate previous; do
   test -z "$(git -C "$path" status --porcelain)"
   test "$(find "$path" -maxdepth 1 -name '.env*' ! -name .env.example | wc -l)" = 0
 done
-test "$(git -C candidate rev-parse HEAD:supabase/migrations)" = 0e8407b3bc35dad49a051eb331894718dc896fc0
+test "$(git -C candidate rev-parse HEAD:supabase/migrations)" = d99dd8eb052a243b787963a1e709a173dd465663
 node --input-type=module <<'NODE'
 import assert from 'node:assert/strict';
 import {assertLocalSyntheticAuthTarget as guard} from './candidate/tests/acceptance/helpers/assertLocalSyntheticAuthTarget.mjs';
@@ -77,7 +77,7 @@ assert c['auth']['site_url']=='http://127.0.0.1:3000'
 assert 'smtp' not in c['auth']['email'] and c['auth']['email']['enable_confirmations']
 assert c['local_smtp']['port']==54324 and c['local_smtp']['enabled']
 assert c['storage']['enabled'] and c['auth']['enabled']
-assert len(list(pathlib.Path('supabase/migrations').glob('*.sql')))==232
+assert len(list(pathlib.Path('supabase/migrations').glob('*.sql')))==248
 PY
 node "$GITHUB_WORKSPACE/candidate/scripts/pbos/prepare-local-supabase-migrations.mjs" > "$RUNNER_TEMP/normalize.log"
 find supabase/migrations -name '*.sql' -print0 | sort -z | xargs -0 sha256sum | sha256sum

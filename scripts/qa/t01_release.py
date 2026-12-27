@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-CANDIDATE = "458ef1f357715bbda46d11549e49888b54ac6ce1"
+CANDIDATE = "090f43a1361d86a0a7f90532a66edcf6ccba1aaa"
 PREVIOUS = "3ebc445c31099b0d49c293896135c7d86c2a983b"
 API = "http://127.0.0.1:54321"
 TARGET = dict(environment="isolated-hosted", runner="github-hosted",

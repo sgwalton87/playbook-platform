@@ -12,7 +12,7 @@ helper = "tests/acceptance/helpers/assertLocalSyntheticAuthTarget.mjs"
 with tempfile.TemporaryDirectory() as folder:
     dest = Path(folder) / "candidate" / helper
     dest.parent.mkdir(parents=True)
-    candidate = "458ef1f357715bbda46d11549e49888b54ac6ce1"
+    candidate = "090f43a1361d86a0a7f90532a66edcf6ccba1aaa"
     dest.write_bytes(subprocess.check_output(["git","show",candidate+":"+helper],cwd=root))
     receipt = Path(folder) / "t01-denials.json"
     env = dict(PATH=os.environ["PATH"], CANDIDATE=candidate, GITHUB_SHA="a"*40,
