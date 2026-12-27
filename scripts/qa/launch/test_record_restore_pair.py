@@ -115,7 +115,7 @@ class RestoreTests(unittest.TestCase):
             t.contract(changed)
 
     def test_late_replay_order_or_count_drift_fails(self):
-        changed = self.source.replace(b'test "${#files[@]}" -eq 15', b'test "${#files[@]}" -eq 5')
+        changed = self.source.replace(b'test "${#files[@]}" -eq 16', b'test "${#files[@]}" -eq 5')
         with self.assertRaises(ValueError):
             t.contract(changed)
 
@@ -125,7 +125,7 @@ class RestoreTests(unittest.TestCase):
         # by accidentally running before the historical upgrade.
         late = sorted(p.name.encode() for p in folder.glob("*.sql")
                       if p.name.split("_", 1)[0] >= "20261223191500")
-        self.assertEqual(len(late), 15)
+        self.assertEqual(len(late), 16)
         for block in (t.LATE_STAGE, t.LATE_REPLAY):
             self.assertEqual(sorted(late, key=block.index), late)
             for name in late:

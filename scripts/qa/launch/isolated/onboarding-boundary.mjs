@@ -36,6 +36,7 @@ const sources = [
   ["20261226191000_messaging_current_reader_consent.sql", "17fcaab4c8ea7b859049c232c2ddd52021b919cc"],
   ["20261226221500_active_role_selection.sql", "64bc109a2061554331723f0b709dca8a54583233"],
   ["20261226222500_retire_feed_authority_on_account_change.sql", "ea5ca16dcfe181b64b74f8ce41faa1f342b5f9ee"],
+  ["20261226235500_stabilize_feed_authority_trigger.sql", "7efb9fbddbd4514baef5ef5e741906e59888352f"],
 ];
 const sql = new Map(sources.map(([file, expected]) => {
   const path = join("supabase/migrations", file);
@@ -121,7 +122,7 @@ try {
     "20261222092000", "20261222150000"]) await db.exec(sql.get(version));
 
   const late = [...sql.keys()].filter(version => version >= "20261223191500");
-  assert.equal(late.length, 15);
+  assert.equal(late.length, 16);
   assert.deepEqual(late, [...late].sort());
   // Match the legacy single-transaction replay. Some PL/pgSQL bodies
   // bind only on first use, so installation alone does not prove behavior.
@@ -197,7 +198,7 @@ try {
     assert.equal(await scalar("select public.can_publish_feed_publicly()"), true);
     assert.equal(await scalar("select private.feed_public_binding_current(" + fresh + "," + owner + ")"), false);
   }
-  console.log("15 late migrations applied in one local transaction. Synthetic onboarding, session, invitation, Record and audience assertions passed.");
+  console.log("16 late migrations applied in one local transaction. Synthetic onboarding, session, invitation, Record and audience assertions passed.");
 } finally {
   await db.close();
 }

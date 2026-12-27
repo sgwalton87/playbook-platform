@@ -108,6 +108,7 @@ jobs:
           mv supabase/migrations/20261226191000_messaging_current_reader_consent.sql "$RUNNER_TEMP/late-upgrade/"
           mv supabase/migrations/20261226221500_active_role_selection.sql "$RUNNER_TEMP/late-upgrade/"
           mv supabase/migrations/20261226222500_retire_feed_authority_on_account_change.sql "$RUNNER_TEMP/late-upgrade/"
+          mv supabase/migrations/20261226235500_stabilize_feed_authority_trigger.sql "$RUNNER_TEMP/late-upgrade/"
       - name: Normalize legacy migration versions locally
         run: node scripts/pbos/prepare-local-supabase-migrations.mjs
       - name: Start isolated local Supabase
@@ -248,7 +249,7 @@ jobs:
           done
           psql "$LOCAL_DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 "${args[@]}"
           files=("$RUNNER_TEMP"/late-upgrade/*.sql)
-          test "${#files[@]}" -eq 15
+          test "${#files[@]}" -eq 16
           expected=(
             20261223191500_feed_write_session.sql
             20261223192100_feed_public_authority.sql
@@ -265,6 +266,7 @@ jobs:
             20261226191000_messaging_current_reader_consent.sql
             20261226221500_active_role_selection.sql
             20261226222500_retire_feed_authority_on_account_change.sql
+            20261226235500_stabilize_feed_authority_trigger.sql
           )
           args=()
           for i in "${!expected[@]}"; do
