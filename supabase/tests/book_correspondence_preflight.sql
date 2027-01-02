@@ -24,7 +24,10 @@ do $$
 declare p jsonb; rid uuid:='00000000-0000-4000-8000-00000000bc04'; author uuid:='00000000-0000-4000-8000-00000000bc02'; staff uuid:='00000000-0000-4000-8000-00000000bc01'; other uuid:='00000000-0000-4000-8000-00000000bc03'; permission_id uuid; h text:=repeat('a',64); th text:=repeat('b',64);
 begin
  p=jsonb_build_object('id',rid,'owner_id',author,'kind','contributor','email','book-author@example.invalid','name','Fictional','role','coach','edition','Volume I','organization','','organization_kind','','updates',false,'consent_version','TEST','dedupe_key',repeat('c',64),'recipient_key',repeat('d',64));
- if public.pb_book_receive(p)<>'received' or public.pb_book_receive(p)<>'received' or (select count(*) from public.pb_book_requests where id=rid)<>1 then raise exception 'Dedup failed';end if;
+ if public.pb_book_receive(p)<>'received' then raise exception 'Initial intake failed';end if;
+ if public.pb_book_receive(p)<>'received' then raise exception 'Replay acknowledgment failed';end if;
+ if (select count(*) from public.pb_book_requests where id=rid)<>1 then raise exception 'Intake count failed';end if;
+ if (select count(*) from public.pb_book_correspondence_audit where entity_id=rid and entity_type='request' and action='received')<>1 then raise exception 'Duplicate intake audit row';end if;
  insert into public.pb_book_revisions(id,owner_id,edition,title,name,letter,content_hash,terms_version) values(rid,author,'Volume I','Fictional letter','Fictional','Fictional body',h,'TEST');
  begin perform public.pb_book_staff_review('revision',rid,other,'received','in_review','','');raise exception 'Unauthorized staff review accepted';exception when insufficient_privilege then null;end;
  if public.pb_book_staff_review('revision',rid,staff,'received','editorial_reviewed','','') then raise exception 'Skipped review';end if;
