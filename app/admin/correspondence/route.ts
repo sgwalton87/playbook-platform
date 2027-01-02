@@ -1,7 +1,20 @@
-import {enabled,html,fields,operator,db,requests,revisions,permissions,isId} from "@/lib/book-correspondence/server";
-import {clean,validatePermission} from "@/lib/book-correspondence/core.mjs";
+import {enabled,html,fields,connection,command,rows,type AccountConnection} from "@/lib/book-correspondence/server";
 import {staffPage,unavailablePage} from "@/lib/book-correspondence/views.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-export async function GET(){if(!enabled())return html(unavailablePage(),503);if(!await operator())return html(unavailablePage({message:"Authorized active Playbook staff account required."}),403);try{return html(staffPage({requests:await requests(),entries:await revisions(),permissions:await permissions()}))}catch{return html(unavailablePage({message:"Unable to load the private queue."}),503)}}
-export async function POST(req:Request){if(!enabled())return html(unavailablePage(),503);const user=await operator();if(!user)return html(unavailablePage({message:"Authorized active Playbook staff account required."}),403);try{const f=await fields(req,100000);if(!isId(f.id)||! ["request","revision","permission"].includes(f.type))throw Error("Invalid request");if(f.type==="permission"){const permission=validatePermission(f);const payload=Object.fromEntries(Object.entries(permission).map(([k,v])=>[k.replace(/[A-Z]/g,s=>"_"+s.toLowerCase()),v]));const {data,error}=await db().rpc("pb_book_request_permission",{p_revision:f.id,p_actor:user.id,p:payload});if(error||data!==true)throw Error("Permission request unavailable");}else{const {data,error}=await db().rpc("pb_book_staff_review",{p_type:f.type,p_id:f.id,p_actor:user.id,p_expected:f.expectedStatus,p_next:f.status,p_note:clean(f.note??"",1000,{multiline:true}),p_contact:clean(f.contactRef??"",160)});if(error||data!==true)throw Error("Review unavailable");}return html(staffPage({requests:await requests(),entries:await revisions(),permissions:await permissions(),notice:"Review decision recorded."}));}catch{return html(unavailablePage({message:"Review could not be saved. Refresh the queue and verify authority and status."}),409)}}
+async function queue(conn:AccountConnection,notice=""){
+ return staffPage({requests:await rows(conn,"staff_requests"),entries:await rows(conn,"staff_revisions"),permissions:await rows(conn,"staff_permissions"),notice});
+}
+const denied=()=>html(unavailablePage({message:"Authorized active Playbook staff account required."}),403);
+export async function GET(req:Request){
+ if(!enabled(req))return html(unavailablePage(),503);
+ try{const conn=await connection();if(!conn?.staff)return denied();if(!conn.open)return html(unavailablePage(),503);return html(await queue(conn));}
+ catch{return html(unavailablePage({message:"Unable to load the private correspondence queue."}),503);}
+}
+export async function POST(req:Request){
+ if(!enabled(req))return html(unavailablePage(),503);
+ try{const conn=await connection();if(!conn?.staff)return denied();if(!conn.open)return html(unavailablePage(),503);
+ const f=await fields(req,100000);await command(conn,f.type==="permission"?"request_permission":"staff_review",f);
+ return html(await queue(conn,"Review decision recorded."));}
+ catch{return html(unavailablePage({message:"Review could not be confirmed. Refresh the queue and verify the current state."}),409);}
+}

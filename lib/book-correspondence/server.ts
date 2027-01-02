@@ -1,21 +1,52 @@
 import "server-only";
-import {createClient} from "@supabase/supabase-js";
 import {requireUser} from "@/lib/supabase/server";
-import {isPlatformOperatorRole} from "@/lib/auth/platformOperator";
-import {APP,canReleasePackets,VERSION} from "./core.mjs";
-import {approvedManifest} from "./release-packets.mjs";
-export function releasePackets(){return approvedManifest(process.env.PB_CORRESPONDENCE_PACKET_MANIFEST)}
-export function enabled(){try{const approved=releasePackets();return Boolean(approved&&canReleasePackets(process.env,approved.manifest))}catch{return false}}
-export function db(){if(!enabled())throw new Error("Request center unavailable.");return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}})}
-export async function account(){const {user}=await requireUser();return user?.email_confirmed_at?user:null;}
-export async function operator(){const {supabase,user}=await requireUser();if(!user?.email_confirmed_at)return null;const profile=await supabase.from("profiles").select("role,is_admin,is_active").eq("id",user.id).maybeSingle();if(profile.error||!profile.data||profile.data.is_active!==true||!(isPlatformOperatorRole(profile.data.role)||profile.data.is_admin===true))return null;return user;}
-export const isId=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-export function html(content:string,status=200){return new Response(content,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://hcaptcha.com https://*.hcaptcha.com; script-src https://hcaptcha.com https://*.hcaptcha.com; frame-src https://hcaptcha.com https://*.hcaptcha.com; connect-src https://hcaptcha.com https://*.hcaptcha.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}})}
-export async function fields(req:Request,max=4096):Promise<Record<string,string>>{if(req.headers.get("origin")!==APP||new URL(req.url).origin!==APP||!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))throw Error("Invalid request origin.");const length=Number(req.headers.get("content-length"));if(!Number.isFinite(length)||length<1||length>max)throw Error("Request exceeds the size limit.");const reader=req.body?.getReader();if(!reader)throw Error("Missing request.");const chunks:Uint8Array[]=[];let size=0;try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>max){await reader.cancel();throw Error("Request exceeds the size limit.");}chunks.push(part.value);}}finally{reader.releaseLock();}const params=new URLSearchParams(Buffer.concat(chunks).toString("utf8"));const output:Record<string,string>=Object.create(null);for(const [key,value] of params){if(Object.hasOwn(output,key))throw Error("Duplicate form field.");output[key]=value;}return output;}
-export async function verifyCaptcha(token:string){if(!token||token.length>4096)return false;const body=new URLSearchParams({secret:process.env.PB_CORRESPONDENCE_CAPTCHA_SECRET!,response:token,sitekey:process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!});const result=await fetch("https://api.hcaptcha.com/siteverify",{method:"POST",body,cache:"no-store",signal:AbortSignal.timeout(8000)});if(!result.ok)return false;const data=await result.json();return data.success===true&&data.hostname==="app.playbookseriesinc.org";}
-export function camelRow(row:Record<string,unknown>){return Object.fromEntries(Object.entries(row).map(([k,v])=>[k.replace(/_([a-z])/g,(_,s)=>s.toUpperCase()),v]));}
-export function snakeRow(row:Record<string,unknown>){return Object.fromEntries(Object.entries(row).map(([k,v])=>[k.replace(/[A-Z]/g,s=>"_"+s.toLowerCase()),v]));}
-export async function revisions(ownerId?:string){let query=db().from("pb_book_revisions").select("id,owner_id,edition,title,name,letter,bio,photo_notes,photo_review,content_hash,terms_version,status,author_decision,staff_note,created_at").order("created_at",{ascending:false}).limit(100);if(ownerId)query=query.eq("owner_id",ownerId);const {data,error}=await query;if(error)throw Error("Could not read revisions.");return (data??[]).map(camelRow);}
-export async function requests(){const {data,error}=await db().from("pb_book_requests").select("id,kind,name,email,organization,organization_kind,role,edition,updates,status,staff_note,contact_ref,created_at").order("created_at",{ascending:false}).limit(100);if(error)throw Error("Could not read requests.");return (data??[]).map(camelRow);}
-export const termsVersion=VERSION;
-export async function permissions(ownerId?:string){let query=db().from("pb_book_permission_requests").select("id,revision_id,scope,terms_version,terms_text,terms_hash,asset_reference,review_reference,decision,created_at,decided_at").order("created_at",{ascending:false}).limit(100);if(ownerId)query=query.eq("owner_id",ownerId);const {data,error}=await query;if(error)throw Error("Could not read permissions.");return (data??[]).map(camelRow);}
+import {APP} from "./core.mjs";
+
+// Use the existing user-scoped Supabase client. No service-role key, new
+// CAPTCHA secret, authentication provider or alternative contact database.
+export function enabled(req:Request){
+ try {
+  return process.env.PB_CORRESPONDENCE_ACCOUNT_INTAKE==="enabled" &&
+   process.env.VERCEL_ENV==="production" &&
+   new URL(req.url).origin===APP &&
+   new URL(process.env.NEXT_PUBLIC_SUPABASE_URL??"https://invalid.invalid").hostname==="oexgxnybeixwadgtdtzp.supabase.co";
+ }catch{return false;}
+}
+export async function connection(){
+ const {supabase,user}=await requireUser();
+ if(!user?.email_confirmed_at||user.is_anonymous)return null;
+ const {data,error}=await supabase.rpc("pb_book_account_command",{op:"status",p:{}});
+ if(error||!data||typeof data.open!=="boolean"||typeof data.staff!=="boolean")return null;
+ return {supabase,user,open:data.open as boolean,staff:data.staff as boolean};
+}
+export type AccountConnection=NonNullable<Awaited<ReturnType<typeof connection>>>;
+export async function command(conn:AccountConnection,op:string,p:Record<string,string>={}):Promise<unknown>{
+ if(!conn.open)throw Error("Intake closed");
+ const {data,error}=await conn.supabase.rpc("pb_book_account_command",{op,p});
+ if(error||data===null)throw Error("Request could not be recorded or loaded.");
+ return data as unknown;
+}
+export function record(value:unknown):Record<string,unknown>{
+ if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Unexpected response");
+ return value as Record<string,unknown>;
+}
+function camelRow(row:Record<string,unknown>){return Object.fromEntries(Object.entries(row).map(([k,v])=>[k.replace(/_([a-z])/g,(_,s)=>s.toUpperCase()),v]));}
+export async function rows(conn:AccountConnection,op:string){
+ const data=await command(conn,op);
+ if(!Array.isArray(data))throw Error("Unexpected list");
+ return data.map(value=>camelRow(record(value)));
+}
+export function html(content:string,status=200){
+ return new Response(content,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}});
+}
+export async function fields(req:Request,max=4096):Promise<Record<string,string>>{
+ if(req.headers.get("origin")!==APP||new URL(req.url).origin!==APP||!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))throw Error("Invalid request origin.");
+ const length=Number(req.headers.get("content-length"));
+ if(!Number.isFinite(length)||length<1||length>max)throw Error("Request exceeds the size limit.");
+ const reader=req.body?.getReader();if(!reader)throw Error("Missing request.");
+ const chunks:Uint8Array[]=[];let size=0;
+ try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>max){await reader.cancel();throw Error("Request exceeds the size limit.");}chunks.push(part.value);}}finally{reader.releaseLock();}
+ const params=new URLSearchParams(Buffer.concat(chunks).toString("utf8"));const output:Record<string,string>=Object.create(null);
+ for(const [key,value] of params){if(Object.hasOwn(output,key))throw Error("Duplicate form field.");output[key]=value;}
+ return output;
+}

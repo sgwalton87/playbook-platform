@@ -1,7 +1,29 @@
-import {enabled,html,fields,verifyCaptcha,account,db,snakeRow} from "@/lib/book-correspondence/server";
-import {makeRequest,normalizeEmail,KINDS} from "@/lib/book-correspondence/core.mjs";
-import {requestPage,receiptPage,unavailablePage} from "@/lib/book-correspondence/views.mjs";
+import {enabled,html,fields,connection,command,record,rows} from "@/lib/book-correspondence/server";
+import {accountLoginPage,accountRequestPage,validKind,ACCOUNT_KINDS} from "@/lib/book-correspondence/account-views.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-export async function GET(req:Request){if(!enabled())return html(unavailablePage(),503);const kind=new URL(req.url).searchParams.get("kind")??"contributor";return html(requestPage(kind,{captchaSiteKey:process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}));}
-export async function POST(req:Request){if(!enabled())return html(unavailablePage(),503);let kind="contributor";try{const f=await fields(req,8192);if(Object.hasOwn(KINDS,f.kind))kind=f.kind;const request=makeRequest(f,{secret:process.env.PB_CORRESPONDENCE_HMAC!});if(!await verifyCaptcha(f["h-captcha-response"]))return html(requestPage(kind,{captchaSiteKey:process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!,error:"Please complete a fresh security check."}),400);const user=await account();const ownerId=user?.email&&normalizeEmail(user.email)===request.email?user.id:null;const payload=snakeRow({...request,ownerId});delete payload.requested;delete payload.created_at;const {data,error}=await db().rpc("pb_book_receive",{p:payload});if(error||data!=="received")return html(requestPage(kind,{captchaSiteKey:process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!,error:"Unable to record your request now. Please try again later."}),503);return html(receiptPage(kind));}catch{return html(requestPage(kind,{captchaSiteKey:process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!,error:"Check the required fields and complete a fresh security check."}),400)}}
+export async function GET(req:Request){
+ const kind=validKind(new URL(req.url).searchParams.get("kind")??"contributor");
+ if(!enabled(req))return html(accountLoginPage(kind,{closed:true}),503);
+ try{
+  const conn=await connection();
+  if(!conn)return html(accountLoginPage(kind));
+  if(!conn.open)return html(accountLoginPage(kind,{closed:true}),503);
+  return html(accountRequestPage(kind,{entries:await rows(conn,"my_requests"),staff:conn.staff}));
+ }catch{return html(accountLoginPage(kind,{error:"Please sign in to your verified active Playbook account and try again."}),503);}
+}
+export async function POST(req:Request){
+ let kind="contributor";
+ if(!enabled(req))return html(accountLoginPage(kind,{closed:true}),503);
+ try{
+  const f=await fields(req,8192);kind=validKind(f.kind);
+  if(!ACCOUNT_KINDS.includes(f.kind))return html(accountLoginPage(kind,{error:"Choose an open request category."}),400);
+  const conn=await connection();
+  if(!conn)return html(accountLoginPage(kind,{error:"Sign in with your verified active account."}),401);
+  if(!conn.open)return html(accountLoginPage(kind,{closed:true}),503);
+  try{
+   const receipt=record(await command(conn,"receive",f));
+   return html(accountRequestPage(kind,{receipt,entries:await rows(conn,"my_requests"),staff:conn.staff}));
+  }catch{return html(accountRequestPage(kind,{entries:await rows(conn,"my_requests").catch(()=>[]),staff:conn.staff,error:"Check the required confirmations and fields. If your request was already recorded, it appears below."}),400);}
+ }catch{return html(accountLoginPage(kind,{error:"Unable to read the request. Try again from this page."}),400);}
+}

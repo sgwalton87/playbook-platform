@@ -232,6 +232,11 @@ jobs:
         run: |
           test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/book_correspondence_preflight.sql
+      - name: Certify verified-account book correspondence and referral tracking
+        if: ${{ !cancelled() && steps.certify_fail_closed.outcome == 'success' }}
+        run: |
+          test "$LOCAL_DATABASE_URL" = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          psql "$LOCAL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/book_correspondence_account_preflight.sql
       - name: Stop isolated local Supabase
         if: always()
         run: supabase stop --no-backup

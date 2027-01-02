@@ -1,7 +1,25 @@
-import {enabled,html,fields,account,db,revisions,permissions,snakeRow,isId,termsVersion} from "@/lib/book-correspondence/server";
-import {validateDraft} from "@/lib/book-correspondence/core.mjs";
-import {workspacePage,loginPage,unavailablePage} from "@/lib/book-correspondence/views.mjs";
+import {enabled,html,fields,connection,command,rows,type AccountConnection} from "@/lib/book-correspondence/server";
+import {workspacePage,unavailablePage} from "@/lib/book-correspondence/views.mjs";
+import {accountLoginPage} from "@/lib/book-correspondence/account-views.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-export async function GET(){if(!enabled())return html(unavailablePage(),503);const user=await account();if(!user)return html(loginPage(),401);try{return html(workspacePage({entries:await revisions(user.id),permissions:await permissions(user.id)}))}catch{return html(unavailablePage({message:"Unable to load your private workspace."}),503)}}
-export async function POST(req:Request){if(!enabled())return html(unavailablePage(),503);const user=await account();if(!user)return html(loginPage(),401);try{const f=await fields(req,100000);if(f.action==="submit"){const d=validateDraft(f);const payload=snakeRow({...d,ownerId:user.id});const {error}=await db().from("pb_book_revisions").upsert(payload,{onConflict:"owner_id,content_hash",ignoreDuplicates:true});if(error)throw Error("Could not save");}else if(f.action==="permission-decision"){if(!isId(f.permissionId)||! /^[0-9a-f]{64}$/.test(f.termsHash)||f.termsConfirmed!=="yes"||!["accept","decline","withdraw-request"].includes(f.decision))throw Error("Invalid permission decision");const {data,error}=await db().rpc("pb_book_decide_permission",{p_id:f.permissionId,p_owner:user.id,p_hash:f.termsHash,p_decision:f.decision});if(error||data!==true)throw Error("Permission decision unavailable");}else{if(!isId(f.revisionId)||! /^[0-9a-f]{64}$/.test(f.hash)||f.decisionConfirmed!=="yes"||! ["approve-text","request-changes","withdraw"].includes(f.action))throw Error("Invalid decision");const {data,error}=await db().rpc("pb_book_author_decision",{p_id:f.revisionId,p_owner:user.id,p_hash:f.hash,p_action:f.action,p_version:termsVersion});if(error||data!==true)throw Error("Decision unavailable");}return html(workspacePage({entries:await revisions(user.id),permissions:await permissions(user.id),notice:"Your action was recorded in the private workspace."}));}catch{return html(workspacePage({entries:await revisions(user.id).catch(()=>[]),permissions:await permissions(user.id).catch(()=>[]),error:"Could not record the action. Check the fields and exact revision."}),400)}}
+async function workspace(conn:AccountConnection,notice="",error=""){
+ return workspacePage({entries:await rows(conn,"my_revisions"),permissions:await rows(conn,"my_permissions"),notice,error});
+}
+export async function GET(req:Request){
+ if(!enabled(req))return html(accountLoginPage("contributor",{closed:true}),503);
+ try{const conn=await connection();if(!conn)return html(accountLoginPage("contributor"));if(!conn.open)return html(accountLoginPage("contributor",{closed:true}),503);return html(await workspace(conn));}
+ catch{return html(unavailablePage({message:"Unable to load your private workspace. Sign in again."}),503);}
+}
+export async function POST(req:Request){
+ if(!enabled(req))return html(accountLoginPage("contributor",{closed:true}),503);
+ try{
+  const conn=await connection();if(!conn)return html(accountLoginPage("contributor",{error:"Verified active account required."}),401);if(!conn.open)return html(accountLoginPage("contributor",{closed:true}),503);
+  try{
+   const f=await fields(req,100000);
+   const op=f.action==="submit"?"submit":f.action==="permission-decision"?"permission_decision":"author_decision";
+   await command(conn,op,f);
+   return html(await workspace(conn,"Your action was recorded in your private workspace."));
+  }catch{return html(await workspace(conn,"","Unable to confirm the action. Review the exact saved revision and required fields before trying again."),400);}
+ }catch{return html(unavailablePage({message:"Unable to load your private workspace. Sign in again."}),503);}
+}
