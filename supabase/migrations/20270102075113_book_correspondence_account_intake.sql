@@ -46,7 +46,7 @@ declare
  rid uuid; recipient text; dedupe text; answer text; saved uuid; h text;
  title text; letter text; bio text; photo text; photoreview boolean; action text;
  scope text; termsver text; termstext text; assetref text; reviewref text; p_hash text;
- typ text; expected text; nextstate text; contact text; result jsonb;
+ typ text; expected text; nextstate text; contact text; result jsonb; page_cursor uuid;
  allowed_roles text[]:=array['professional athlete','international athlete','college athlete','coach','scout','mentor','school administrator','educator','counselor','community partner','parent / guardian','other'];
 begin
  -- Bind every operation to the signed provider identity and a current session.
@@ -63,20 +63,23 @@ begin
  if op='status' then return jsonb_build_object('open',(select intake_open from pb_book_private.settings where singleton),'staff',staff);end if;
  if not exists(select 1 from pb_book_private.settings where singleton and intake_open) then raise exception 'Correspondence intake is closed' using errcode='42501';end if;
 
+ if op in ('my_requests','my_revisions','my_permissions','staff_requests','staff_revisions','staff_permissions') then
+  page_cursor:=nullif(pb_book_private.field(p,'before',36),'')::uuid;
+ end if;
  if op='my_requests' then
-  select coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) into result from (
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.created_at desc,q.id desc),'[]'::jsonb) into result from (
     select x.id,x.kind,x.name,x.organization,x.organization_kind,x.role,x.edition,x.referral_name,x.referral_role,x.inquiry_note,x.status,x.created_at,x.updated_at
-    from public.pb_book_requests x where x.owner_id=actor order by x.created_at desc limit 100
+    from public.pb_book_requests x where x.owner_id=actor and (page_cursor is null or (x.created_at,x.id)<(select y.created_at,y.id from public.pb_book_requests y where y.id=page_cursor and y.owner_id=actor)) order by x.created_at desc,x.id desc limit 101
   ) q;return result;
  elsif op='my_revisions' then
-  select coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) into result from (
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.created_at desc,q.id desc),'[]'::jsonb) into result from (
     select x.id,x.edition,x.title,x.name,x.letter,x.bio,x.photo_notes,x.photo_review,x.content_hash,x.terms_version,x.status,x.author_decision,x.staff_note,x.created_at
-    from public.pb_book_revisions x where x.owner_id=actor order by x.created_at desc limit 100
+    from public.pb_book_revisions x where x.owner_id=actor and (page_cursor is null or (x.created_at,x.id)<(select y.created_at,y.id from public.pb_book_revisions y where y.id=page_cursor and y.owner_id=actor)) order by x.created_at desc,x.id desc limit 101
   ) q;return result;
  elsif op='my_permissions' then
-  select coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) into result from (
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.created_at desc,q.id desc),'[]'::jsonb) into result from (
     select x.id,x.revision_id,x.scope,x.terms_version,x.terms_text,x.terms_hash,x.asset_reference,x.review_reference,x.decision,x.created_at,x.decided_at
-    from public.pb_book_permission_requests x where x.owner_id=actor order by x.created_at desc limit 100
+    from public.pb_book_permission_requests x where x.owner_id=actor and (page_cursor is null or (x.created_at,x.id)<(select y.created_at,y.id from public.pb_book_permission_requests y where y.id=page_cursor and y.owner_id=actor)) order by x.created_at desc,x.id desc limit 101
   ) q;return result;
  elsif op='receive' then
   if p->>'adult' is distinct from 'yes' or p->>'requested' is distinct from 'yes' or coalesce(p->>'website','')<>'' then
@@ -141,19 +144,19 @@ begin
  -- Staff-only operations: a user cannot supply another actor id or claim a staff role.
  if not staff then raise exception 'Staff authority required' using errcode='42501';end if;
  if op='staff_requests' then
-  select coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) into result from (
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.created_at desc,q.id desc),'[]'::jsonb) into result from (
    select x.id,x.kind,x.name,x.email,x.organization,x.organization_kind,x.role,x.edition,x.updates,x.referral_name,x.referral_role,x.inquiry_note,x.referral_permission,x.status,x.staff_note,x.contact_ref,x.created_at
-   from public.pb_book_requests x order by x.created_at desc limit 100
+   from public.pb_book_requests x where (page_cursor is null or (x.created_at,x.id)<(select y.created_at,y.id from public.pb_book_requests y where y.id=page_cursor)) order by x.created_at desc,x.id desc limit 101
   ) q;return result;
  elsif op='staff_revisions' then
-  select coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) into result from (
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.created_at desc,q.id desc),'[]'::jsonb) into result from (
    select x.id,x.owner_id,x.edition,x.title,x.name,x.letter,x.bio,x.photo_notes,x.photo_review,x.content_hash,x.terms_version,x.status,x.author_decision,x.staff_note,x.created_at
-   from public.pb_book_revisions x order by x.created_at desc limit 100
+   from public.pb_book_revisions x where (page_cursor is null or (x.created_at,x.id)<(select y.created_at,y.id from public.pb_book_revisions y where y.id=page_cursor)) order by x.created_at desc,x.id desc limit 101
   ) q;return result;
  elsif op='staff_permissions' then
-  select coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) into result from (
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.created_at desc,q.id desc),'[]'::jsonb) into result from (
    select x.id,x.revision_id,x.scope,x.terms_version,x.terms_text,x.terms_hash,x.asset_reference,x.review_reference,x.decision,x.created_at,x.decided_at
-   from public.pb_book_permission_requests x order by x.created_at desc limit 100
+   from public.pb_book_permission_requests x where (page_cursor is null or (x.created_at,x.id)<(select y.created_at,y.id from public.pb_book_permission_requests y where y.id=page_cursor)) order by x.created_at desc,x.id desc limit 101
   ) q;return result;
  elsif op='staff_review' then
   rid:=pb_book_private.field(p,'id',36,true)::uuid;typ:=pb_book_private.field(p,'type',20,true);

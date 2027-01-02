@@ -26,5 +26,7 @@ export function shouldUseAppShell(pathname: string) {
   // Studio owns its purpose-built operator shell. Nesting it inside the product
   // shell creates two competing navigation authorities on every Studio route.
   if (pathname === "/studio" || pathname.startsWith("/studio/")) return false;
+  // These branded pages still live under RootLayout's SessionGuard.
+  if (["/request-center/account", "/request-center/contributor", "/admin/correspondence"].includes(pathname)) return false;
   return !isPublicRoute(pathname);
 }

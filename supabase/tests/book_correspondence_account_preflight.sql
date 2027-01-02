@@ -79,6 +79,43 @@ do $$begin
  if not exists(select 1 from jsonb_array_elements(public.pb_book_account_command('my_requests')) x where x->>'id'=current_setting('book.test.school') and x->>'status'='in_review') then raise exception 'Tracking not updated';end if;
  perform public.pb_book_account_command('author_decision',jsonb_build_object('revisionId',current_setting('book.test.letter'),'hash',current_setting('book.test.hash'),'action','approve-text','decisionConfirmed','yes'));
 end $$;
+
+-- Exercise every staff queue beyond the previous 100-row cutoff, with ties
+-- in created_at. The fixtures are rolled back with this isolated test.
+reset role;
+insert into public.pb_book_requests(id,owner_id,kind,email,name,consent_version,dedupe_key,recipient_key)
+ select gen_random_uuid(),'00000000-0000-4000-8000-00000000ca01','institution','pagination@example.invalid','Fictional pagination','TEST',encode(sha256(convert_to('page-request-'||i,'UTF8')),'hex'),repeat('d',64)
+ from generate_series(1,105) i;
+insert into public.pb_book_revisions(owner_id,edition,title,name,letter,content_hash,terms_version)
+ select '00000000-0000-4000-8000-00000000ca01','Volume I','Fictional pagination','Test','Fictional text',encode(sha256(convert_to('page-revision-'||i,'UTF8')),'hex'),'TEST'
+ from generate_series(1,105) i;
+insert into public.pb_book_permission_requests(revision_id,owner_id,scope,terms_version,terms_text,terms_hash,review_reference)
+ select current_setting('book.test.letter')::uuid,'00000000-0000-4000-8000-00000000ca01','text-publication','TEST','Fictional agreement',encode(sha256(convert_to('page-permission-'||i,'UTF8')),'hex'),'TEST'
+ from generate_series(1,105) i;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-00000000ca03',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000ca03","session_id":"00000000-0000-4000-8000-00000000cb03","role":"authenticated"}',true);
+do $
+declare op text; first_page jsonb; older_page jsonb; cursor_id text;
+begin
+ foreach op in array array['staff_requests','staff_revisions','staff_permissions'] loop
+  first_page:=public.pb_book_account_command(op);
+  if jsonb_array_length(first_page)<>101 then raise exception 'Pagination lookahead missing: %',op;end if;
+  cursor_id:=first_page->99->>'id';
+  older_page:=public.pb_book_account_command(op,jsonb_build_object('before',cursor_id));
+  if jsonb_array_length(older_page)<5 then raise exception 'Older records unavailable: %',op;end if;
+  if exists(select 1 from jsonb_array_elements(first_page) with ordinality a(x,n) cross join jsonb_array_elements(older_page) b(y) where a.n<=100 and a.x->>'id'=b.y->>'id') then raise exception 'Duplicate page records: %',op;end if;
+ end loop;
+end $;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-00000000ca02',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000ca02","session_id":"00000000-0000-4000-8000-00000000cb02","role":"authenticated"}',true);
+do $begin
+ if public.pb_book_account_command('my_requests',jsonb_build_object('before',current_setting('book.test.school'))) <> '[]'::jsonb then raise exception 'Foreign cursor exposed data';end if;
+ begin perform public.pb_book_account_command('staff_requests',jsonb_build_object('before',current_setting('book.test.school')));raise exception 'Foreign staff cursor accepted';exception when insufficient_privilege then null;end;
+end $;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-00000000ca01',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000ca01","session_id":"00000000-0000-4000-8000-00000000cb01","role":"authenticated"}',true);
+
 reset role;
 delete from auth.sessions where id='00000000-0000-4000-8000-00000000cb01';
 set local role authenticated;

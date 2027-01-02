@@ -15,7 +15,7 @@ function Draft(){
   return <input aria-label="Draft" value={value} onChange={e=>setValue(e.target.value)} />;
 }
 
-it.each(["/record","/profile","/transcript","/dashboard","/messages","/studio","/login/private"])("holds %s until identity is verified and discards the previous account",async path=>{
+it.each(["/record","/profile","/transcript","/dashboard","/messages","/studio","/login/private","/request-center/account","/request-center/contributor","/admin/correspondence"])("holds %s until identity is verified and discards the previous account",async path=>{
   auth.path=path;
   let change!:(event:string,session:object|null)=>void;
   auth.onAuthStateChange.mockImplementation(fn=>{change=fn;return {data:{subscription:{unsubscribe:vi.fn()}}};});

@@ -31,8 +31,8 @@ export function record(value:unknown):Record<string,unknown>{
  return value as Record<string,unknown>;
 }
 function camelRow(row:Record<string,unknown>){return Object.fromEntries(Object.entries(row).map(([k,v])=>[k.replace(/_([a-z])/g,(_,s)=>s.toUpperCase()),v]));}
-export async function rows(conn:AccountConnection,op:string){
- const data=await command(conn,op);
+export async function rows(conn:AccountConnection,op:string,before=""){
+ const data=await command(conn,op,before?{before}:{});
  if(!Array.isArray(data))throw Error("Unexpected list");
  return data.map(value=>camelRow(record(value)));
 }
